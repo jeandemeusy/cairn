@@ -369,10 +369,29 @@
       "config": {
         "steps": [
           {
+            "op": "window",
+            "fn": "max",
+            "as": "latest",
+            "column": "block"
+          },
+          {
+            "op": "compute",
+            "as": "behind",
+            "left": "block",
+            "right": "latest",
+            "operator": "-"
+          },
+          {
+            "op": "filter",
+            "value": {
+              "literal": 0
+            },
+            "column": "behind",
+            "operator": "="
+          },
+          {
             "op": "aggregate",
-            "groupBy": [
-              "block"
-            ],
+            "groupBy": [],
             "measures": [
               {
                 "as": "clients",
@@ -382,44 +401,8 @@
                 ]
               }
             ]
-          },
-          {
-            "by": [
-              {
-                "desc": true,
-                "column": "block"
-              }
-            ],
-            "op": "sort"
-          },
-          {
-            "n": 1,
-            "op": "limit"
           }
         ],
-        "builder": {
-          "groups": [
-            {
-              "column": "block"
-            }
-          ],
-          "measures": [
-            {
-              "as": "clients",
-              "fn": "sum",
-              "columns": [
-                "clients"
-              ]
-            }
-          ],
-          "sort": [
-            {
-              "desc": true,
-              "column": "block"
-            }
-          ],
-          "limit": 1
-        },
         "options": {},
         "encoding": {
           "y": [
