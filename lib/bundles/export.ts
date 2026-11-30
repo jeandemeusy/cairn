@@ -17,10 +17,26 @@ import {
 } from './format';
 
 /**
- * A dashboard as a bundle: the dashboard, every dashboard its charts link to
- * (a drill-down is useless without its target), the charts on them, the
- * queries behind the charts and, recursively, the fragments those queries
- * inline — fragments first, so an import can create them in order.
+ * The dashboards a widget leads to: the target of its row link, and those that
+ * table column links point at (`/dashboards/<slug>?…`).
+ */
+function linkedDashboards(widget: Dashboard['widgets'][number]): string[] {
+  const targets = new Set<string>();
+  const row = widget.options.link?.dashboard;
+  if (row) targets.add(row);
+  const columns = widget.visualization?.config.options?.tableColumns ?? {};
+  for (const column of Object.values(columns)) {
+    const slug = column.link?.match(/^\/dashboards\/([^/?#]+)/)?.[1];
+    if (slug) targets.add(slug);
+  }
+  return [...targets];
+}
+
+/**
+ * A dashboard as a bundle: the dashboard, every dashboard its charts link to,
+ * by a row link or a table column link (a drill-down is useless without its
+ * target), the charts on them, the queries behind the charts and, recursively,
+ * the fragments those queries inline — fragments first, so an import can create them in order.
  */
 export async function exportDashboard(slug: string): Promise<Bundle> {
   const main = await getDashboard(slug);
@@ -36,10 +52,11 @@ export async function exportDashboard(slug: string): Promise<Bundle> {
     seen.add(dashboard.slug);
     dashboards.push(dashboard);
     for (const widget of dashboard.widgets) {
-      const target = widget.options.link?.dashboard;
-      if (!target || seen.has(target)) continue;
-      const linked = await getDashboard(target);
-      if (linked && !linked.archivedAt) pending.push(linked);
+      for (const target of linkedDashboards(widget)) {
+        if (seen.has(target)) continue;
+        const linked = await getDashboard(target);
+        if (linked && !linked.archivedAt) pending.push(linked);
+      }
     }
   }
 
