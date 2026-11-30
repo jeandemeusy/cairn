@@ -4,12 +4,17 @@
   "name": "gnosis-vpn",
   "title": "Gnosis VPN",
   "description": "Who uses Gnosis VPN, how much traffic it carries and where, read from the HOPR network’s on-chain ticket redemptions.",
-  "exportedAt": "2026-11-04T08:07:04.269Z",
+  "exportedAt": "2026-11-18T14:50:05.980Z",
   "lists": [
     {
       "name": "exits",
       "type": "bytes",
       "description": "Exit node addresses, per data source. Downstream volume counts only the exits listed here."
+    },
+    {
+      "name": "curvy_exits",
+      "type": "bytes",
+      "description": "Exit node addresses the service registry lacks, per data source, with a name."
     }
   ],
   "queries": [
@@ -56,9 +61,9 @@
     {
       "slug": "registry-entries",
       "title": "Registered exits",
-      "description": "The gvpn:exit entries standing in the service registry.",
+      "description": "The gvpn:exit entries in the service registry, standing or since deregistered.",
       "kind": "fragment",
-      "sql": "-- The Gnosis VPN exits the service registry lists: one row per registered\n-- gvpn:exit entry that stands. The exit is the registered node: its address\n-- is what pays relays for the return path.\n--\n-- The HoprServiceRegistry emits Registered and Updated as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe,\n-- bytes metadata, uint48 registeredAt, uint256 burned) and Deregistered as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe).\n-- The topics hold the type (topic 1), the node (2) and the safe (3); the data\n-- is the offset of the metadata, two words, then its length and its bytes.\n-- An entry stands from its latest event on: Updated replaces the metadata,\n-- Deregistered ends it. The service type is its name right-padded with zeros,\n-- here 'gvpn:exit'.\n--\n-- The metadata of a gvpn:exit entry is a JSON object that says where the exit\n-- is reached, for example\n--\n--   {\"version\": 1, \"gnosis_vpn_server\": \"host:8000\",\n--    \"wireguard_server\": \"host:51820\", \"meta\": {\"name\": \"GVPN-KR-1\"}}\n--\n-- The fields are picked out by pattern, so a malformed object, or one without\n-- a field, costs that field and not the entry.\nWITH latest AS (\n  SELECT DISTINCT ON (node) node, safe, deregistered, metadata\n  FROM (\n    SELECT\n      SUBSTRING(topics FROM 77 FOR 20) AS node,\n      SUBSTRING(topics FROM 109 FOR 20) AS safe,\n      SUBSTRING(topics FROM 1 FOR 32) = event_topic('Deregistered(bytes32,address,address)') AS deregistered,\n      CASE\n        WHEN OCTET_LENGTH(data) >= 128 THEN SUBSTRING(\n          data FROM 129\n          FOR LEAST(('x' || encode(SUBSTRING(data FROM 125 FOR 4), 'hex'))::bit(32)::bigint, 2048)::int\n        )\n      END AS metadata,\n      block_number,\n      tx_index,\n      log_index\n    FROM {{> event-logs(ARRAY[event_topic('Registered(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Updated(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Deregistered(bytes32,address,address)')])}} AS e\n    WHERE OCTET_LENGTH(topics) >= 128\n      AND SUBSTRING(topics FROM 33 FOR 32) = decode(rpad(encode('gvpn:exit'::bytea, 'hex'), 64, '0'), 'hex')\n  ) AS event\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n),\ndescribed AS (\n  SELECT node, safe, encode(metadata, 'escape') AS metadata\n  FROM latest\n  WHERE NOT deregistered\n)\nSELECT\n  node AS address,\n  safe,\n  (regexp_match(metadata, '\"name\"\\s*:\\s*\"([^\"]*)\"'))[1] AS name,\n  (regexp_match(metadata, '\"gnosis_vpn_server\"\\s*:\\s*\"([^\"]*)\"'))[1] AS vpn_server,\n  (regexp_match(metadata, '\"wireguard_server\"\\s*:\\s*\"([^\"]*)\"'))[1] AS wireguard_server,\n  metadata\nFROM described",
+      "sql": "-- The Gnosis VPN exits the service registry has ever listed: one row per node\n-- that registered a gvpn:exit entry, whether or not it still stands. The exit\n-- is the registered node: its address is what pays relays for the return path.\n-- A node that deregistered stays, with `standing` false: the downstream\n-- traffic it paid while registered still has to count.\n--\n-- The HoprServiceRegistry emits Registered and Updated as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe,\n-- bytes metadata, uint48 registeredAt, uint256 burned) and Deregistered as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe).\n-- The topics hold the type (topic 1), the node (2) and the safe (3); the data\n-- is the offset of the metadata, two words, then its length and its bytes.\n-- An entry stands from its latest event on: Updated replaces the metadata,\n-- Deregistered ends it. The name and server fields come from the latest event\n-- that carried metadata, so a deregistered exit keeps them. The service type is its name right-padded with zeros,\n-- here 'gvpn:exit'.\n--\n-- The metadata of a gvpn:exit entry is a JSON object that says where the exit\n-- is reached, for example\n--\n--   {\"version\": 1, \"gnosis_vpn_server\": \"host:8000\",\n--    \"wireguard_server\": \"host:51820\", \"meta\": {\"name\": \"GVPN-KR-1\"}}\n--\n-- The fields are picked out by pattern, so a malformed object, or one without\n-- a field, costs that field and not the entry.\nWITH registry_event AS (\n  SELECT\n    SUBSTRING(topics FROM 77 FOR 20) AS node,\n    SUBSTRING(topics FROM 109 FOR 20) AS safe,\n    SUBSTRING(topics FROM 1 FOR 32) = event_topic('Deregistered(bytes32,address,address)') AS deregistered,\n    CASE\n      WHEN OCTET_LENGTH(data) >= 128 THEN SUBSTRING(\n        data FROM 129\n        FOR LEAST(('x' || encode(SUBSTRING(data FROM 125 FOR 4), 'hex'))::bit(32)::bigint, 2048)::int\n      )\n    END AS metadata,\n    block_number,\n    tx_index,\n    log_index\n  FROM {{> event-logs(ARRAY[event_topic('Registered(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Updated(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Deregistered(bytes32,address,address)')])}} AS e\n  WHERE OCTET_LENGTH(topics) >= 128\n    AND SUBSTRING(topics FROM 33 FOR 32) = decode(rpad(encode('gvpn:exit'::bytea, 'hex'), 64, '0'), 'hex')\n),\nlatest AS (\n  SELECT DISTINCT ON (node) node, safe, deregistered\n  FROM registry_event\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n),\ndescribed AS (\n  SELECT DISTINCT ON (node) node, encode(metadata, 'escape') AS metadata\n  FROM registry_event\n  WHERE NOT deregistered\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n)\nSELECT\n  latest.node AS address,\n  latest.safe,\n  NOT latest.deregistered AS standing,\n  (regexp_match(described.metadata, '\"name\"\\s*:\\s*\"([^\"]*)\"'))[1] AS name,\n  (regexp_match(described.metadata, '\"gnosis_vpn_server\"\\s*:\\s*\"([^\"]*)\"'))[1] AS vpn_server,\n  (regexp_match(described.metadata, '\"wireguard_server\"\\s*:\\s*\"([^\"]*)\"'))[1] AS wireguard_server,\n  described.metadata\nFROM latest\nLEFT JOIN described ON described.node = latest.node",
       "parameters": [],
       "combine": "concat",
       "timeoutSeconds": null
@@ -66,9 +71,9 @@
     {
       "slug": "exit-addresses",
       "title": "Exit addresses",
-      "description": "The exits: registered ones plus those listed by hand.",
+      "description": "The exits: registered ones (former included) plus those listed by hand.",
       "kind": "fragment",
-      "sql": "-- The addresses of the network's Gnosis VPN exits: registry entries and\n-- the list \"exits\" (Settings → Lists). A manually configured name takes\n-- precedence over the registry name. If neither has a name, it is null.\n-- One row per address; in_registry and in_list identify its sources.\nWITH found AS (\n  SELECT address, NULLIF(name, '') AS name, 'registry' AS origin\n  FROM {{> registry-entries}} AS entry\n  UNION ALL\n  SELECT address, NULLIF(name, '') AS name, 'list' AS origin\n  FROM unnest({{list:exits:values}}, {{list:exits:names}}) AS listed(address, name)\n)\nSELECT\n  address,\n  COALESCE(\n    MAX(name) FILTER (WHERE origin = 'list'),\n    MAX(name) FILTER (WHERE origin = 'registry')\n  ) AS name,\n  BOOL_OR(origin = 'registry') AS in_registry,\n  BOOL_OR(origin = 'list') AS in_list\nFROM found\nGROUP BY address",
+      "sql": "-- The addresses of the network's Gnosis VPN exits: registry entries, including\n-- those since deregistered, and the list \"exits\" (Settings → Lists). A former\n-- exit stays so that the downstream traffic it paid is still counted. A manually configured name takes\n-- precedence over the registry name. If neither has a name, it is null.\n-- One row per address; in_registry and in_list identify its sources, and\n-- current is true while the registry still lists it or the list holds it.\nWITH found AS (\n  SELECT address, NULLIF(name, '') AS name, 'registry' AS origin, standing\n  FROM {{> registry-entries}} AS entry\n  UNION ALL\n  SELECT address, NULLIF(name, '') AS name, 'list' AS origin, TRUE AS standing\n  FROM unnest({{list:exits:values}}, {{list:exits:names}}) AS listed(address, name)\n)\nSELECT\n  address,\n  COALESCE(\n    MAX(name) FILTER (WHERE origin = 'list'),\n    MAX(name) FILTER (WHERE origin = 'registry')\n  ) AS name,\n  BOOL_OR(origin = 'registry') AS in_registry,\n  BOOL_OR(origin = 'list') AS in_list,\n  BOOL_OR(standing) AS current\nFROM found\nGROUP BY address",
       "parameters": [],
       "combine": "concat",
       "timeoutSeconds": null
@@ -88,7 +93,7 @@
       "title": "VPN redemptions",
       "description": "Fragment: every ticket redemption that carried VPN traffic, upstream or downstream, with its block and tickets.",
       "kind": "fragment",
-      "sql": "-- Ticket redemptions that carried Gnosis VPN traffic, one row each.\n--\n-- Every channel event carries the channel's ticket index, and only a\n-- redemption advances it: an event whose index is above the previous event's,\n-- in the same epoch, marks a redemption on that channel. The jump is not the\n-- tickets redeemed: a client numbers a ticket for every packet and only\n-- winners are redeemed, so it estimates the packets paid for.\n--\n-- Payment follows the sender of each hop and a packet's destination is never\n-- paid, so one VPN session leaves two paid hops on chain:\n--\n--   upstream     a client — an account that never announced — paying a relay\n--   downstream   one of the network's configured exits paying a relay for\n--                the answer\n--\n-- Everything else on these channels is announced nodes probing each other,\n-- and is left out. The exits are those the service registry lists as gvpn:exit\n-- and those in the list \"exits\" (exit-addresses); neither means no downstream\n-- at all rather than a guess.\n--\n-- The qualifying channels are picked FIRST, so the window function runs over\n-- their events only: every predicate is a property of the channel, and the\n-- window partitions by channel, so dropping a channel cannot change the LAG of\n-- a row that survives.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nexit_node AS MATERIALIZED {{> exit-addresses}},\nvpn_event AS (\n  SELECT\n    e.*,\n    CASE\n      WHEN e.source NOT IN (SELECT address FROM node) THEN 'upstream'\n      ELSE 'downstream'\n    END AS direction\n  FROM {{> channel-events}} AS e\n  WHERE e.destination IN (SELECT address FROM node)\n    AND (\n      e.source NOT IN (SELECT address FROM node)\n      OR e.source IN (SELECT address FROM exit_node)\n    )\n),\nordered AS (\n  SELECT\n    direction,\n    source AS payer,\n    destination AS relay,\n    channel_id,\n    block_number,\n    tx_index,\n    log_index,\n    epoch,\n    ticket_index,\n    LAG(epoch) OVER w AS previous_epoch,\n    LAG(ticket_index) OVER w AS previous_ticket_index\n  FROM vpn_event\n  WINDOW w AS (\n    PARTITION BY channel_id\n    ORDER BY block_number, tx_index, log_index\n  )\n)\nSELECT\n  direction,\n  payer,\n  relay,\n  encode(channel_id, 'hex') AS channel,\n  block_number AS block,\n  tx_index,\n  log_index,\n  ticket_index - previous_ticket_index AS tickets\nFROM ordered\nWHERE previous_ticket_index IS NOT NULL\n  AND epoch = previous_epoch\n  AND ticket_index > previous_ticket_index",
+      "sql": "-- Ticket redemptions that carried Gnosis VPN traffic, one row each.\n--\n-- Every channel event carries the channel's ticket index, and only a\n-- redemption advances it: an event whose index is above the previous event's,\n-- in the same epoch, marks a redemption on that channel. The jump is not the\n-- tickets redeemed: a client numbers a ticket for every packet and only\n-- winners are redeemed, so it estimates the packets paid for.\n--\n-- Payment follows the sender of each hop and a packet's destination is never\n-- paid, so one VPN session leaves two paid hops on chain:\n--\n--   upstream     a client — an account that never announced — paying a relay\n--   downstream   one of the network's configured exits paying a relay for\n--                the answer\n--\n-- Everything else on these channels is announced nodes probing each other,\n-- and is left out. The exits are those the service registry lists as gvpn:exit\n-- and those in the list \"exits\" (exit-addresses), those that have deregistered\n-- since included, so past traffic keeps its direction; none at all means no\n-- downstream rather than a guess.\n--\n-- The qualifying channels are picked FIRST, so the window function runs over\n-- their events only: every predicate is a property of the channel, and the\n-- window partitions by channel, so dropping a channel cannot change the LAG of\n-- a row that survives.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nexit_node AS MATERIALIZED {{> exit-addresses}},\nvpn_event AS (\n  SELECT\n    e.*,\n    CASE\n      WHEN e.source NOT IN (SELECT address FROM node) THEN 'upstream'\n      ELSE 'downstream'\n    END AS direction\n  FROM {{> channel-events}} AS e\n  WHERE e.destination IN (SELECT address FROM node)\n    AND (\n      e.source NOT IN (SELECT address FROM node)\n      OR e.source IN (SELECT address FROM exit_node)\n    )\n),\nordered AS (\n  SELECT\n    direction,\n    source AS payer,\n    destination AS relay,\n    channel_id,\n    block_number,\n    tx_index,\n    log_index,\n    epoch,\n    ticket_index,\n    LAG(epoch) OVER w AS previous_epoch,\n    LAG(ticket_index) OVER w AS previous_ticket_index\n  FROM vpn_event\n  WINDOW w AS (\n    PARTITION BY channel_id\n    ORDER BY block_number, tx_index, log_index\n  )\n)\nSELECT\n  direction,\n  payer,\n  relay,\n  encode(channel_id, 'hex') AS channel,\n  block_number AS block,\n  tx_index,\n  log_index,\n  ticket_index - previous_ticket_index AS tickets\nFROM ordered\nWHERE previous_ticket_index IS NOT NULL\n  AND epoch = previous_epoch\n  AND ticket_index > previous_ticket_index",
       "parameters": [],
       "combine": "concat",
       "timeoutSeconds": null
@@ -202,6 +207,18 @@
       "timeoutSeconds": null
     },
     {
+      "slug": "rolling-activity",
+      "title": "Rolling client activity",
+      "description": "Distinct clients active over the trailing 30 days (17280 blocks each), one row per day.",
+      "kind": "query",
+      "sql": "-- Distinct clients active over the trailing 30 days, one row per day.\n--\n-- A day is 17280 blocks (60 × 60 × 24 / 5 seconds), and a bin is named by its\n-- first block. A client is active in a bin when a relay redeemed one of its\n-- tickets there or when it was deployed there, as in client-activity. Each\n-- row counts the clients active in the bin or the 29 before it, so a client\n-- stays counted for 30 days after its last activity.\n--\n--   block       first block of the day\n--   clients     distinct clients active in the trailing 30 days\n--   head_block  the last block indexed\n--\n-- Bins run from the first activity to the head, quiet days included. The\n-- event log keeps no block times, so the day is a block count, not a date.\nWITH active AS (\n  SELECT r.payer AS client, r.block::bigint / 17280 AS bin\n  FROM {{> vpn-redemptions}} AS r\n  WHERE r.direction = 'upstream'\n  UNION\n  SELECT clients.client, clients.deployed_block::bigint / 17280\n  FROM {{> vpn-clients}} AS clients\n),\nspan AS (\n  SELECT MIN(bin) AS first_bin, {{> indexed-block}}::bigint / 17280 AS head_bin\n  FROM active\n)\nSELECT\n  days.bin * 17280 AS block,\n  COUNT(DISTINCT active.client)::integer AS clients,\n  {{> indexed-block}} AS head_block\nFROM span\nCROSS JOIN LATERAL generate_series(span.first_bin, span.head_bin) AS days(bin)\nLEFT JOIN active ON active.bin BETWEEN days.bin - 29 AND days.bin\nGROUP BY days.bin\nORDER BY days.bin",
+      "parameters": [],
+      "refreshSeconds": 900,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
       "slug": "ticket-parameters",
       "title": "Ticket parameters",
       "description": "Current winning probability, ticket price and ticket value.",
@@ -218,7 +235,7 @@
       "title": "Exits",
       "description": "The network’s Gnosis VPN exits, where each is reached and the downstream volume it paid.",
       "kind": "query",
-      "sql": "-- Every exit the dashboard knows, with the downstream volume it paid for.\n--\n-- The exits are those of exit-addresses, found in the service registry, the\n-- list \"exits\" or both. For a registered exit, the registry also says its name\n-- and where it is reached (the VPN server and the WireGuard server of its\n-- metadata) and which safe registered it. The list can supply or override the name. Volume is what the exit paid relays\n-- for the return path, all time, priced at the winning probability in force at\n-- each block as in vpn-traffic; an exit that never paid a relay has none.\nWITH registered AS MATERIALIZED {{> registry-entries}},\ntraffic AS (\n  SELECT\n    r.payer,\n    COUNT(*) AS redemptions,\n    MAX(r.block) AS last_active_block,\n    SUM(CASE WHEN w.probability > 0 THEN 1068::float8 / 1073741824 / w.probability ELSE 0 END) AS gigabytes\n  FROM {{> vpn-redemptions}} AS r\n  LEFT JOIN {{> win-probability}} AS w\n    ON r.block >= w.from_block AND r.block < w.to_block\n  WHERE r.direction = 'downstream'\n  GROUP BY r.payer\n)\nSELECT\n  x.name,\n  {{> hex(x.address)}} AS exit,\n  CASE\n    WHEN x.in_registry AND x.in_list THEN 'registry and list'\n    WHEN x.in_registry THEN 'registry'\n    ELSE 'list'\n  END AS found_in,\n  reg.vpn_server,\n  reg.wireguard_server,\n  {{> hex(reg.safe)}} AS safe,\n  COALESCE(t.gigabytes, 0) AS gigabytes,\n  COALESCE(t.redemptions, 0) AS redemptions,\n  t.last_active_block\nFROM {{> exit-addresses}} AS x\nLEFT JOIN registered AS reg ON reg.address = x.address\nLEFT JOIN traffic AS t ON t.payer = x.address\nORDER BY gigabytes DESC, exit",
+      "sql": "-- Every exit the dashboard knows, with the downstream volume it paid for.\n--\n-- The exits are those of exit-addresses, found in the service registry, the\n-- list \"exits\" or both, former ones included (status). For a registered exit, the registry also says its name\n-- and where it is reached (the VPN server and the WireGuard server of its\n-- metadata) and which safe registered it. The list can supply or override the name. Volume is what the exit paid relays\n-- for the return path, all time, priced at the winning probability in force at\n-- each block as in vpn-traffic; an exit that never paid a relay has none.\nWITH registered AS MATERIALIZED {{> registry-entries}},\ntraffic AS (\n  SELECT\n    r.payer,\n    COUNT(*) AS redemptions,\n    MAX(r.block) AS last_active_block,\n    SUM(CASE WHEN w.probability > 0 THEN 1068::float8 / 1073741824 / w.probability ELSE 0 END) AS gigabytes\n  FROM {{> vpn-redemptions}} AS r\n  LEFT JOIN {{> win-probability}} AS w\n    ON r.block >= w.from_block AND r.block < w.to_block\n  WHERE r.direction = 'downstream'\n  GROUP BY r.payer\n)\nSELECT\n  x.name,\n  {{> hex(x.address)}} AS exit,\n  CASE\n    WHEN x.in_registry AND x.in_list THEN 'registry and list'\n    WHEN x.in_registry THEN 'registry'\n    ELSE 'list'\n  END AS found_in,\n  CASE WHEN x.current THEN 'current' ELSE 'former' END AS status,\n  reg.vpn_server,\n  reg.wireguard_server,\n  {{> hex(reg.safe)}} AS safe,\n  COALESCE(t.gigabytes, 0) AS gigabytes,\n  COALESCE(t.redemptions, 0) AS redemptions,\n  t.last_active_block\nFROM {{> exit-addresses}} AS x\nLEFT JOIN registered AS reg ON reg.address = x.address\nLEFT JOIN traffic AS t ON t.payer = x.address\nORDER BY gigabytes DESC, exit",
       "parameters": [],
       "refreshSeconds": 21600,
       "rowLimit": null,
@@ -245,6 +262,98 @@
       "sql": "-- The contracts this index subscribes to, named by the events they emit.\n--\n-- Blokli records one row per (contract, event topic) it watches, so the\n-- distinct addresses are the contracts indexed and the topics — 32-byte event\n-- signature hashes — say what each one is.\nWITH contract AS (\n  SELECT address, ARRAY_AGG(DISTINCT encode(topic, 'hex') ORDER BY encode(topic, 'hex')) AS topics\n  FROM log_topic_info\n  GROUP BY address\n)\nSELECT\n  {{> hex(contract.address)}} AS contract\nFROM contract\nORDER BY contract",
       "parameters": [],
       "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-event-logs",
+      "title": "Curvy event logs",
+      "description": "Fragment: every stored log of the given events, by signature hash. FROM {{> curvy-event-logs(ARRAY[event_topic('…')])}} AS e.",
+      "kind": "fragment",
+      "sql": "-- Every stored log of the given events, by signature hash, less those a reorg\n-- removed. The other Curvy fragments read the chain through this one.\n--\n--   FROM {{> curvy-event-logs(ARRAY[event_topic('Withdraw(address,address,uint256)')])}} AS e\n--\n-- `topics` is the event's topics concatenated, 32 bytes each, the signature\n-- first; an indexed address is the last 20 bytes of its topic. `data` is the\n-- ABI encoding of the arguments that are not indexed, a 32-byte word each.\nSELECT block_number, tx_index, log_index, transaction_hash, address, topics, data\nFROM log\nWHERE removed = FALSE\n  AND SUBSTRING(topics FROM 1 FOR 32) = ANY ({{$signatures = ARRAY[event_topic('Withdraw(address,address,uint256)')]}})",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-uint256",
+      "title": "Curvy uint256",
+      "description": "Expression fragment: a 32-byte big-endian integer as an exact numeric.",
+      "kind": "fragment",
+      "sql": "-- An unsigned big-endian integer of up to 32 bytes as an exact numeric. Read\n-- four bytes at a time, since no integer type holds 256 bits.\n--\n--   {{> curvy-uint256(SUBSTRING(e.data FROM 1 FOR 32))}}   →   66000000000000000000\n(\n  SELECT SUM(\n    ('x' || SUBSTRING(LPAD(encode({{$value = '\\x0de0b6b3a7640000'::bytea}}, 'hex'), 64, '0') FROM 8 * i + 1 FOR 8))::bit(32)::bigint::numeric\n    * (4294967296::numeric ^ (7 - i))\n  )\n  FROM generate_series(0, 7) AS i\n)",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-hex",
+      "title": "Curvy hex",
+      "description": "Expression fragment: bytes as a 0x-prefixed hex string.",
+      "kind": "fragment",
+      "sql": "-- Bytes as 0x-prefixed hex text, the way addresses are read everywhere.\n'0x' || encode({{$value = '\\x00ff'::bytea}}, 'hex')",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-indexed-block",
+      "title": "Curvy indexed block",
+      "description": "Expression fragment: the last block the index has read.",
+      "kind": "fragment",
+      "sql": "-- The last block the index has read: where every \"last N blocks\" window ends.\n-- Results carry it as `head_block`.\n(SELECT last_indexed_block FROM chain_info ORDER BY id LIMIT 1)",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-withdrawals",
+      "title": "Curvy withdrawals",
+      "description": "Fragment: every Vault withdrawal, by recipient, in whole tokens.",
+      "kind": "fragment",
+      "sql": "-- Every withdrawal out of the Curvy Vault: shielded wxHOPR leaving the pool\n-- for a public address. On HOPR that address is a node Safe, and the nodes\n-- withdrawing are the exits cashing out what clients paid them.\n--\n-- CurvyVaultV2 emits Withdraw(address indexed tokenAddress, address indexed to,\n-- uint256 amount): the token is topic 1, the recipient topic 2, the amount data\n-- word 0. Amounts are in whole tokens (18 decimals, as wxHOPR has).\nSELECT\n  e.block_number AS block,\n  e.tx_index,\n  e.log_index,\n  e.transaction_hash,\n  SUBSTRING(e.topics FROM 45 FOR 20) AS token,\n  SUBSTRING(e.topics FROM 77 FOR 20) AS recipient,\n  {{> curvy-uint256(SUBSTRING(e.data FROM 1 FOR 32))}} / 1e18 AS amount\nFROM {{> curvy-event-logs(ARRAY[event_topic('Withdraw(address,address,uint256)')])}} AS e\nWHERE OCTET_LENGTH(e.topics) = 96\n  AND OCTET_LENGTH(e.data) >= 32",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-exit-registry",
+      "title": "Curvy exit registry",
+      "description": "Fragment: every Safe the service registry has listed as a gvpn:exit, with its name.",
+      "kind": "fragment",
+      "sql": "-- The Gnosis VPN exits the service registry has ever listed, by Safe.\n--\n-- The HoprServiceRegistry emits Registered and Updated as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe,\n-- bytes metadata, uint48 registeredAt, uint256 burned) and Deregistered as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe).\n-- The topics hold the type (topic 1), the node (2) and the safe (3); the data\n-- is the offset of the metadata, two words, then its length and its bytes.\n-- Only 'gvpn:exit' entries count.\n--\n-- Curvy pays the Safe, so this is keyed by Safe: its latest node, whether its\n-- latest event leaves it registered, and the name (\"meta\": {\"name\": …}) of\n-- its latest registration or update — kept after it deregisters, so an exit\n-- that has left still has its name next to what it earned.\nWITH event AS (\n  SELECT\n    SUBSTRING(topics FROM 77 FOR 20) AS node,\n    SUBSTRING(topics FROM 109 FOR 20) AS safe,\n    SUBSTRING(topics FROM 1 FOR 32) = event_topic('Deregistered(bytes32,address,address)') AS deregistered,\n    CASE\n      WHEN OCTET_LENGTH(data) >= 128 THEN (regexp_match(\n        encode(SUBSTRING(\n          data FROM 129\n          FOR LEAST(('x' || encode(SUBSTRING(data FROM 125 FOR 4), 'hex'))::bit(32)::bigint, 2048)::int\n        ), 'escape'),\n        '\"name\"\\s*:\\s*\"([^\"]*)\"'\n      ))[1]\n    END AS name,\n    block_number,\n    tx_index,\n    log_index\n  FROM {{> curvy-event-logs(ARRAY[event_topic('Registered(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Updated(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Deregistered(bytes32,address,address)')])}} AS e\n  WHERE OCTET_LENGTH(topics) >= 128\n    AND SUBSTRING(topics FROM 33 FOR 32) = decode(rpad(encode('gvpn:exit'::bytea, 'hex'), 64, '0'), 'hex')\n),\nlatest AS (\n  SELECT DISTINCT ON (safe) safe, node, deregistered\n  FROM event\n  ORDER BY safe, block_number DESC, tx_index DESC, log_index DESC\n),\nnamed AS (\n  SELECT DISTINCT ON (safe) safe, name\n  FROM event\n  WHERE NOT deregistered AND NULLIF(name, '') IS NOT NULL\n  ORDER BY safe, block_number DESC, tx_index DESC, log_index DESC\n)\nSELECT latest.safe, latest.node, named.name, NOT latest.deregistered AS registered\nFROM latest\nLEFT JOIN named ON named.safe = latest.safe",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-node-safes",
+      "title": "Curvy node Safes",
+      "description": "Fragment: every node and the Safe it is registered to.",
+      "kind": "fragment",
+      "sql": "-- Every node and the Safe it is registered to, from the node-safe registry.\n--\n-- HoprNodeSafeRegistry emits RegisteredNodeSafe(address indexed safeAddress,\n-- address indexed nodeAddress) and DergisteredNodeSafe with the same\n-- arguments (the misspelling is the contract's): the Safe is topic 1, the node\n-- topic 2. A node stands with its Safe from its latest registration until a\n-- deregistration. A node has one Safe; a Safe can have many nodes.\nSELECT node, safe\nFROM (\n  SELECT DISTINCT ON (node)\n    SUBSTRING(topics FROM 77 FOR 20) AS node,\n    SUBSTRING(topics FROM 45 FOR 20) AS safe,\n    SUBSTRING(topics FROM 1 FOR 32) = event_topic('DergisteredNodeSafe(address,address)') AS deregistered\n  FROM {{> curvy-event-logs(ARRAY[event_topic('RegisteredNodeSafe(address,address)'), event_topic('DergisteredNodeSafe(address,address)')])}} AS e\n  WHERE OCTET_LENGTH(topics) = 96\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n) AS latest\nWHERE NOT deregistered",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-exits",
+      "title": "Curvy exits",
+      "description": "Fragment: the exits, one row per Safe with its exit node, from the service registry and the list curvy_exits.",
+      "kind": "fragment",
+      "sql": "-- The exits, one row per Safe with its exit node: those the service registry\n-- has listed, plus the nodes in the list \"curvy_exits\" (Settings → Lists) for\n-- exits the registry lacks. A listed node is matched to its Safe through the\n-- node-safe registry; one without a Safe there cannot be told in withdrawals.\n-- A name in the list takes precedence over the registry's.\n--\n-- status: 'registered' (standing in the registry), 'deregistered' (listed\n-- once, since withdrawn) or 'listed' (from the list only). Curvy pays the\n-- Safe, so a Safe with two exits counts once, as its registered one.\nWITH registry AS {{> curvy-exit-registry}},\nnode_safe AS {{> curvy-node-safes}},\nlisted AS (\n  SELECT listed.node, NULLIF(listed.name, '') AS name, node_safe.safe\n  FROM unnest({{list:curvy_exits:values}}, {{list:curvy_exits:names}}) AS listed(node, name)\n  LEFT JOIN node_safe ON node_safe.node = listed.node\n),\nfound AS (\n  SELECT\n    COALESCE(r.safe, l.safe) AS safe,\n    COALESCE(r.node, l.node) AS node,\n    COALESCE(l.name, r.name) AS name,\n    CASE\n      WHEN r.safe IS NULL THEN 'listed'\n      WHEN r.registered THEN 'registered'\n      ELSE 'deregistered'\n    END AS status\n  FROM registry AS r\n  FULL JOIN listed AS l ON l.node = r.node\n)\nSELECT DISTINCT ON (safe) safe, node, name, status\nFROM found\nWHERE safe IS NOT NULL\nORDER BY safe, status = 'registered' DESC, status = 'deregistered' DESC, node",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-exit-withdrawals",
+      "title": "Curvy exit withdrawals",
+      "description": "Every Curvy withdrawal with the exit it paid.",
+      "kind": "query",
+      "sql": "-- Every Curvy withdrawal, with the exit it paid: what the exits earned, as\n-- they cash it out.\n--\n-- Curvy is a shielded pool: clients pay exits inside it, and those payments\n-- are private. What is public is the moment an exit withdraws to its Safe,\n-- so earnings show up when they are withdrawn, not when they were earned,\n-- and an exit's unwithdrawn balance is invisible.\n--\n-- `node` is the exit node: the registry's or the list's, or else the Safe's\n-- node in the node-safe registry when it has exactly one (a Safe with several\n-- cannot say which one earned). A recipient that is neither in the registry\n-- nor in the list \"curvy_exits\" is still shown, with status 'unregistered' and\n-- its node as its name: every Curvy withdrawal on HOPR so far has gone to a\n-- node Safe.\n--\n-- Time is the block number: the event log keeps no block times.\nSELECT\n  w.block,\n  {{> curvy-indexed-block}} AS head_block,\n  COALESCE(\n    x.name,\n    '0x' || LEFT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4) || '…'\n      || RIGHT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4)\n  ) AS exit,\n  {{> curvy-hex(COALESCE(x.node, sole.node))}} AS node,\n  {{> curvy-hex(w.recipient)}} AS safe,\n  COALESCE(x.status, 'unregistered') AS status,\n  w.amount,\n  {{> curvy-hex(w.transaction_hash)}} AS transaction\nFROM {{> curvy-withdrawals}} AS w\nLEFT JOIN {{> curvy-exits}} AS x ON x.safe = w.recipient\nLEFT JOIN (\n  SELECT safe, (ARRAY_AGG(node))[1] AS node\n  FROM {{> curvy-node-safes}} AS node_safe\n  GROUP BY safe\n  HAVING COUNT(*) = 1\n) AS sole ON sole.safe = w.recipient\nORDER BY w.block, w.tx_index, w.log_index",
+      "parameters": [],
+      "refreshSeconds": 900,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -526,10 +635,10 @@
     },
     {
       "key": "gnosis-vpn/active-users",
-      "query": "client-activity",
-      "title": "Active clients per bin",
+      "query": "rolling-activity",
+      "title": "Active clients, rolling 30 days",
       "description": "",
-      "type": "bar",
+      "type": "area",
       "config": {
         "steps": [
           {
@@ -540,23 +649,16 @@
             "anchorColumn": "head_block"
           },
           {
-            "as": "period",
-            "op": "bucket",
-            "unit": "auto",
-            "column": "block"
-          },
-          {
             "op": "aggregate",
             "groupBy": [
-              "period"
+              "block"
             ],
             "measures": [
               {
                 "as": "clients",
-                "fn": "count_distinct",
+                "fn": "sum",
                 "columns": [
-                  "network",
-                  "client"
+                  "clients"
                 ]
               }
             ]
@@ -564,7 +666,7 @@
           {
             "by": [
               {
-                "column": "period"
+                "column": "block"
               }
             ],
             "op": "sort"
@@ -573,8 +675,6 @@
         "builder": {
           "groups": [
             {
-              "as": "period",
-              "unit": "auto",
               "column": "block"
             }
           ],
@@ -585,17 +685,16 @@
           "measures": [
             {
               "as": "clients",
-              "fn": "count_distinct",
+              "fn": "sum",
               "columns": [
-                "network",
-                "client"
+                "clients"
               ]
             }
           ]
         },
         "options": {},
         "encoding": {
-          "x": "period",
+          "x": "block",
           "y": [
             "clients"
           ]
@@ -620,6 +719,7 @@
           {
             "as": "period",
             "op": "bucket",
+            "size": 17280,
             "unit": "auto",
             "column": "block"
           },
@@ -660,6 +760,7 @@
           "groups": [
             {
               "as": "period",
+              "size": 17280,
               "unit": "auto",
               "column": "block"
             }
@@ -850,206 +951,21 @@
       }
     },
     {
-      "key": "gnosis-vpn/relayer-share",
+      "key": "gnosis-vpn/relayer-heatmap",
       "query": "vpn-traffic",
-      "title": "Relayer concentration",
+      "title": "Volume per relayer and day",
       "description": "",
-      "type": "pie",
+      "type": "heatmap",
       "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "literal": "upstream"
-            },
-            "column": "direction",
-            "operator": "="
-          },
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [
-              "relay"
-            ],
-            "measures": [
-              {
-                "as": "gigabytes",
-                "fn": "sum",
-                "columns": [
-                  "gigabytes"
-                ]
-              }
-            ]
-          },
-          {
-            "by": [
-              {
-                "desc": true,
-                "column": "gigabytes"
-              }
-            ],
-            "op": "sort"
-          }
-        ],
-        "builder": {
-          "sort": [
-            {
-              "desc": true,
-              "column": "gigabytes"
-            }
-          ],
-          "groups": [
-            {
-              "column": "relay"
-            }
-          ],
-          "window": {
-            "anchor": "head_block",
-            "column": "block"
-          },
-          "filters": [
-            {
-              "value": {
-                "literal": "upstream"
-              },
-              "column": "direction",
-              "operator": "="
-            }
-          ],
-          "measures": [
-            {
-              "as": "gigabytes",
-              "fn": "sum",
-              "format": "gigabytes",
-              "columns": [
-                "gigabytes"
-              ]
-            }
-          ]
-        },
+        "sql": "WITH t AS (\n  SELECT block, relay, gigabytes FROM {{result}} WHERE block > head_block - CASE WHEN {{range}} ~ '^[0-9]+$' THEN {{range}}::numeric ELSE 1e18 END\n),\ntop AS (\n  SELECT relay FROM t GROUP BY relay ORDER BY SUM(gigabytes) DESC LIMIT 15\n)\nSELECT floor(block::numeric / 17280) * 17280 AS period,\n  left(relay, 10) || '…' || right(relay, 4) AS relay,\n  SUM(gigabytes) AS gigabytes\nFROM t\nWHERE relay IN (SELECT relay FROM top)\nGROUP BY 1, 2",
+        "steps": [],
         "options": {
-          "donut": true,
-          "format": "gigabytes",
-          "formats": {
-            "gigabytes": "gigabytes"
-          }
-        },
-        "encoding": {
-          "x": "relay",
-          "y": [
-            "gigabytes"
-          ]
-        }
-      }
-    },
-    {
-      "key": "gnosis-vpn/relayer-daily",
-      "query": "vpn-traffic",
-      "title": "Volume per relayer, per bin",
-      "description": "",
-      "type": "bar",
-      "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "var": "direction"
-            },
-            "column": "direction",
-            "operator": "="
-          },
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
-          },
-          {
-            "as": "period",
-            "op": "bucket",
-            "unit": "auto",
-            "column": "block"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [
-              "period",
-              "relay"
-            ],
-            "measures": [
-              {
-                "as": "gigabytes",
-                "fn": "sum",
-                "columns": [
-                  "gigabytes"
-                ]
-              }
-            ]
-          },
-          {
-            "by": [
-              {
-                "column": "period"
-              }
-            ],
-            "op": "sort"
-          }
-        ],
-        "builder": {
-          "split": {
-            "column": "relay"
-          },
-          "groups": [
-            {
-              "as": "period",
-              "unit": "auto",
-              "column": "block"
-            }
-          ],
-          "window": {
-            "anchor": "head_block",
-            "column": "block"
-          },
-          "filters": [
-            {
-              "value": {
-                "var": "direction"
-              },
-              "column": "direction",
-              "operator": "="
-            }
-          ],
-          "measures": [
-            {
-              "as": "gigabytes",
-              "fn": "sum",
-              "format": "gigabytes",
-              "columns": [
-                "gigabytes"
-              ]
-            }
-          ]
-        },
-        "options": {
-          "format": "gigabytes",
-          "formats": {
-            "gigabytes": "gigabytes"
-          },
-          "stacked": true
+          "format": "gigabytes"
         },
         "encoding": {
           "x": "period",
-          "y": [
-            "gigabytes"
-          ],
-          "series": "relay"
+          "row": "relay",
+          "value": "gigabytes"
         }
       }
     },
@@ -1116,11 +1032,11 @@
       "description": "",
       "type": "number",
       "config": {
-        "sql": "SELECT COUNT(*) AS exits FROM {{result}} WHERE found_in LIKE 'registry%'",
+        "sql": "SELECT COUNT(*) AS exits FROM {{result}} WHERE found_in LIKE 'registry%' AND status = 'current'",
         "steps": [],
         "options": {
           "format": "number",
-          "caption": "gvpn:exit entries in the service registry"
+          "caption": "gvpn:exit entries standing in the service registry"
         },
         "encoding": {
           "y": [
@@ -1138,16 +1054,32 @@
       "config": {
         "steps": [
           {
+            "op": "filter",
+            "value": {
+              "literal": "current"
+            },
+            "column": "status",
+            "operator": "="
+          },
+          {
             "n": 500,
             "op": "limit"
           }
         ],
         "builder": {
-          "limit": 500
+          "limit": 500,
+          "filters": [
+            {
+              "value": {
+                "literal": "current"
+              },
+              "column": "status",
+              "operator": "="
+            }
+          ]
         },
         "options": {
           "labels": {
-            "found_in": "found in",
             "gigabytes": "downstream (GB)",
             "vpn_server": "VPN server",
             "wireguard_server": "WireGuard",
@@ -1156,7 +1088,6 @@
           "columns": [
             "name",
             "exit",
-            "found_in",
             "network",
             "gigabytes"
           ],
@@ -1164,7 +1095,8 @@
           "tableColumns": {
             "exit": {
               "text": true,
-              "monospace": true
+              "monospace": true,
+              "link": "/dashboards/curvy-exits?exit={{exit}}"
             },
             "network": {
               "width": 50
@@ -1364,11 +1296,13 @@
             },
             "relay": {
               "text": true,
-              "monospace": true
+              "monospace": true,
+              "link": "/dashboards/gnosis-vpn-relay?relay={{relay}}"
             },
             "client": {
               "text": true,
-              "monospace": true
+              "monospace": true,
+              "link": "/dashboards/gnosis-vpn-client?client={{client}}"
             },
             "channel": {
               "text": true,
@@ -1810,15 +1744,16 @@
             "op": "range",
             "anchor": "now",
             "column": "block",
-            "window": "2000000",
+            "window": "1555200",
             "anchorColumn": "head_block"
           },
           {
             "as": "period",
             "op": "bucket",
+            "size": 17280,
             "unit": "auto",
             "column": "block",
-            "window": "2000000"
+            "window": "1555200"
           },
           {
             "op": "aggregate",
@@ -1848,12 +1783,13 @@
           "groups": [
             {
               "as": "period",
+              "size": 17280,
               "unit": "auto",
               "column": "block"
             }
           ],
           "window": {
-            "fixed": "2000000",
+            "fixed": "1555200",
             "anchor": "head_block",
             "column": "block"
           },
@@ -1982,6 +1918,959 @@
         },
         "encoding": {}
       }
+    },
+    {
+      "key": "gnosis-vpn-relay/first-seen",
+      "query": "vpn-traffic",
+      "title": "First seen",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "relay"
+            },
+            "column": "relay",
+            "operator": "="
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "block",
+                "fn": "min",
+                "columns": [
+                  "block"
+                ]
+              }
+            ]
+          }
+        ],
+        "builder": {
+          "filters": [
+            {
+              "value": {
+                "var": "relay"
+              },
+              "column": "relay",
+              "operator": "="
+            }
+          ],
+          "measures": [
+            {
+              "as": "block",
+              "fn": "min",
+              "columns": [
+                "block"
+              ]
+            }
+          ]
+        },
+        "options": {
+          "caption": "block"
+        },
+        "encoding": {
+          "y": [
+            "block"
+          ]
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn-relay/last-seen",
+      "query": "vpn-traffic",
+      "title": "Last seen",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "relay"
+            },
+            "column": "relay",
+            "operator": "="
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "block",
+                "fn": "max",
+                "columns": [
+                  "block"
+                ]
+              }
+            ]
+          }
+        ],
+        "builder": {
+          "filters": [
+            {
+              "value": {
+                "var": "relay"
+              },
+              "column": "relay",
+              "operator": "="
+            }
+          ],
+          "measures": [
+            {
+              "as": "block",
+              "fn": "max",
+              "columns": [
+                "block"
+              ]
+            }
+          ]
+        },
+        "options": {
+          "caption": "block"
+        },
+        "encoding": {
+          "y": [
+            "block"
+          ]
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn-relay/redemptions",
+      "query": "vpn-traffic",
+      "title": "Redemptions",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "relay"
+            },
+            "column": "relay",
+            "operator": "="
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "redemptions",
+                "fn": "count"
+              },
+              {
+                "as": "tickets",
+                "fn": "sum",
+                "columns": [
+                  "tickets"
+                ]
+              }
+            ]
+          }
+        ],
+        "builder": {
+          "filters": [
+            {
+              "value": {
+                "var": "relay"
+              },
+              "column": "relay",
+              "operator": "="
+            }
+          ],
+          "measures": [
+            {
+              "as": "redemptions",
+              "fn": "count"
+            },
+            {
+              "as": "tickets",
+              "fn": "sum",
+              "format": "number",
+              "columns": [
+                "tickets"
+              ]
+            }
+          ]
+        },
+        "options": {
+          "caption": "tickets",
+          "formats": {
+            "tickets": "number"
+          }
+        },
+        "encoding": {
+          "y": [
+            "redemptions"
+          ],
+          "note": "tickets"
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn-relay/upstream",
+      "query": "vpn-traffic",
+      "title": "Upstream volume",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "literal": "upstream"
+            },
+            "column": "direction",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "value": {
+              "var": "relay"
+            },
+            "column": "relay",
+            "operator": "="
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "gigabytes",
+                "fn": "sum",
+                "columns": [
+                  "gigabytes"
+                ]
+              }
+            ]
+          }
+        ],
+        "builder": {
+          "filters": [
+            {
+              "value": {
+                "literal": "upstream"
+              },
+              "column": "direction",
+              "operator": "="
+            },
+            {
+              "value": {
+                "var": "relay"
+              },
+              "column": "relay",
+              "operator": "="
+            }
+          ],
+          "measures": [
+            {
+              "as": "gigabytes",
+              "fn": "sum",
+              "format": "gigabytes",
+              "columns": [
+                "gigabytes"
+              ]
+            }
+          ]
+        },
+        "options": {
+          "format": "gigabytes",
+          "formats": {
+            "gigabytes": "gigabytes"
+          }
+        },
+        "encoding": {
+          "y": [
+            "gigabytes"
+          ]
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn-relay/downstream",
+      "query": "vpn-traffic",
+      "title": "Downstream volume",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "literal": "downstream"
+            },
+            "column": "direction",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "value": {
+              "var": "relay"
+            },
+            "column": "relay",
+            "operator": "="
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "gigabytes",
+                "fn": "sum",
+                "columns": [
+                  "gigabytes"
+                ]
+              }
+            ]
+          }
+        ],
+        "builder": {
+          "filters": [
+            {
+              "value": {
+                "literal": "downstream"
+              },
+              "column": "direction",
+              "operator": "="
+            },
+            {
+              "value": {
+                "var": "relay"
+              },
+              "column": "relay",
+              "operator": "="
+            }
+          ],
+          "measures": [
+            {
+              "as": "gigabytes",
+              "fn": "sum",
+              "format": "gigabytes",
+              "columns": [
+                "gigabytes"
+              ]
+            }
+          ]
+        },
+        "options": {
+          "format": "gigabytes",
+          "formats": {
+            "gigabytes": "gigabytes"
+          }
+        },
+        "encoding": {
+          "y": [
+            "gigabytes"
+          ]
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn-relay/daily",
+      "query": "vpn-traffic",
+      "title": "Volume per bin",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "relay"
+            },
+            "column": "relay",
+            "operator": "="
+          },
+          {
+            "op": "range",
+            "anchor": "now",
+            "column": "block",
+            "window": "1555200",
+            "anchorColumn": "head_block"
+          },
+          {
+            "as": "period",
+            "op": "bucket",
+            "size": 17280,
+            "unit": "auto",
+            "column": "block",
+            "window": "1555200"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [
+              "period",
+              "direction"
+            ],
+            "measures": [
+              {
+                "as": "gigabytes",
+                "fn": "sum",
+                "columns": [
+                  "gigabytes"
+                ]
+              }
+            ]
+          },
+          {
+            "by": [
+              {
+                "column": "period"
+              },
+              {
+                "desc": true,
+                "column": "direction"
+              }
+            ],
+            "op": "sort"
+          }
+        ],
+        "builder": {
+          "split": {
+            "order": "za",
+            "column": "direction"
+          },
+          "groups": [
+            {
+              "as": "period",
+              "size": 17280,
+              "unit": "auto",
+              "column": "block"
+            }
+          ],
+          "window": {
+            "fixed": "1555200",
+            "anchor": "head_block",
+            "column": "block"
+          },
+          "filters": [
+            {
+              "value": {
+                "var": "relay"
+              },
+              "column": "relay",
+              "operator": "="
+            }
+          ],
+          "measures": [
+            {
+              "as": "gigabytes",
+              "fn": "sum",
+              "format": "gigabytes",
+              "columns": [
+                "gigabytes"
+              ]
+            }
+          ]
+        },
+        "options": {
+          "format": "gigabytes",
+          "formats": {
+            "gigabytes": "gigabytes"
+          },
+          "stacked": true,
+          "seriesOrder": "rows",
+          "legendPosition": "below"
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "gigabytes"
+          ],
+          "series": "direction"
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn-relay/clients",
+      "query": "vpn-traffic",
+      "title": "Clients served",
+      "description": "",
+      "type": "table",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "relay"
+            },
+            "column": "relay",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "value": {
+              "literal": "upstream"
+            },
+            "column": "direction",
+            "operator": "="
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [
+              "network",
+              "payer"
+            ],
+            "measures": [
+              {
+                "as": "redemptions",
+                "fn": "count"
+              },
+              {
+                "as": "gigabytes",
+                "fn": "sum",
+                "columns": [
+                  "gigabytes"
+                ]
+              }
+            ]
+          },
+          {
+            "by": [
+              {
+                "desc": true,
+                "column": "gigabytes"
+              }
+            ],
+            "op": "sort"
+          },
+          {
+            "n": 100,
+            "op": "limit"
+          }
+        ],
+        "options": {
+          "labels": {
+            "payer": "client",
+            "gigabytes": "volume"
+          },
+          "columns": [
+            "payer",
+            "redemptions",
+            "gigabytes"
+          ],
+          "formats": {
+            "gigabytes": "gigabytes"
+          },
+          "tableColumns": {
+            "payer": {
+              "text": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "gnosis-vpn-relay/exits",
+      "query": "vpn-traffic",
+      "title": "Exits served",
+      "description": "",
+      "type": "table",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "relay"
+            },
+            "column": "relay",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "value": {
+              "literal": "downstream"
+            },
+            "column": "direction",
+            "operator": "="
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [
+              "network",
+              "payer"
+            ],
+            "measures": [
+              {
+                "as": "redemptions",
+                "fn": "count"
+              },
+              {
+                "as": "gigabytes",
+                "fn": "sum",
+                "columns": [
+                  "gigabytes"
+                ]
+              }
+            ]
+          },
+          {
+            "by": [
+              {
+                "desc": true,
+                "column": "gigabytes"
+              }
+            ],
+            "op": "sort"
+          },
+          {
+            "n": 100,
+            "op": "limit"
+          }
+        ],
+        "options": {
+          "labels": {
+            "payer": "exit",
+            "gigabytes": "volume"
+          },
+          "columns": [
+            "payer",
+            "redemptions",
+            "gigabytes"
+          ],
+          "formats": {
+            "gigabytes": "gigabytes"
+          },
+          "tableColumns": {
+            "payer": {
+              "text": true,
+              "monospace": true,
+              "link": "/dashboards/curvy-exits?exit={{payer}}"
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "curvy-exits/withdrawn",
+      "query": "curvy-exit-withdrawals",
+      "title": "Withdrawn",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "exit"
+            },
+            "column": "node",
+            "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "block",
+            "anchorColumn": "head_block"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "withdrawn",
+                "fn": "sum",
+                "columns": [
+                  "amount"
+                ]
+              }
+            ]
+          }
+        ],
+        "options": {
+          "format": "decimal",
+          "caption": "wxHOPR, in the window"
+        },
+        "encoding": {
+          "y": [
+            "withdrawn"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/withdrawals",
+      "query": "curvy-exit-withdrawals",
+      "title": "Withdrawals",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "exit"
+            },
+            "column": "node",
+            "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "block",
+            "anchorColumn": "head_block"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "withdrawals",
+                "fn": "count"
+              }
+            ]
+          }
+        ],
+        "options": {
+          "format": "number",
+          "caption": "in the window"
+        },
+        "encoding": {
+          "y": [
+            "withdrawals"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/exit-average",
+      "query": "curvy-exit-withdrawals",
+      "title": "Average withdrawal",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "exit"
+            },
+            "column": "node",
+            "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "block",
+            "anchorColumn": "head_block"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "average",
+                "fn": "avg",
+                "columns": [
+                  "amount"
+                ]
+              }
+            ]
+          }
+        ],
+        "options": {
+          "format": "decimal",
+          "caption": "wxHOPR, in the window"
+        },
+        "encoding": {
+          "y": [
+            "average"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/exit-share",
+      "query": "curvy-exit-withdrawals",
+      "title": "Share of exit income",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT\n  SUM(amount) FILTER (WHERE node = lower(trim({{exit}}))) / NULLIF(SUM(amount), 0) AS share\nFROM {{result}}\nWHERE CASE WHEN {{range}} ~ '^[0-9]+$' THEN block > head_block - {{range}}::bigint ELSE TRUE END",
+        "steps": [],
+        "options": {
+          "format": "percent",
+          "caption": "of all exit withdrawals, in the window"
+        },
+        "encoding": {
+          "y": [
+            "share"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/exit-first",
+      "query": "curvy-exit-withdrawals",
+      "title": "First withdrawal",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "exit"
+            },
+            "column": "node",
+            "operator": "="
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "block",
+                "fn": "min",
+                "columns": [
+                  "block"
+                ]
+              }
+            ]
+          }
+        ],
+        "options": {
+          "format": "number",
+          "caption": "block, all time"
+        },
+        "encoding": {
+          "y": [
+            "block"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/exit-last",
+      "query": "curvy-exit-withdrawals",
+      "title": "Last withdrawal",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "exit"
+            },
+            "column": "node",
+            "operator": "="
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "block",
+                "fn": "max",
+                "columns": [
+                  "block"
+                ]
+              }
+            ]
+          }
+        ],
+        "options": {
+          "format": "number",
+          "caption": "block, all time"
+        },
+        "encoding": {
+          "y": [
+            "block"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/cumulative",
+      "query": "curvy-exit-withdrawals",
+      "title": "Cumulative withdrawn",
+      "description": "",
+      "type": "line",
+      "config": {
+        "sql": "SELECT block, SUM(amount) OVER (ORDER BY block ROWS UNBOUNDED PRECEDING) AS withdrawn\nFROM {{result}}\nWHERE node = lower(trim({{exit}}))\nORDER BY block",
+        "steps": [],
+        "options": {
+          "step": true,
+          "format": "decimal",
+          "legend": false
+        },
+        "encoding": {
+          "x": "block",
+          "y": [
+            "withdrawn"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/recent",
+      "query": "curvy-exit-withdrawals",
+      "title": "Withdrawals",
+      "description": "",
+      "type": "table",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "exit"
+            },
+            "column": "node",
+            "operator": "="
+          },
+          {
+            "by": [
+              {
+                "desc": true,
+                "column": "block"
+              }
+            ],
+            "op": "sort"
+          },
+          {
+            "n": 500,
+            "op": "limit"
+          }
+        ],
+        "options": {
+          "labels": {
+            "amount": "amount (wxHOPR)"
+          },
+          "columns": [
+            "block",
+            "amount",
+            "transaction"
+          ],
+          "formats": {
+            "amount": "decimal"
+          },
+          "pageSize": 20,
+          "tableColumns": {
+            "block": {
+              "width": 100
+            },
+            "transaction": {
+              "link": "https://gnosisscan.io/tx/{{transaction}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
     }
   ],
   "dashboards": [
@@ -2007,32 +2896,17 @@
           "type": "range",
           "label": "Window",
           "labels": {
-            "100000": "Last 100k",
-            "500000": "Last 500k",
-            "2000000": "Last 2M",
+            "120960": "Last 7 days",
+            "518400": "Last 30 days",
+            "1555200": "Last 3 months",
             "all": "All blocks"
           },
-          "default": "500000",
+          "default": "518400",
           "options": [
-            "100000",
-            "500000",
-            "2000000",
+            "120960",
+            "518400",
+            "1555200",
             "all"
-          ],
-          "showLabel": false
-        },
-        {
-          "name": "direction",
-          "type": "select",
-          "label": "Direction",
-          "labels": {
-            "upstream": "Upstream",
-            "downstream": "Downstream"
-          },
-          "default": "upstream",
-          "options": [
-            "upstream",
-            "downstream"
           ],
           "showLabel": false
         }
@@ -2219,7 +3093,7 @@
           "width": 12,
           "height": 80,
           "options": {
-            "note": "Estimated client traffic carried by each relay.",
+            "note": "Estimated traffic carried by each relay, upstream and downstream together.",
             "layout": {
               "row": 13,
               "unit": "cells",
@@ -2229,31 +3103,16 @@
         },
         {
           "kind": "visualization",
-          "chart": "gnosis-vpn/relayer-share",
-          "width": 3,
+          "chart": "gnosis-vpn/relayer-heatmap",
+          "width": 12,
           "height": 80,
           "options": {
-            "note": "Upstream volume.",
+            "note": "The 15 busiest relayers, upstream and downstream together. Colour is volume in GB per day.",
             "layout": {
               "row": 14,
               "rows": 4,
               "unit": "cells",
               "column": 0
-            }
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "gnosis-vpn/relayer-daily",
-          "width": 9,
-          "height": 80,
-          "options": {
-            "note": "Split by the relay each client (upstream) or exit (downstream) paid. Downstream names no client, so it is a relay breakdown, never a client one.",
-            "layout": {
-              "row": 14,
-              "rows": 4,
-              "unit": "cells",
-              "column": 3
             }
           }
         },
@@ -2279,7 +3138,7 @@
           "options": {
             "note": "Current network minimum",
             "layout": {
-              "row": 20,
+              "row": 19,
               "rows": 2,
               "unit": "cells",
               "column": 0
@@ -2295,7 +3154,7 @@
           "options": {
             "note": "Cost of relaying one packet, one hop",
             "layout": {
-              "row": 20,
+              "row": 19,
               "rows": 2,
               "unit": "cells",
               "column": 4
@@ -2311,7 +3170,7 @@
           "options": {
             "note": "Price ÷ probability, for one remaining hop",
             "layout": {
-              "row": 20,
+              "row": 19,
               "rows": 2,
               "unit": "cells",
               "column": 8
@@ -2325,9 +3184,9 @@
           "width": 12,
           "height": 80,
           "options": {
-            "note": "Exits are detected from the service registry: every node registered there as gvpn:exit, until it deregisters. Its metadata names it and says where it is reached. Add an address to the list “exits” (Settings → Lists) for a network without a registry. Volume is what each exit paid relays for the return path, all time.",
+            "note": "Exits are detected from the service registry: every node registered there as gvpn:exit. One that deregisters stays listed as former, so the traffic it paid still counts. Its metadata names it and says where it is reached. Add an address to the list “exits” (Settings → Lists) for a network without a registry. Volume is what each exit paid relays for the return path, all time.",
             "layout": {
-              "row": 22,
+              "row": 21,
               "unit": "cells",
               "column": 0
             }
@@ -2341,7 +3200,7 @@
           "options": {
             "note": "Detected automatically",
             "layout": {
-              "row": 24,
+              "row": 22,
               "rows": 5,
               "unit": "cells",
               "column": 0
@@ -2355,7 +3214,7 @@
           "height": 346,
           "options": {
             "layout": {
-              "row": 24,
+              "row": 22,
               "rows": 5,
               "unit": "cells",
               "column": 2
@@ -2370,7 +3229,7 @@
           "options": {
             "note": "Who used the network and when each client first appeared. Volume is upstream only — the traffic the client itself paid for. Pick a client to open its record.",
             "layout": {
-              "row": 29,
+              "row": 27,
               "unit": "cells",
               "column": 0
             }
@@ -2388,7 +3247,7 @@
               "dashboard": "gnosis-vpn-client"
             },
             "layout": {
-              "row": 30,
+              "row": 29,
               "rows": 5,
               "unit": "cells",
               "column": 0
@@ -2407,7 +3266,7 @@
               "dashboard": "gnosis-vpn-client"
             },
             "layout": {
-              "row": 30,
+              "row": 29,
               "rows": 5,
               "unit": "cells",
               "column": 6
@@ -2422,7 +3281,7 @@
           "options": {
             "note": "The latest client redemptions, newest first. Upstream only — a downstream redemption is paid by an exit and names no client.",
             "layout": {
-              "row": 35,
+              "row": 34,
               "unit": "cells",
               "column": 0
             }
@@ -2434,13 +3293,8 @@
           "width": 12,
           "height": 178,
           "options": {
-            "link": {
-              "var": "client",
-              "column": "client",
-              "dashboard": "gnosis-vpn-client"
-            },
             "layout": {
-              "row": 37,
+              "row": 35,
               "rows": 5,
               "unit": "cells",
               "column": 0
@@ -2454,7 +3308,7 @@
           "height": 80,
           "options": {
             "layout": {
-              "row": 42,
+              "row": 40,
               "unit": "cells",
               "column": 0
             }
@@ -2467,7 +3321,7 @@
           "height": 230,
           "options": {
             "layout": {
-              "row": 43,
+              "row": 41,
               "rows": 5,
               "unit": "cells",
               "column": 0
@@ -2496,7 +3350,8 @@
         {
           "name": "client",
           "type": "text",
-          "label": "Client"
+          "label": "Client",
+          "lowercase": true
         }
       ],
       "widgets": [
@@ -2598,7 +3453,7 @@
           "width": 8,
           "height": 230,
           "options": {
-            "note": "Upstream volume over the last 2,000,000 blocks.",
+            "note": "Upstream volume over the last 90 days (1,555,200 blocks).",
             "layout": {
               "row": 3,
               "rows": 4,
@@ -2614,6 +3469,11 @@
           "width": 12,
           "height": 80,
           "options": {
+            "link": {
+              "var": "relay",
+              "column": "relay",
+              "dashboard": "gnosis-vpn-relay"
+            },
             "layout": {
               "row": 7,
               "rows": 3,
@@ -2621,6 +3481,343 @@
               "column": 0
             },
             "requires": "client"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gnosis-vpn-relay",
+      "title": "Gnosis VPN relay",
+      "description": "One relay’s record: when it was first and last paid, how much traffic it carried in each direction, and for whom.",
+      "visibility": "public",
+      "variables": [
+        {
+          "name": "network",
+          "type": "network",
+          "label": "Network",
+          "default": "all",
+          "networks": [
+            "piz-palu-prod",
+            "jura-prod"
+          ],
+          "showLabel": false
+        },
+        {
+          "name": "relay",
+          "type": "text",
+          "label": "Relay",
+          "lowercase": true
+        }
+      ],
+      "widgets": [
+        {
+          "kind": "text",
+          "text": "Relay record",
+          "width": 12,
+          "height": 80,
+          "options": {
+            "note": "What a relay was paid for: tickets redeemed on client channels (upstream) and exit channels (downstream). Volume is estimated from the winning probability at each block.",
+            "layout": {
+              "row": 0,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn-relay/first-seen",
+          "width": 4,
+          "height": 80,
+          "options": {
+            "note": "First redemption",
+            "layout": {
+              "row": 1,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "relay"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn-relay/last-seen",
+          "width": 4,
+          "height": 80,
+          "options": {
+            "note": "Latest redemption",
+            "layout": {
+              "row": 1,
+              "rows": 2,
+              "unit": "cells",
+              "column": 4
+            },
+            "requires": "relay"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn-relay/redemptions",
+          "width": 4,
+          "height": 80,
+          "options": {
+            "layout": {
+              "row": 1,
+              "rows": 2,
+              "unit": "cells",
+              "column": 8
+            },
+            "requires": "relay"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn-relay/upstream",
+          "width": 4,
+          "height": 155,
+          "options": {
+            "layout": {
+              "row": 3,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "relay"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn-relay/downstream",
+          "width": 4,
+          "height": 155,
+          "options": {
+            "layout": {
+              "row": 5,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "relay"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn-relay/daily",
+          "width": 8,
+          "height": 230,
+          "options": {
+            "note": "Volume over the last 90 days (1,555,200 blocks), upstream and downstream.",
+            "layout": {
+              "row": 3,
+              "rows": 4,
+              "unit": "cells",
+              "column": 4
+            },
+            "requires": "relay"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn-relay/clients",
+          "width": 6,
+          "height": 80,
+          "options": {
+            "link": {
+              "var": "client",
+              "column": "payer",
+              "dashboard": "gnosis-vpn-client"
+            },
+            "layout": {
+              "row": 7,
+              "rows": 5,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "relay"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn-relay/exits",
+          "width": 6,
+          "height": 80,
+          "options": {
+            "layout": {
+              "row": 7,
+              "rows": 5,
+              "unit": "cells",
+              "column": 6
+            },
+            "requires": "relay"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "curvy-exits",
+      "title": "Gnosis VPN exit",
+      "description": "What a Gnosis VPN exit withdraws from the Curvy shielded pool.",
+      "visibility": "public",
+      "variables": [
+        {
+          "name": "network",
+          "type": "network",
+          "label": "Data source",
+          "default": "piz-palu-prod",
+          "networks": [
+            "piz-palu-prod"
+          ],
+          "showLabel": false
+        },
+        {
+          "name": "exit",
+          "type": "text",
+          "label": "Exit node (0x…)",
+          "lowercase": true,
+          "showLabel": false
+        },
+        {
+          "name": "range",
+          "type": "range",
+          "label": "Window",
+          "labels": {
+            "100000": "Last 100k",
+            "500000": "Last 500k",
+            "2000000": "Last 2M",
+            "all": "All blocks"
+          },
+          "default": "all",
+          "options": [
+            "100000",
+            "500000",
+            "2000000",
+            "all"
+          ],
+          "showLabel": false
+        }
+      ],
+      "widgets": [
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/withdrawn",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/withdrawals",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 2
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/exit-average",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 4
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/exit-share",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 6
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/exit-first",
+          "width": 2,
+          "height": 140,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 8
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/exit-last",
+          "width": 2,
+          "height": 140,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 10
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/cumulative",
+          "width": 6,
+          "height": 196,
+          "options": {
+            "note": "All time, at every withdrawal.",
+            "layout": {
+              "row": 2,
+              "rows": 3,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/recent",
+          "width": 6,
+          "height": 88,
+          "options": {
+            "note": "Newest first, up to 500.",
+            "layout": {
+              "row": 2,
+              "rows": 3,
+              "unit": "cells",
+              "column": 6
+            },
+            "requires": "exit"
           }
         }
       ]
