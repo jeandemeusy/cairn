@@ -2818,7 +2818,10 @@
         "options": {
           "step": true,
           "format": "decimal",
-          "legend": false
+          "legend": false,
+          "xAxis": {
+            "linear": true
+          }
         },
         "encoding": {
           "x": "block",

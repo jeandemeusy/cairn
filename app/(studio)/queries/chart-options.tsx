@@ -308,6 +308,12 @@ export function XAxisPanel({ options, set }: { options: Options; set: Set }) {
         onChange={(reverse) => patch({ reverse })}
       />
       <Check
+        label="Linear scale"
+        checked={Boolean(axis?.linear)}
+        hint="Numeric values sit at their value, to scale, instead of evenly spaced."
+        onChange={(linear) => patch({ linear })}
+      />
+      <Check
         label="Time range selector"
         checked={Boolean(axis?.brush)}
         hint="A slider under the chart to zoom into part of the range."

@@ -144,6 +144,11 @@ export type AxisOptions = {
   format?: Format;
   /** Category axis: right to left. */
   reverse?: boolean;
+  /**
+   * Numeric x values sit at their value, to scale, instead of evenly spaced:
+   * a gap of many blocks between two points is drawn as one.
+   */
+  linear?: boolean;
   /** Category axis: a range selector under the chart. */
   brush?: boolean;
 };
@@ -196,7 +201,7 @@ function parseAxis(input: unknown, where: string): AxisOptions | undefined {
   const axis: AxisOptions = {};
   const title = string(raw.title, `${where}.title`);
   if (title) axis.title = title.slice(0, 80);
-  for (const key of ['log', 'zero', 'reverse', 'brush'] as const) {
+  for (const key of ['log', 'zero', 'reverse', 'brush', 'linear'] as const) {
     const value = flag(raw[key]);
     if (value !== undefined) axis[key] = value;
   }

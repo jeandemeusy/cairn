@@ -63,6 +63,13 @@ describe('chart options', () => {
     });
   });
 
+  it('keeps a linear x axis', () => {
+    const { options } = parseConfig({
+      options: { xAxis: { linear: true, brush: false } },
+    });
+    assert.deepEqual(options.xAxis, { linear: true, brush: false });
+  });
+
   it('refuses what the renderer cannot draw', () => {
     assert.throws(
       () => parseConfig({ options: { legendPosition: 'top' } }),
