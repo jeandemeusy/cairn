@@ -362,49 +362,63 @@
   "charts": [
     {
       "key": "gnosis-vpn/monthly-active-users",
-      "query": "client-activity",
-      "title": "Active clients",
+      "query": "rolling-activity",
+      "title": "Active clients, 30 days",
       "description": "",
       "type": "number",
       "config": {
         "steps": [
           {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
-          },
-          {
             "op": "aggregate",
-            "groupBy": [],
+            "groupBy": [
+              "block"
+            ],
             "measures": [
               {
                 "as": "clients",
-                "fn": "count_distinct",
+                "fn": "sum",
                 "columns": [
-                  "network",
-                  "client"
+                  "clients"
                 ]
               }
             ]
+          },
+          {
+            "by": [
+              {
+                "desc": true,
+                "column": "block"
+              }
+            ],
+            "op": "sort"
+          },
+          {
+            "n": 1,
+            "op": "limit"
           }
         ],
         "builder": {
-          "window": {
-            "anchor": "head_block",
-            "column": "block"
-          },
+          "groups": [
+            {
+              "column": "block"
+            }
+          ],
           "measures": [
             {
               "as": "clients",
-              "fn": "count_distinct",
+              "fn": "sum",
               "columns": [
-                "network",
-                "client"
+                "clients"
               ]
             }
-          ]
+          ],
+          "sort": [
+            {
+              "desc": true,
+              "column": "block"
+            }
+          ],
+          "limit": 1
         },
         "options": {},
         "encoding": {
@@ -636,7 +650,7 @@
     {
       "key": "gnosis-vpn/active-users",
       "query": "rolling-activity",
-      "title": "Active clients, rolling 30 days",
+      "title": "Clients active in the previous 30 days, per day",
       "description": "",
       "type": "area",
       "config": {
@@ -2918,7 +2932,7 @@
           "width": 3,
           "height": 80,
           "options": {
-            "note": "Distinct clients, in the window",
+            "note": "Distinct clients in the 30 days up to the latest block; ignores the window",
             "layout": {
               "row": 0,
               "rows": 2,
@@ -3006,7 +3020,7 @@
           "width": 5,
           "height": 322,
           "options": {
-            "note": "Distinct clients active in each bin of blocks — redeemed for, or deployed.",
+            "note": "Each day shows the distinct clients active in it or the 29 days before, redeemed for or deployed. The window only sets how many days are drawn.",
             "layout": {
               "row": 4,
               "rows": 4,
