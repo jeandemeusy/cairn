@@ -278,8 +278,13 @@ const Cartesian = memo(function Cartesian({
   const log = (side: 'left' | 'right') =>
     !percent &&
     Boolean((side === 'left' ? options.yAxis : options.rightAxis)?.log);
+  const linear = Boolean(options.xAxis?.linear);
+  const points = useMemo(
+    () => (linear ? toLinear(pivoted?.data ?? NO_POINTS) : pivoted?.data),
+    [linear, pivoted],
+  );
   const data = useMemoData(
-    pivoted?.data ?? NO_POINTS,
+    points ?? NO_POINTS,
     drawn,
     percent,
     log('left'),
@@ -296,7 +301,10 @@ const Cartesian = memo(function Cartesian({
     ? (point: { payload?: Record<string, unknown> } | undefined) => {
         if (!point?.payload) return;
         const x = point.payload.x;
-        const row = rows.find((candidate) => candidate[xAt] === x);
+        const row = rows.find(
+          (candidate) =>
+            candidate[xAt] === x || (linear && Number(candidate[xAt]) === x),
+        );
         if (row)
           onSelect(
             Object.fromEntries(
@@ -373,6 +381,8 @@ const Cartesian = memo(function Cartesian({
         />
         <XAxis
           dataKey="x"
+          type={linear ? 'number' : 'category'}
+          domain={linear ? ['dataMin', 'dataMax'] : undefined}
           axisLine={false}
           tickLine={false}
           tick={palette.axis}
@@ -502,6 +512,16 @@ const NO_POINTS: Array<Record<string, unknown>> = [];
  * The points as drawn: shares of each point's total when normalized, and no
  * zeros or negatives on a log scale (which has no place for them).
  */
+/**
+ * Points with a numeric x, in x order, for a linear axis. Left as they are when
+ * any x is not a number: the axis then stays a category axis's data.
+ */
+function toLinear(data: Array<Record<string, unknown>>) {
+  const points = data.map((point) => ({ ...point, x: toNumber(point.x) }));
+  if (points.some((point) => point.x === null)) return data;
+  return points.sort((a, b) => (a.x as number) - (b.x as number));
+}
+
 function useMemoData(
   data: Array<Record<string, unknown>>,
   drawn: DrawnSeries[],
