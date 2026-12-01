@@ -4,7 +4,7 @@
   "name": "gnosis-vpn",
   "title": "Gnosis VPN",
   "description": "Who uses Gnosis VPN, how much traffic it carries and where, read from the HOPR network’s on-chain ticket redemptions.",
-  "exportedAt": "2026-12-01T00:23:38.107Z",
+  "exportedAt": "2026-12-01T16:07:58.852Z",
   "lists": [
     {
       "name": "curvy_exits",
@@ -99,23 +99,13 @@
       "timeoutSeconds": null
     },
     {
-      "slug": "indexed-block",
-      "title": "Indexed block",
-      "description": "Expression fragment: the last block the index has read — the head every block window counts back from.",
-      "kind": "fragment",
-      "sql": "-- The last block the index has read: the head of the chain as far as these\n-- dashboards know, and where every \"last N blocks\" window ends. Results carry\n-- it as `head_block`.\n--\n-- The one value read from Blokli's bookkeeping rather than the event log. An\n-- index that keeps only the log would read its own cursor here, or\n-- (SELECT MAX(block_number) FROM log), which lags while the chain is quiet.\n(SELECT last_indexed_block FROM chain_info ORDER BY id LIMIT 1)",
-      "parameters": [],
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
       "slug": "rolling-activity",
       "title": "Rolling client activity",
       "description": "Distinct clients active over the trailing 30 days, one row per day.",
       "kind": "query",
       "sql": "-- Distinct clients active over the trailing 30 days, one row per day.\n--\n-- A client is active on a day when a relay redeemed one of its tickets that\n-- day or when it was deployed that day, as in client-activity. Each row counts\n-- the clients active on the day or the 29 before it, so a client stays counted\n-- for 30 days after its last activity.\n--\n--   day      the day, in UTC\n--   clients  distinct clients active in the trailing 30 days\n--\n-- Days run from the first activity to today, quiet days included. Activity\n-- whose block has no stored time yet is not counted.\nWITH active AS (\n  SELECT r.payer AS client, (r.time AT TIME ZONE 'UTC')::date AS day\n  FROM {{> vpn-redemptions}} AS r\n  WHERE r.direction = 'upstream'\n    AND r.time IS NOT NULL\n  UNION\n  SELECT clients.client, (clients.deployed_at AT TIME ZONE 'UTC')::date\n  FROM {{> vpn-clients}} AS clients\n  WHERE clients.deployed_at IS NOT NULL\n),\nspan AS (\n  SELECT MIN(day) AS first_day, (now() AT TIME ZONE 'UTC')::date AS head_day\n  FROM active\n)\nSELECT\n  days.day::date AS day,\n  COUNT(DISTINCT active.client)::integer AS clients\nFROM span\nCROSS JOIN LATERAL generate_series(span.first_day::timestamp, span.head_day::timestamp, interval '1 day') AS days(day)\nLEFT JOIN active ON active.day BETWEEN days.day::date - 29 AND days.day::date\nGROUP BY days.day\nORDER BY days.day",
       "parameters": [],
-      "refreshSeconds": 900,
+      "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -167,7 +157,7 @@
       "kind": "query",
       "sql": "-- Every Gnosis VPN redemption, by time, converted to data volume.\n--\n-- One row per redemption from vpn-redemptions: upstream (a client paying a\n-- relay) and downstream (a configured exit paying a relay for the answer).\n-- Most of the dashboard is drawn from this one result: volume, redemptions,\n-- the relay breakdowns, the client ranking and each client's own record.\n--\n-- Volume: a redemption pays for one winning ticket, and with winning\n-- probability p a winner stands for 1/p tickets, and each ticket stands for the data of one packet: 1068 bytes\n-- downstream, 170 upstream. It so accounts for size / (2^30 × p) GB at the p\n-- in force at its block. Before the\n-- oracle's first update p is unknown, and the redemption counts with no volume.\n--\n-- `time` is when the redemption's block was mined, from the `block` table. It\n-- is NULL for a block whose header is not stored yet, which a window leaves out\n-- until it arrives.\nSELECT\n  r.time,\n  r.direction,\n  {{> hex(r.payer)}} AS payer,\n  {{> hex(r.relay)}} AS relay,\n  r.tickets,\n  COALESCE(w.probability, 0) AS win_probability,\n  CASE\n    WHEN w.probability > 0 THEN (CASE r.direction WHEN 'downstream' THEN 1068 ELSE 170 END)::float8\n      / 1073741824 / w.probability\n    ELSE 0\n  END AS gigabytes\nFROM {{> vpn-redemptions}} AS r\nLEFT JOIN {{> win-probability}} AS w\n  ON r.block >= w.from_block AND r.block < w.to_block\nORDER BY r.block, r.tx_index, r.log_index",
       "parameters": [],
-      "refreshSeconds": 900,
+      "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -179,7 +169,7 @@
       "kind": "query",
       "sql": "-- Every VPN client deployment (vpn-clients), newest first: when its key\n-- binding was made.\nSELECT\n  deployed_at AS time,\n  {{> hex(client)}} AS client\nFROM {{> vpn-clients}} AS clients\nORDER BY deployed_block DESC, account_id DESC",
       "parameters": [],
-      "refreshSeconds": 900,
+      "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -195,27 +185,25 @@
       "timeoutSeconds": null
     },
     {
+      "slug": "indexed-block",
+      "title": "Indexed block",
+      "description": "Expression fragment: the last block the index has read — the head every block window counts back from.",
+      "kind": "fragment",
+      "sql": "-- The last block the index has read: the head of the chain as far as these\n-- dashboards know, and where every \"last N blocks\" window ends. Results carry\n-- it as `head_block`.\n--\n-- The one value read from Blokli's bookkeeping rather than the event log. An\n-- index that keeps only the log would read its own cursor here, or\n-- (SELECT MAX(block_number) FROM log), which lags while the chain is quiet.\n(SELECT last_indexed_block FROM chain_info ORDER BY id LIMIT 1)",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
       "slug": "network-state",
       "title": "Network state",
       "description": "Accounts, safes, open channels and their balance at the last indexed block, from the event log.",
       "kind": "query",
       "sql": "-- The network as it stands at the last indexed block: one row.\n--\n-- All but the block is read from the event log: accounts from their key\n-- bindings, safes from the stake factory's NewHoprNodeStakeModuleForSafe\n-- (address module, address safe) — the safe is data word 1 — and each channel\n-- as its latest event left it. Balances are wei, as exact numerics.\nWITH latest AS (\n  SELECT DISTINCT ON (e.channel_id) e.status, e.balance\n  FROM {{> channel-events}} AS e\n  ORDER BY e.channel_id, e.block_number DESC, e.tx_index DESC, e.log_index DESC\n),\nopen_channel AS (\n  SELECT {{> uint256(balance)}} AS wei FROM latest WHERE status = 1\n),\nhead AS (\n  SELECT {{> indexed-block}} AS indexed_block\n)\nSELECT\n  head.indexed_block,\n  (SELECT COUNT(*) FROM {{> key-bindings}} AS account) AS accounts,\n  (\n    SELECT COUNT(DISTINCT SUBSTRING(data FROM 45 FOR 20))\n    FROM {{> event-logs(ARRAY[event_topic('NewHoprNodeStakeModuleForSafe(address,address)')])}} AS e\n    WHERE OCTET_LENGTH(data) >= 64\n  ) AS safes,\n  (SELECT COUNT(*) FROM open_channel) AS open_channels,\n  COALESCE((SELECT ROUND(SUM(wei)) FROM open_channel), 0) AS channel_balance\nFROM head",
       "parameters": [],
-      "refreshSeconds": 900,
+      "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "ticket-parameters",
-      "title": "Ticket parameters",
-      "description": "Current winning probability, ticket price and ticket value.",
-      "kind": "query",
-      "sql": "-- The oracle values as they stand: winning probability, ticket price, and\n-- what a ticket is worth for one remaining hop (price ÷ probability). One row.\n--\n-- The newest update of each in {{> oracle-updates}}, so the figures match the\n-- history the volume is priced with; both are null when the oracle has never\n-- been indexed. Per network only: each network sets its own price and\n-- probability, so a combined figure would be a fiction.\nWITH latest_probability AS (\n  SELECT {{> decode-win-prob(value)}} AS value\n  FROM {{> oracle-updates}} AS oracle\n  WHERE kind = 'win-prob'\n  ORDER BY block_number DESC, tx_index DESC, log_index DESC\n  LIMIT 1\n),\nlatest_price AS (\n  SELECT {{> uint256(value)}} AS wei\n  FROM {{> oracle-updates}} AS oracle\n  WHERE kind = 'ticket-price'\n  ORDER BY block_number DESC, tx_index DESC, log_index DESC\n  LIMIT 1\n)\nSELECT\n  (SELECT value FROM latest_probability) AS win_probability,\n  (SELECT ROUND(wei) FROM latest_price) AS ticket_price,\n  (\n    SELECT ROUND(latest_price.wei / latest_probability.value::numeric)\n    FROM latest_price, latest_probability\n    WHERE latest_probability.value > 0\n  ) AS ticket_value",
-      "parameters": [],
-      "refreshSeconds": 21600,
-      "rowLimit": null,
-      "combine": "hidden",
       "timeoutSeconds": null
     },
     {
@@ -289,13 +277,35 @@
       "timeoutSeconds": null
     },
     {
+      "slug": "curvy-exit-payouts",
+      "title": "Curvy exit payouts",
+      "description": "Fragment: every Curvy withdrawal with the exit it paid.",
+      "kind": "fragment",
+      "sql": "-- Every Curvy withdrawal, with the exit it paid: what the exits earned, as\n-- they cash it out.\n--\n-- Curvy is a shielded pool: clients pay exits inside it, and those payments\n-- are private. What is public is the moment an exit withdraws to its Safe,\n-- so earnings show up when they are withdrawn, not when they were earned,\n-- and an exit's unwithdrawn balance is invisible.\n--\n-- `node` is the exit node: the registry's or the list's, or else the Safe's\n-- node in the node-safe registry when it has exactly one (a Safe with several\n-- cannot say which one earned). A recipient that is neither in the registry\n-- nor in the list \"curvy_exits\" is still shown, with status 'unregistered' and\n-- its node as its name: every Curvy withdrawal on HOPR so far has gone to a\n-- node Safe.\n--\n-- `time` is when the withdrawal's block was mined.\nSELECT\n  w.time,\n  COALESCE(\n    x.name,\n    '0x' || LEFT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4) || '…'\n      || RIGHT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4)\n  ) AS exit,\n  {{> curvy-hex(COALESCE(x.node, sole.node))}} AS node,\n  {{> curvy-hex(w.recipient)}} AS safe,\n  COALESCE(x.status, 'unregistered') AS status,\n  w.amount,\n  {{> curvy-hex(w.transaction_hash)}} AS transaction\nFROM {{> curvy-withdrawals}} AS w\nLEFT JOIN {{> curvy-exits}} AS x ON x.safe = w.recipient\nLEFT JOIN (\n  SELECT safe, (ARRAY_AGG(node))[1] AS node\n  FROM {{> curvy-node-safes}} AS node_safe\n  GROUP BY safe\n  HAVING COUNT(*) = 1\n) AS sole ON sole.safe = w.recipient\nORDER BY w.block, w.tx_index, w.log_index",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
       "slug": "curvy-exit-withdrawals",
       "title": "Curvy exit withdrawals",
       "description": "Every Curvy withdrawal with the exit it paid.",
       "kind": "query",
-      "sql": "-- Every Curvy withdrawal, with the exit it paid: what the exits earned, as\n-- they cash it out.\n--\n-- Curvy is a shielded pool: clients pay exits inside it, and those payments\n-- are private. What is public is the moment an exit withdraws to its Safe,\n-- so earnings show up when they are withdrawn, not when they were earned,\n-- and an exit's unwithdrawn balance is invisible.\n--\n-- `node` is the exit node: the registry's or the list's, or else the Safe's\n-- node in the node-safe registry when it has exactly one (a Safe with several\n-- cannot say which one earned). A recipient that is neither in the registry\n-- nor in the list \"curvy_exits\" is still shown, with status 'unregistered' and\n-- its node as its name: every Curvy withdrawal on HOPR so far has gone to a\n-- node Safe.\n--\n-- `time` is when the withdrawal's block was mined.\nSELECT\n  w.time,\n  COALESCE(\n    x.name,\n    '0x' || LEFT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4) || '…'\n      || RIGHT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4)\n  ) AS exit,\n  {{> curvy-hex(COALESCE(x.node, sole.node))}} AS node,\n  {{> curvy-hex(w.recipient)}} AS safe,\n  COALESCE(x.status, 'unregistered') AS status,\n  w.amount,\n  {{> curvy-hex(w.transaction_hash)}} AS transaction\nFROM {{> curvy-withdrawals}} AS w\nLEFT JOIN {{> curvy-exits}} AS x ON x.safe = w.recipient\nLEFT JOIN (\n  SELECT safe, (ARRAY_AGG(node))[1] AS node\n  FROM {{> curvy-node-safes}} AS node_safe\n  GROUP BY safe\n  HAVING COUNT(*) = 1\n) AS sole ON sole.safe = w.recipient\nORDER BY w.block, w.tx_index, w.log_index",
+      "sql": "-- Every Curvy withdrawal, with the exit it paid: what the exits earned, as\n-- they cash it out. See curvy-exit-payouts for the columns.\nSELECT * FROM {{> curvy-exit-payouts}} AS payout\nORDER BY payout.time",
       "parameters": [],
-      "refreshSeconds": 900,
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-exit-earnings",
+      "title": "Curvy exit earnings",
+      "description": "Every Curvy withdrawal, plus one empty row per exit, so exits that never withdrew are listed too.",
+      "kind": "query",
+      "sql": "-- Every Curvy withdrawal (curvy-exit-payouts) plus one row per exit with no\n-- time and no amount, so that an exit which has not withdrawn in a window still\n-- shows up, at zero. Charts count `amount`, which is empty on those rows.\n--\n-- The exits are those of curvy-exits that are registered or listed; a former\n-- exit that withdrew is already among the withdrawals.\nSELECT time, exit, node, safe, status, amount\nFROM {{> curvy-exit-payouts}} AS payout\nUNION ALL\nSELECT\n  NULL::timestamptz,\n  COALESCE(\n    x.name,\n    '0x' || LEFT(encode(x.node, 'hex'), 4) || '…' || RIGHT(encode(x.node, 'hex'), 4)\n  ),\n  {{> curvy-hex(x.node)}},\n  {{> curvy-hex(x.safe)}},\n  x.status,\n  NULL::numeric\nFROM {{> curvy-exits}} AS x\nWHERE x.status IN ('registered', 'listed')",
+      "parameters": [],
+      "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -319,7 +329,7 @@
       "kind": "query",
       "sql": "-- The 500 most recent client redemptions, with the channel they were on.\n--\n-- The same population as the upstream rows of vpn-traffic — a client paying\n-- an announced relay — but read newest first and capped, because it is the\n-- only result that needs the channel id, and carrying a 64-character id on\n-- every row of the full history would cost far more than this feed shows.\nSELECT\n  r.time,\n  {{> hex(r.payer)}} AS client,\n  {{> hex(r.relay)}} AS relay,\n  '0x' || r.channel AS channel,\n  r.tickets\nFROM {{> vpn-redemptions}} AS r\nWHERE r.direction = 'upstream'\nORDER BY r.block DESC, r.tx_index DESC, r.log_index DESC\nLIMIT 500",
       "parameters": [],
-      "refreshSeconds": 900,
+      "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -343,7 +353,7 @@
       "kind": "query",
       "sql": "-- Every ticket redemption on a channel that touches an announced node, with the\n-- amount it moved: what an exit spends on its outgoing channels, and what it\n-- earns as a relayer on the incoming ones.\n--\n-- A redemption moves the redeemed value out of the channel, so its amount is\n-- the channel's balance before the redemption minus the balance after it.\n-- Every channel event carries the balance after, so the previous event of the\n-- same channel gives the one before. When that previous event is a balance\n-- decrease in the same transaction, it is the redemption's own and the\n-- balance before is the one before it. A redemption in a new epoch follows a\n-- closure and reopening, where the balance restarts, so it is left out.\n--\n-- `source` pays and `destination` redeems: an exit spends when it is the\n-- source and earns when it is the destination. Amounts are in whole tokens,\n-- as in the Curvy withdrawals, so the two can be added up.\n--\n-- Channels are on the HOPR chain and Curvy withdrawals on Curvy's: each has its\n-- own blocks, but both carry the time of the block, so the two line up on it.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nordered AS (\n  SELECT\n    e.source,\n    e.destination,\n    e.event,\n    e.block_number,\n    e.block_time,\n    e.tx_index,\n    e.log_index,\n    e.epoch,\n    e.balance,\n    LAG(e.balance) OVER w AS previous_balance,\n    LAG(e.balance, 2) OVER w AS earlier_balance,\n    LAG(e.event) OVER w AS previous_event,\n    LAG(e.block_number) OVER w AS previous_block,\n    LAG(e.tx_index) OVER w AS previous_tx_index,\n    LAG(e.epoch) OVER w AS previous_epoch\n  FROM {{> channel-events}} AS e\n  WHERE e.source IN (SELECT address FROM node)\n    OR e.destination IN (SELECT address FROM node)\n  WINDOW w AS (\n    PARTITION BY e.channel_id\n    ORDER BY e.block_number, e.tx_index, e.log_index\n  )\n)\nSELECT\n  block_time AS time,\n  {{> hex(source)}} AS source,\n  {{> hex(destination)}} AS destination,\n  ({{> uint256(\n    CASE\n      WHEN previous_event = 'balance-decreased'\n        AND previous_block = block_number\n        AND previous_tx_index = tx_index\n        AND earlier_balance IS NOT NULL\n        THEN earlier_balance\n      ELSE previous_balance\n    END\n  )}} - {{> uint256(balance)}}) / 1e18 AS amount\nFROM ordered\nWHERE event = 'ticket-redeemed'\n  AND previous_balance IS NOT NULL\n  AND epoch = previous_epoch\nORDER BY block_number, tx_index, log_index",
       "parameters": [],
-      "refreshSeconds": 900,
+      "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -850,7 +860,7 @@
     {
       "key": "gnosis-vpn/daily-users",
       "query": "client-deployments",
-      "title": "New clients per bin",
+      "title": "New clients per day",
       "description": "",
       "type": "bar",
       "config": {
@@ -891,8 +901,8 @@
         "builder": {
           "groups": [
             {
-              "column": "time",
-              "unit": "auto"
+              "unit": "auto",
+              "column": "time"
             }
           ],
           "window": {
@@ -930,62 +940,6 @@
           "x": "period",
           "row": "relay",
           "value": "gigabytes"
-        }
-      }
-    },
-    {
-      "key": "gnosis-vpn/winning-probability",
-      "query": "ticket-parameters",
-      "title": "Winning probability",
-      "description": "",
-      "type": "number",
-      "config": {
-        "steps": [],
-        "options": {
-          "format": "decimal"
-        },
-        "encoding": {
-          "y": [
-            "win_probability"
-          ]
-        }
-      }
-    },
-    {
-      "key": "gnosis-vpn/ticket-price",
-      "query": "ticket-parameters",
-      "title": "Ticket price",
-      "description": "",
-      "type": "number",
-      "config": {
-        "steps": [],
-        "options": {
-          "format": "token",
-          "caption": "wxHOPR"
-        },
-        "encoding": {
-          "y": [
-            "ticket_price"
-          ]
-        }
-      }
-    },
-    {
-      "key": "gnosis-vpn/ticket-value",
-      "query": "ticket-parameters",
-      "title": "Ticket value",
-      "description": "",
-      "type": "number",
-      "config": {
-        "steps": [],
-        "options": {
-          "format": "token",
-          "caption": "wxHOPR"
-        },
-        "encoding": {
-          "y": [
-            "ticket_value"
-          ]
         }
       }
     },
@@ -1084,9 +1038,9 @@
       }
     },
     {
-      "key": "gnosis-vpn/exits-withdrawn-per-bin",
+      "key": "gnosis-vpn/exits-withdrawn-per-day",
       "query": "curvy-exit-withdrawals",
-      "title": "Withdrawn per bin",
+      "title": "Withdrawn per day",
       "description": "",
       "type": "bar",
       "config": {
@@ -1149,60 +1103,13 @@
     },
     {
       "key": "gnosis-vpn/exits-top-earners",
-      "query": "curvy-exit-withdrawals",
+      "query": "curvy-exit-earnings",
       "title": "Top earners",
       "description": "",
       "type": "table",
       "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "literal": "unregistered"
-            },
-            "column": "status",
-            "operator": "!="
-          },
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [
-              "exit",
-              "node"
-            ],
-            "measures": [
-              {
-                "as": "withdrawals",
-                "fn": "count"
-              },
-              {
-                "as": "withdrawn",
-                "fn": "sum",
-                "columns": [
-                  "amount"
-                ]
-              }
-            ]
-          },
-          {
-            "by": [
-              {
-                "desc": true,
-                "column": "withdrawn"
-              }
-            ],
-            "op": "sort"
-          },
-          {
-            "n": 100,
-            "op": "limit"
-          }
-        ],
+        "sql": "SELECT exit, node,\n  COALESCE(SUM(amount), 0) AS withdrawn,\n  COUNT(amount)::integer AS withdrawals\nFROM {{result}}\nWHERE status <> 'unregistered'\n  AND (amount IS NULL OR CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END)\nGROUP BY exit, node\nORDER BY withdrawn DESC, exit\nLIMIT 100",
+        "steps": [],
         "options": {
           "labels": {
             "withdrawn": "withdrawn (wxHOPR)"
@@ -1381,12 +1288,12 @@
             "client"
           ],
           "tableColumns": {
+            "time": {
+              "width": 100
+            },
             "client": {
               "text": true,
               "monospace": true
-            },
-            "time": {
-              "width": 100
             }
           }
         },
@@ -1432,6 +1339,9 @@
             "channel"
           ],
           "tableColumns": {
+            "time": {
+              "width": 100
+            },
             "relay": {
               "link": "/dashboards/gnosis-vpn-relay?relay={{relay}}",
               "text": true,
@@ -1446,9 +1356,6 @@
               "text": true,
               "condensed": true,
               "monospace": true
-            },
-            "time": {
-              "width": 100
             }
           }
         },
@@ -1528,9 +1435,9 @@
       }
     },
     {
-      "key": "curvy-exits/withdrawals",
-      "query": "curvy-exit-withdrawals",
-      "title": "Withdrawals",
+      "key": "curvy-exits/received",
+      "query": "exit-channel-redemptions",
+      "title": "Received as relayer",
       "description": "",
       "type": "number",
       "config": {
@@ -1540,7 +1447,7 @@
             "value": {
               "var": "exit"
             },
-            "column": "node",
+            "column": "destination",
             "operator": "="
           },
           {
@@ -1554,52 +1461,8 @@
             "groupBy": [],
             "measures": [
               {
-                "as": "withdrawals",
-                "fn": "count"
-              }
-            ]
-          }
-        ],
-        "options": {
-          "format": "number",
-          "caption": "in the window"
-        },
-        "encoding": {
-          "y": [
-            "withdrawals"
-          ]
-        }
-      }
-    },
-    {
-      "key": "curvy-exits/exit-average",
-      "query": "curvy-exit-withdrawals",
-      "title": "Average withdrawal",
-      "description": "",
-      "type": "number",
-      "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "var": "exit"
-            },
-            "column": "node",
-            "operator": "="
-          },
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [],
-            "measures": [
-              {
-                "as": "average",
-                "fn": "avg",
+                "as": "total",
+                "fn": "sum",
                 "columns": [
                   "amount"
                 ]
@@ -1609,11 +1472,58 @@
         ],
         "options": {
           "format": "decimal",
-          "caption": "wxHOPR, in the window"
+          "caption": "wxHOPR redeemed by the exit, in the window"
         },
         "encoding": {
           "y": [
-            "average"
+            "total"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/spent",
+      "query": "exit-channel-redemptions",
+      "title": "Spent on outgoing channels",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "exit"
+            },
+            "column": "source",
+            "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "total",
+                "fn": "sum",
+                "columns": [
+                  "amount"
+                ]
+              }
+            ]
+          }
+        ],
+        "options": {
+          "format": "decimal",
+          "caption": "wxHOPR redeemed by relays, in the window"
+        },
+        "encoding": {
+          "y": [
+            "total"
           ]
         }
       }
@@ -1743,11 +1653,11 @@
         "steps": [],
         "options": {
           "step": true,
-          "format": "decimal",
-          "legend": false,
           "xAxis": {
             "linear": true
-          }
+          },
+          "format": "decimal",
+          "legend": false
         },
         "encoding": {
           "x": "time",
@@ -1807,14 +1717,14 @@
           },
           "pageSize": 20,
           "tableColumns": {
+            "time": {
+              "width": 100
+            },
             "transaction": {
               "link": "https://gnosisscan.io/tx/{{transaction}}",
               "text": true,
               "condensed": true,
               "monospace": true
-            },
-            "time": {
-              "width": 100
             }
           }
         },
@@ -1916,6 +1826,32 @@
           }
         },
         "encoding": {}
+      }
+    },
+    {
+      "key": "curvy-exits/redeemed-cumulative",
+      "query": "exit-channel-redemptions",
+      "title": "Cumulative redeemed",
+      "description": "",
+      "type": "line",
+      "config": {
+        "sql": "SELECT time,\n  SUM(CASE WHEN source = lower(trim({{exit}})) THEN amount ELSE 0 END) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS spent,\n  SUM(CASE WHEN destination = lower(trim({{exit}})) THEN amount ELSE 0 END) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS received\nFROM {{result}}\nWHERE (source = lower(trim({{exit}})) OR destination = lower(trim({{exit}})))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nORDER BY time",
+        "steps": [],
+        "options": {
+          "step": true,
+          "xAxis": {
+            "linear": true
+          },
+          "format": "decimal",
+          "legend": true
+        },
+        "encoding": {
+          "x": "time",
+          "y": [
+            "spent",
+            "received"
+          ]
+        }
       }
     },
     {
@@ -2298,7 +2234,7 @@
     {
       "key": "gnosis-vpn-client/daily",
       "query": "vpn-traffic",
-      "title": "Volume per bin",
+      "title": "Volume per day",
       "description": "",
       "type": "bar",
       "config": {
@@ -2853,7 +2789,7 @@
     {
       "key": "gnosis-vpn-relay/daily",
       "query": "vpn-traffic",
-      "title": "Volume per bin",
+      "title": "Volume per day",
       "description": "",
       "type": "bar",
       "config": {
@@ -3125,126 +3061,6 @@
         },
         "encoding": {}
       }
-    },
-    {
-      "key": "curvy-exits/spent",
-      "query": "exit-channel-redemptions",
-      "title": "Spent on outgoing channels",
-      "description": "",
-      "type": "number",
-      "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "var": "exit"
-            },
-            "column": "source",
-            "operator": "="
-          },
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [],
-            "measures": [
-              {
-                "as": "total",
-                "fn": "sum",
-                "columns": [
-                  "amount"
-                ]
-              }
-            ]
-          }
-        ],
-        "options": {
-          "format": "decimal",
-          "caption": "wxHOPR redeemed by relays, in the window"
-        },
-        "encoding": {
-          "y": [
-            "total"
-          ]
-        }
-      }
-    },
-    {
-      "key": "curvy-exits/received",
-      "query": "exit-channel-redemptions",
-      "title": "Received as relayer",
-      "description": "",
-      "type": "number",
-      "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "var": "exit"
-            },
-            "column": "destination",
-            "operator": "="
-          },
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [],
-            "measures": [
-              {
-                "as": "total",
-                "fn": "sum",
-                "columns": [
-                  "amount"
-                ]
-              }
-            ]
-          }
-        ],
-        "options": {
-          "format": "decimal",
-          "caption": "wxHOPR redeemed by the exit, in the window"
-        },
-        "encoding": {
-          "y": [
-            "total"
-          ]
-        }
-      }
-    },
-    {
-      "key": "curvy-exits/redeemed-cumulative",
-      "query": "exit-channel-redemptions",
-      "title": "Cumulative redeemed",
-      "description": "",
-      "type": "line",
-      "config": {
-        "sql": "SELECT time,\n  SUM(CASE WHEN source = lower(trim({{exit}})) THEN amount ELSE 0 END) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS spent,\n  SUM(CASE WHEN destination = lower(trim({{exit}})) THEN amount ELSE 0 END) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS received\nFROM {{result}}\nWHERE (source = lower(trim({{exit}})) OR destination = lower(trim({{exit}})))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nORDER BY time",
-        "steps": [],
-        "options": {
-          "step": true,
-          "format": "decimal",
-          "legend": true,
-          "xAxis": {
-            "linear": true
-          }
-        },
-        "encoding": {
-          "x": "time",
-          "y": [
-            "spent",
-            "received"
-          ]
-        }
-      }
     }
   ],
   "dashboards": [
@@ -3292,7 +3108,7 @@
           "width": 3,
           "height": 80,
           "options": {
-            "note": "Distinct clients in the 30 days up to the latest block; ignores the window",
+            "note": "Distinct clients active in the last 30 days; ignores the window",
             "layout": {
               "row": 0,
               "rows": 2,
@@ -3395,7 +3211,7 @@
           "width": 5,
           "height": 201,
           "options": {
-            "note": "About forty bins over the window. Upstream is paid for by the client and attributable to it; downstream is paid for by the exit, whose channels name no client.",
+            "note": "Per day, or per week over a window longer than 30 days. Upstream is paid for by the client and attributable to it; downstream is paid for by the exit, whose channels name no client.",
             "layout": {
               "row": 3,
               "rows": 4,
@@ -3434,11 +3250,11 @@
         },
         {
           "kind": "text",
-          "text": "Activity over blocks",
+          "text": "Activity over time",
           "width": 12,
           "height": 80,
           "options": {
-            "note": "Who showed up, and when each client first appeared, block by block.",
+            "note": "Who showed up, and when each client first appeared.",
             "layout": {
               "row": 7,
               "unit": "cells",
@@ -3452,7 +3268,7 @@
           "width": 12,
           "height": 200,
           "options": {
-            "note": "Client deployments in each bin of blocks.",
+            "note": "Client deployments per day, or per week over a window longer than 30 days.",
             "layout": {
               "row": 8,
               "rows": 4,
@@ -3492,75 +3308,13 @@
         },
         {
           "kind": "text",
-          "text": "Ticket parameters",
-          "width": 12,
-          "height": 80,
-          "options": {
-            "note": "The oracle values that convert redemptions into traffic, as they stand now. Each network sets its own, so pick one network to see them.",
-            "layout": {
-              "row": 17,
-              "unit": "cells",
-              "column": 0
-            }
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "gnosis-vpn/winning-probability",
-          "width": 4,
-          "height": 80,
-          "options": {
-            "note": "Current network minimum",
-            "layout": {
-              "row": 18,
-              "rows": 2,
-              "unit": "cells",
-              "column": 0
-            },
-            "requires": "network"
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "gnosis-vpn/ticket-price",
-          "width": 4,
-          "height": 80,
-          "options": {
-            "note": "Cost of relaying one packet, one hop",
-            "layout": {
-              "row": 18,
-              "rows": 2,
-              "unit": "cells",
-              "column": 4
-            },
-            "requires": "network"
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "gnosis-vpn/ticket-value",
-          "width": 4,
-          "height": 80,
-          "options": {
-            "note": "Price ÷ probability, for one remaining hop",
-            "layout": {
-              "row": 18,
-              "rows": 2,
-              "unit": "cells",
-              "column": 8
-            },
-            "requires": "network"
-          }
-        },
-        {
-          "kind": "text",
           "text": "Exits",
           "width": 12,
           "height": 80,
           "options": {
             "note": "Exits are detected from the service registry: every node registered there as gvpn:exit. Volume is what each exit paid relays for the return path, all time. What exits earned shows up when they withdraw from the Curvy pool, not when they were paid.",
             "layout": {
-              "row": 20,
+              "row": 17,
               "unit": "cells",
               "column": 0
             }
@@ -3574,7 +3328,7 @@
           "options": {
             "note": "Paid out to exits from the Curvy pool",
             "layout": {
-              "row": 21,
+              "row": 18,
               "rows": 2,
               "unit": "cells",
               "column": 0
@@ -3588,7 +3342,7 @@
           "height": 80,
           "options": {
             "layout": {
-              "row": 21,
+              "row": 18,
               "rows": 2,
               "unit": "cells",
               "column": 2
@@ -3597,12 +3351,12 @@
         },
         {
           "kind": "visualization",
-          "chart": "gnosis-vpn/exits-withdrawn-per-bin",
+          "chart": "gnosis-vpn/exits-withdrawn-per-day",
           "width": 6,
           "height": 114,
           "options": {
             "layout": {
-              "row": 23,
+              "row": 20,
               "rows": 3,
               "unit": "cells",
               "column": 0
@@ -3617,7 +3371,7 @@
           "options": {
             "note": "Pick an exit to open its record.",
             "layout": {
-              "row": 21,
+              "row": 18,
               "rows": 5,
               "unit": "cells",
               "column": 6
@@ -3632,7 +3386,7 @@
           "options": {
             "note": "Detected automatically",
             "layout": {
-              "row": 21,
+              "row": 18,
               "rows": 2,
               "unit": "cells",
               "column": 4
@@ -3647,7 +3401,7 @@
           "options": {
             "note": "Who used the network and when each client first appeared. Volume is upstream only — the traffic the client itself paid for. Pick a client to open its record.",
             "layout": {
-              "row": 31,
+              "row": 28,
               "unit": "cells",
               "column": 0
             }
@@ -3665,7 +3419,7 @@
               "dashboard": "gnosis-vpn-client"
             },
             "layout": {
-              "row": 32,
+              "row": 29,
               "rows": 5,
               "unit": "cells",
               "column": 0
@@ -3684,7 +3438,7 @@
               "dashboard": "gnosis-vpn-client"
             },
             "layout": {
-              "row": 32,
+              "row": 29,
               "rows": 5,
               "unit": "cells",
               "column": 6
@@ -3699,7 +3453,7 @@
           "options": {
             "note": "The latest client redemptions, newest first. Upstream only — a downstream redemption is paid by an exit and names no client.",
             "layout": {
-              "row": 37,
+              "row": 34,
               "unit": "cells",
               "column": 0
             }
@@ -3712,7 +3466,7 @@
           "height": 178,
           "options": {
             "layout": {
-              "row": 38,
+              "row": 35,
               "rows": 5,
               "unit": "cells",
               "column": 0
@@ -3726,7 +3480,7 @@
           "height": 80,
           "options": {
             "layout": {
-              "row": 43,
+              "row": 40,
               "unit": "cells",
               "column": 0
             }
@@ -3739,7 +3493,7 @@
           "height": 230,
           "options": {
             "layout": {
-              "row": 44,
+              "row": 41,
               "rows": 5,
               "unit": "cells",
               "column": 0
@@ -3941,14 +3695,14 @@
           "width": 12,
           "height": 196,
           "options": {
+            "note": "Redeemed on the exit's channels, in the window. Compare with the Curvy withdrawals above.",
             "layout": {
               "row": 9,
               "rows": 3,
               "unit": "cells",
               "column": 0
             },
-            "requires": "exit",
-            "note": "Redeemed on the exit's channels, in the window. Compare with the Curvy withdrawals above."
+            "requires": "exit"
           }
         }
       ]
@@ -4062,7 +3816,7 @@
           "width": 6,
           "height": 230,
           "options": {
-            "note": "Upstream volume over the last 90 days (1,555,200 blocks).",
+            "note": "Upstream volume per day over the last 90 days.",
             "layout": {
               "row": 2,
               "rows": 4,
@@ -4202,7 +3956,7 @@
           "width": 4,
           "height": 230,
           "options": {
-            "note": "Volume over the last 90 days (1,555,200 blocks), upstream and downstream.",
+            "note": "Volume per day over the last 90 days, upstream and downstream.",
             "layout": {
               "row": 2,
               "rows": 4,
