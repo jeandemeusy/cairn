@@ -12,6 +12,8 @@ import { limits } from './limits';
 import { materialize, pruneResults } from './results';
 import { fragmentResolver, listQueries, type QueryRecord } from './store';
 import { listResolver } from './lists';
+import { sourcesOffered } from '../viz/dashboard-data';
+import { dashboardsShowing } from '../viz/store';
 
 /**
  * Keeps scheduled queries' results fresh.
@@ -117,7 +119,13 @@ async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
       [version.id, key.hash],
     );
     const byNetwork = new Map(rows.map((row) => [row.network, row]));
-    for (const network of networks) {
+    const offered = sourcesOffered(
+      await dashboardsShowing(query.slug, true),
+      networks.map((network) => network.id),
+    );
+    for (const network of networks.filter((entry) =>
+      offered.includes(entry.id),
+    )) {
       const row = byNetwork.get(network.id);
       const started = row?.attempt_started_at?.getTime() ?? 0;
       if (

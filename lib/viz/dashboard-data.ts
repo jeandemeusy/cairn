@@ -89,6 +89,32 @@ export function resolveVariables(
   return out;
 }
 
+/**
+ * The data sources a query is worth running on: those its dashboards offer.
+ *
+ * Each dashboard's network variable says which sources its charts read: the
+ * default of a fixed one, the `networks` of a restricted one, every source
+ * otherwise. A query is run on the union over the dashboards that show it, so
+ * a VPN query never runs on the Gnosis source and a token query only does.
+ * A query no dashboard shows keeps every source, as an editor may run it by
+ * hand anywhere.
+ */
+export function sourcesOffered(
+  dashboards: Array<{ variables: Variable[] }>,
+  configured: string[],
+): string[] {
+  if (!dashboards.length) return configured;
+  const offered = new Set<string>();
+  for (const { variables } of dashboards) {
+    const variable = variables.find((entry) => entry.type === 'network');
+    if (!variable) return configured;
+    if (variable.fixed && variable.default) offered.add(variable.default);
+    else if (variable.networks) variable.networks.forEach((id) => offered.add(id));
+    else return configured;
+  }
+  return configured.filter((id) => offered.has(id));
+}
+
 /** The network a dashboard's widgets read: its network variable, else all. */
 export function networkOf(
   variables: Variable[],
