@@ -310,7 +310,7 @@ export function XAxisPanel({ options, set }: { options: Options; set: Set }) {
       <Check
         label="Linear scale"
         checked={Boolean(axis?.linear)}
-        hint="Numeric values sit at their value, to scale, instead of evenly spaced."
+        hint="Numbers, dates and times sit at their value, to scale, instead of evenly spaced."
         onChange={(linear) => patch({ linear })}
       />
       <Check

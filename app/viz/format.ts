@@ -99,6 +99,14 @@ export function formatValue(
 /** Axis and label text for a category: dates shortened, long hex clipped. */
 export function formatCategory(value: unknown, type?: string): string {
   if (value === null || value === undefined) return '—';
+  // A linear time axis positions points by epoch milliseconds.
+  if (
+    typeof value === 'number' &&
+    (type === 'date' || type === 'timestamptz' || type === 'timestamp')
+  ) {
+    const iso = new Date(value).toISOString();
+    value = type === 'date' ? iso.slice(0, 10) : iso;
+  }
   const text = String(value as string);
   if (type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(text))
     return formatDay(text);

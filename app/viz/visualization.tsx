@@ -279,9 +279,13 @@ const Cartesian = memo(function Cartesian({
     !percent &&
     Boolean((side === 'left' ? options.yAxis : options.rightAxis)?.log);
   const linear = Boolean(options.xAxis?.linear);
+  const timeType = ['date', 'timestamptz', 'timestamp'].includes(
+    pivoted?.xType ?? '',
+  );
   const points = useMemo(
-    () => (linear ? toLinear(pivoted?.data ?? NO_POINTS) : pivoted?.data),
-    [linear, pivoted],
+    () =>
+      linear ? toLinear(pivoted?.data ?? NO_POINTS, timeType) : pivoted?.data,
+    [linear, pivoted, timeType],
   );
   const data = useMemoData(
     points ?? NO_POINTS,
@@ -303,7 +307,9 @@ const Cartesian = memo(function Cartesian({
         const x = point.payload.x;
         const row = rows.find(
           (candidate) =>
-            candidate[xAt] === x || (linear && Number(candidate[xAt]) === x),
+            candidate[xAt] === x ||
+            (linear &&
+              (timeType ? Date.parse(String(candidate[xAt])) : Number(candidate[xAt])) === x),
         );
         if (row)
           onSelect(
@@ -371,6 +377,9 @@ const Cartesian = memo(function Cartesian({
       <ComposedChart
         data={data}
         margin={margin}
+        // Negative values stack downward from zero, so a chart can plot one
+        // flow above the axis and another below it.
+        stackOffset="sign"
         onClick={select ? (state) => select(state as never) : undefined}
       >
         <CartesianGrid
@@ -382,6 +391,7 @@ const Cartesian = memo(function Cartesian({
         <XAxis
           dataKey="x"
           type={linear ? 'number' : 'category'}
+          scale={linear && timeType ? 'time' : undefined}
           domain={linear ? ['dataMin', 'dataMax'] : undefined}
           axisLine={false}
           tickLine={false}
@@ -513,11 +523,19 @@ const NO_POINTS: Array<Record<string, unknown>> = [];
  * zeros or negatives on a log scale (which has no place for them).
  */
 /**
- * Points with a numeric x, in x order, for a linear axis. Left as they are when
- * any x is not a number: the axis then stays a category axis's data.
+ * Points with a numeric x, in x order, for a linear axis; dates and times by
+ * their epoch milliseconds. Left as they are when any x is not a number: the
+ * axis then stays a category axis's data.
  */
-function toLinear(data: Array<Record<string, unknown>>) {
-  const points = data.map((point) => ({ ...point, x: toNumber(point.x) }));
+function toLinear(data: Array<Record<string, unknown>>, temporal: boolean) {
+  const points = data.map((point) => ({
+    ...point,
+    x: temporal
+      ? Number.isNaN(Date.parse(String(point.x)))
+        ? null
+        : Date.parse(String(point.x))
+      : toNumber(point.x),
+  }));
   if (points.some((point) => point.x === null)) return data;
   return points.sort((a, b) => (a.x as number) - (b.x as number));
 }
@@ -958,11 +976,12 @@ function Grid({
   const longestRowLabel = Math.max(...ys.map((y) => rowLabel(y).length));
   const left = cohort
     ? Math.min(180, Math.max(74, longestRowLabel * 7 + 16))
-    : 40;
+    : Math.min(180, Math.max(40, longestRowLabel * 7 + 16));
   const top = 18;
   const cell = 22;
   const gap = 2;
-  const width = left + xs.length * cell;
+  // Room after the last column for its centred label, which is wider than a cell.
+  const width = left + xs.length * cell + 24;
   const full = top + ys.length * cell + 4;
   const labelEvery = Math.max(1, Math.ceil(xs.length / 12));
 
@@ -1005,6 +1024,9 @@ function Grid({
               textAnchor="end"
               dominantBaseline="middle"
               fontSize="10"
+              style={
+                options.monoLabels ? { fontFamily: 'var(--font-mono)' } : undefined
+              }
               fill={palette.axis.fill}
               fontWeight={palette.axis.fontWeight}
             >

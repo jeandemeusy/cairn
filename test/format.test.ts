@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { formatTableText, formatValue } from '../app/viz/format';
+import { formatCategory, formatTableText, formatValue } from '../app/viz/format';
 
 describe('formatValue', () => {
   it('preserves low non-zero decimal values with scientific notation', () => {
@@ -25,5 +25,19 @@ describe('table identifiers', () => {
     assert.equal(formatTableText(address, { text: true }), address);
     assert.equal(formatTableText(address, { text: true, condensed: true }), '0x1234…7890');
     assert.equal(formatTableText(address), '0x1234…7890');
+  });
+});
+
+describe('formatCategory on a linear time axis', () => {
+  it('reads epoch milliseconds back as the date or time they stand for', () => {
+    const ms = Date.parse('2026-03-05T10:00:00Z');
+    assert.equal(
+      formatCategory(ms, 'timestamptz'),
+      formatCategory('2026-03-05T10:00:00.000Z', 'timestamptz'),
+    );
+    assert.equal(
+      formatCategory(Date.parse('2026-03-05'), 'date'),
+      formatCategory('2026-03-05', 'date'),
+    );
   });
 });

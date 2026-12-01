@@ -95,6 +95,8 @@ export type Options = {
    * keeps its colour across charts and as others come and go.
    */
   stableColors?: boolean;
+  /** Heatmap and cohort grid: row labels in the monospace font, for hashes. */
+  monoLabels?: boolean;
   /** Per series, by its key: a split value, or a y column's name. */
   series?: Record<string, SeriesStyle>;
   /** Series to draw first, in this order; the rest follow in their usual order. */
@@ -145,7 +147,7 @@ export type AxisOptions = {
   /** Category axis: right to left. */
   reverse?: boolean;
   /**
-   * Numeric x values sit at their value, to scale, instead of evenly spaced:
+   * Numeric, date and time x values sit at their value, to scale, instead of evenly spaced:
    * a gap of many blocks between two points is drawn as one.
    */
   linear?: boolean;
@@ -235,6 +237,7 @@ function parseDrawing(raw: Record<string, unknown>, options: Options) {
     'normalize',
     'dataLabels',
     'stableColors',
+    'monoLabels',
     'donut',
   ] as const) {
     const value = flag(raw[key]);
