@@ -241,7 +241,10 @@ export async function installBundle(
   options: {
     /** Overwrite items from elsewhere and bring back archived ones. */
     replace?: boolean;
-    /** Make what it creates public and keep its dashboards' visibility. */
+    /**
+     * Make the queries it creates public, and keep its dashboards' visibility.
+     * Fragments stay private: they are only ever inlined, never run or shown.
+     */
     publish?: boolean;
     /** The previewed plan's digest; when given, the bundle must match it. */
     digest?: string;
@@ -312,7 +315,8 @@ export async function installBundle(
           slug: query.slug,
           kind: query.kind,
           // Someone else's SQL stays private until an editor publishes it.
-          visibility: publish ? 'public' : 'private',
+          visibility:
+            publish && query.kind === 'query' ? 'public' : 'private',
           ...metadata,
           sql: query.sql,
           parameters: query.parameters,
