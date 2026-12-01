@@ -7,6 +7,7 @@ import {
 } from '@/lib/api/handler';
 import { preview } from '@/lib/query/execute';
 import { targetNetworks } from '@/lib/query/networks';
+import { queryTargets } from '@/lib/viz/dashboard-data';
 import { materialize } from '@/lib/query/results';
 import { requireQuery } from '@/lib/query/store';
 import { badRequest } from '@/lib/api/errors';
@@ -30,9 +31,12 @@ export const POST = route(async (request: Request, context: Context) => {
   if (!query.current) throw badRequest(`Query "${slug}" has no version`);
   const body = await readBody(request);
   const supplied = suppliedFromBody(body);
-  const targets = targetNetworks(
-    typeof body.network === 'string' ? body.network : null,
-  );
+  const network = typeof body.network === 'string' ? body.network : null;
+  // A fragment is only ever inlined, so it can be previewed anywhere.
+  const targets =
+    query.kind === 'fragment'
+      ? targetNetworks(network)
+      : await queryTargets(slug, network);
 
   if (query.kind === 'fragment') {
     return noStore(request, {

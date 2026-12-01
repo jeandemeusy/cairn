@@ -10,6 +10,7 @@ import {
 } from '../query/networks';
 import { runVisualization, type VisualizationData } from './run';
 import {
+  dashboardsShowing,
   readableChart,
   type Dashboard,
   type Variable,
@@ -97,7 +98,7 @@ export function resolveVariables(
  * otherwise. A query is run on the union over the dashboards that show it, so
  * a VPN query never runs on the Gnosis source and a token query only does.
  * A query no dashboard shows keeps every source, as an editor may run it by
- * hand anywhere.
+ * hand anywhere, and so does one whose dashboards name no configured source.
  */
 export function sourcesOffered(
   dashboards: Array<{ variables: Variable[] }>,
@@ -112,7 +113,30 @@ export function sourcesOffered(
     else if (variable.networks) variable.networks.forEach((id) => offered.add(id));
     else return configured;
   }
-  return configured.filter((id) => offered.has(id));
+  // Restrictions naming sources that are not configured here, a demo or a
+  // development setup, say, would leave nothing to run on: they do not apply.
+  const allowed = configured.filter((id) => offered.has(id));
+  return allowed.length ? allowed : configured;
+}
+
+/**
+ * The sources a query may be run on by hand: `all` is those its dashboards
+ * offer, and a source they do not offer is refused rather than run, so a VPN
+ * query is not sent to the Gnosis source by mistake.
+ */
+export async function queryTargets(
+  slug: string,
+  network: string | null | undefined,
+) {
+  const offered = sourcesOffered(
+    await dashboardsShowing(slug, true),
+    configuredNetworks().map((entry) => entry.id),
+  );
+  if (network && network !== 'all' && !offered.includes(network))
+    throw badRequest(
+      `"${slug}" is shown on ${offered.join(', ')}, so it does not run on ${network}`,
+    );
+  return targetNetworks(network).filter((entry) => offered.includes(entry.id));
 }
 
 /** The network a dashboard's widgets read: its network variable, else all. */

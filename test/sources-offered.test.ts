@@ -35,4 +35,11 @@ describe('sourcesOffered', () => {
     assert.deepEqual(sourcesOffered([vpn, { variables: network({}) }], all), all);
     assert.deepEqual(sourcesOffered([vpn, { variables: [] }], all), all);
   });
+
+  it('ignores restrictions that name no configured source', () => {
+    assert.deepEqual(
+      sourcesOffered([{ variables: network({ networks: ['elsewhere'] }) }], all),
+      all,
+    );
+  });
 });

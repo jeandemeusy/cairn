@@ -30,7 +30,7 @@ describe(
       const databases = await createTestDatabases('cairn_improve');
       process.env.APP_DATABASE_URL = databases.appUrl;
       process.env.APP_CHARTS_DATABASE_URL = databases.chartsUrl;
-      process.env.NETWORKS = JSON.stringify([
+      process.env.DATA_SOURCES = JSON.stringify([
         { id: 'jura', label: 'Jura', databaseUrl: databases.readOnly.jura },
       ]);
       process.env.CAIRN_EDITOR_PASSWORD_HASH = await (

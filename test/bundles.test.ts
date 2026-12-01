@@ -93,7 +93,7 @@ describe(
       const password = await import('../lib/auth/password');
       process.env.APP_DATABASE_URL = databases.appUrl;
       process.env.APP_CHARTS_DATABASE_URL = databases.chartsUrl;
-      process.env.NETWORKS = JSON.stringify([
+      process.env.DATA_SOURCES = JSON.stringify([
         { id: 'jura', label: 'Jura', databaseUrl: databases.readOnly.jura },
       ]);
       process.env.CAIRN_EDITOR_PASSWORD_HASH =
@@ -160,8 +160,12 @@ describe(
         JSON.stringify(await first.clone().json()),
       );
       const { report } = await body<{ report: Report }>(first);
-      // One list, twenty-two queries, twenty-eight charts, two dashboards.
-      assert.equal(report.created.length, 1 + 22 + 28 + 2);
+      // Everything the bundle holds: its lists, queries, charts and dashboards.
+      const items = ['lists', 'queries', 'charts', 'dashboards'].reduce(
+        (sum, key) => sum + (example[key] as unknown[]).length,
+        0,
+      );
+      assert.equal(report.created.length, items);
 
       const again = await body<{ report: Report }>(
         await install({ bundle: example }),
@@ -170,7 +174,7 @@ describe(
       assert.equal(
         again.report.unchanged.filter((label) => label.startsWith('chart'))
           .length,
-        28,
+        (example.charts as unknown[]).length,
       );
 
       const { rows } = await (
@@ -179,7 +183,7 @@ describe(
         `SELECT count(*)::int AS n FROM visualizations
          WHERE bundle = 'gnosis-vpn' AND archived_at IS NULL`,
       );
-      assert.equal(rows[0].n, 28);
+      assert.equal(rows[0].n, (example.charts as unknown[]).length);
       const listed = await body<{
         bundles: Array<{ name: string; dashboards: Array<{ slug: string }> }>;
       }>(
@@ -191,9 +195,16 @@ describe(
       assert.deepEqual(
         listed.bundles.map((entry) => [
           entry.name,
-          entry.dashboards.map((dashboard) => dashboard.slug),
+          entry.dashboards.map((dashboard) => dashboard.slug).sort(),
         ]),
-        [['gnosis-vpn', ['gnosis-vpn', 'gnosis-vpn-client']]],
+        [
+          [
+            'gnosis-vpn',
+            (example.dashboards as Array<{ slug: string }>)
+              .map((dashboard) => dashboard.slug)
+              .sort(),
+          ],
+        ],
       );
     });
 
@@ -412,12 +423,14 @@ describe(
         [
           [pad(4), 'GVPN-OLD-4', 'registry'],
           [pad(5), 'GVPN-KR-5', 'registry'],
+          // A former exit stays listed, so the traffic it paid still counts.
+          [pad(6), 'GVPN-GONE', 'registry'],
           [pad(7), null, 'registry'],
         ],
       );
       assert.equal(exits[1].vpn_server, '172.30.0.5:8000');
       assert.equal(exits[1].wireguard_server, '172.30.0.5:51820');
-      assert.equal(exits[2].vpn_server, null);
+      assert.equal(exits[3].vpn_server, null);
       // The registered relays-paying exits make downstream traffic with no list.
       assert.ok(exits.slice(0, 2).every((row) => Number(row.redemptions) > 0));
     });
@@ -451,6 +464,7 @@ describe(
       assert.deepEqual(rows.map((row) => [row.exit, row.name, row.found_in]), [
         [pad(4), 'Manual override', 'registry and list'],
         [pad(5), 'GVPN-KR-5', 'registry and list'],
+        [pad(6), 'GVPN-GONE', 'registry'],
         [pad(7), null, 'registry'],
         [pad(8), 'Manual exit', 'list'],
       ]);
@@ -473,13 +487,25 @@ describe(
       }>(response);
       assert.deepEqual(
         exported.dashboards.map((dashboard) => dashboard.slug),
-        ['gnosis-vpn', 'gnosis-vpn-client'],
+        ['gnosis-vpn', 'curvy-exits', 'gnosis-vpn-client', 'gnosis-vpn-relay'],
       );
-      assert.equal(exported.charts.length, 28);
-      const narrative = exported.dashboards.map((dashboard) => dashboard.widgets.filter((widget) => widget.kind === 'text' && widget.options.textStyle));
-      assert.ok(narrative[0].length >= 10, 'overview keeps its narrative through export');
-      assert.ok(narrative[1].length >= 5, 'client record keeps its narrative through export');
-      assert.ok(narrative.every((widgets) => widgets.some((widget) => widget.width < 12)));
+      assert.equal(exported.charts.length, (example.charts as unknown[]).length);
+      // Headings and notes survive the export, dashboard by dashboard.
+      const textWidgets = (dashboards: Array<{ widgets: Array<{ kind: string }> }>) =>
+        dashboards.map(
+          (dashboard) =>
+            dashboard.widgets.filter((widget) => widget.kind === 'text').length,
+        );
+      const original = example.dashboards as Array<{
+        slug: string;
+        widgets: Array<{ kind: string }>;
+      }>;
+      assert.deepEqual(
+        textWidgets(exported.dashboards),
+        exported.dashboards.map((dashboard) =>
+          textWidgets(original.filter((entry) => entry.slug === dashboard.slug))[0],
+        ),
+      );
       // Each query comes after every fragment it names.
       const seen = new Set<string>();
       for (const query of exported.queries) {

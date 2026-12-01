@@ -88,7 +88,7 @@ describe(
       };
       process.env.APP_DATABASE_URL = databases.appUrl;
       process.env.APP_CHARTS_DATABASE_URL = databases.chartsUrl;
-      process.env.NETWORKS = networks();
+      process.env.DATA_SOURCES = networks();
       process.env.CAIRN_EDITOR_PASSWORD_HASH =
         await lib.password.hashPassword(PASSWORD);
       delete process.env.EXITS;
@@ -453,7 +453,7 @@ describe(
       });
 
       it('refuses a network whose role can write', async () => {
-        process.env.NETWORKS = networks(true);
+        process.env.DATA_SOURCES = networks(true);
         try {
           const response = await adhoc('SELECT 1', { network: 'unsafe' });
           assert.equal(response.status, 503);
@@ -471,7 +471,7 @@ describe(
           assert.equal(write.status, 400);
         } finally {
           delete process.env.CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE;
-          process.env.NETWORKS = networks();
+          process.env.DATA_SOURCES = networks();
         }
       });
 
@@ -493,7 +493,7 @@ describe(
           await admin.query(
             `GRANT CONNECT ON DATABASE ${new URL(databases.readOnly.jura).pathname.slice(1)} TO cairn_t_switch`,
           );
-          process.env.NETWORKS = JSON.stringify([
+          process.env.DATA_SOURCES = JSON.stringify([
             { id: 'switcher', label: 'Switcher', databaseUrl: url.toString() },
           ]);
           const response = await adhoc('SELECT 1', { network: 'switcher' });
@@ -503,7 +503,7 @@ describe(
             /can switch to role cairn_t_rw/,
           );
         } finally {
-          process.env.NETWORKS = networks();
+          process.env.DATA_SOURCES = networks();
           await lib.runner.closeQueryPools();
           await admin.query('DROP OWNED BY cairn_t_switch').catch(() => undefined);
           await admin.query('DROP ROLE IF EXISTS cairn_t_switch');

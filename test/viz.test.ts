@@ -83,7 +83,7 @@ describe(
       const password = await import('../lib/auth/password');
       process.env.APP_DATABASE_URL = databases.appUrl;
       process.env.APP_CHARTS_DATABASE_URL = databases.chartsUrl;
-      process.env.NETWORKS = JSON.stringify([
+      process.env.DATA_SOURCES = JSON.stringify([
         { id: 'jura', label: 'Jura', databaseUrl: databases.readOnly.jura },
         { id: 'dev', label: 'Dev', databaseUrl: databases.readOnly.dev },
       ]);
