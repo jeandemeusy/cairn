@@ -267,6 +267,16 @@
       "timeoutSeconds": null
     },
     {
+      "slug": "curvy-node-safe-spans",
+      "title": "Curvy node Safe spans",
+      "description": "Fragment: every stretch of time a node was registered to a Safe.",
+      "kind": "fragment",
+      "sql": "-- Every stretch of time a node was registered to a Safe, from the node-safe\n-- registry's history rather than its latest state.\n--\n-- HoprNodeSafeRegistry emits RegisteredNodeSafe(address indexed safeAddress,\n-- address indexed nodeAddress) and DergisteredNodeSafe with the same\n-- arguments (the misspelling is the contract's): the Safe is topic 1, the node\n-- topic 2. A node stands with a Safe from a registration until the node's next\n-- event, a deregistration or a registration to another Safe. The span is half\n-- open, in chain order: it holds the position (block, tx_index, log_index) of\n-- its start and not that of its end, which is NULL while the span is open.\nSELECT node, safe, from_block, from_tx, from_log, to_block, to_tx, to_log\nFROM (\n  SELECT\n    node,\n    safe,\n    deregistered,\n    block_number AS from_block,\n    tx_index AS from_tx,\n    log_index AS from_log,\n    LEAD(block_number) OVER w AS to_block,\n    LEAD(tx_index) OVER w AS to_tx,\n    LEAD(log_index) OVER w AS to_log\n  FROM (\n    SELECT\n      SUBSTRING(topics FROM 77 FOR 20) AS node,\n      SUBSTRING(topics FROM 45 FOR 20) AS safe,\n      SUBSTRING(topics FROM 1 FOR 32) = event_topic('DergisteredNodeSafe(address,address)') AS deregistered,\n      block_number,\n      tx_index,\n      log_index\n    FROM {{> curvy-event-logs(ARRAY[event_topic('RegisteredNodeSafe(address,address)'), event_topic('DergisteredNodeSafe(address,address)')])}} AS e\n    WHERE OCTET_LENGTH(topics) = 96\n  ) AS event\n  WINDOW w AS (PARTITION BY node ORDER BY block_number, tx_index, log_index)\n) AS span\nWHERE NOT deregistered",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
       "slug": "curvy-exits",
       "title": "Curvy exits",
       "description": "Fragment: the exits, one row per Safe with its exit node, from the service registry and the list curvy_exits.",
@@ -292,6 +302,30 @@
       "description": "Every Curvy withdrawal with the exit it paid.",
       "kind": "query",
       "sql": "-- Every Curvy withdrawal, with the exit it paid: what the exits earned, as\n-- they cash it out. See curvy-exit-payouts for the columns.\nSELECT * FROM {{> curvy-exit-payouts}} AS payout\nORDER BY payout.time",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-node-safe-payouts",
+      "title": "Curvy payouts to node Safes",
+      "description": "Curvy withdrawals to node Safes: per node while it was registered, and per Safe.",
+      "kind": "query",
+      "sql": "-- Curvy withdrawals to node Safes, in two kinds of row.\n--\n-- With a `node`: what that node's Safe received while the node was registered\n-- to it, that is the withdrawals to each Safe the node stood with, inside the\n-- span it stood. A node removed from a Safe keeps the payouts made before the\n-- removal and none made after; a node moved to another Safe has each Safe's\n-- own span.\n--\n-- With no `node`: every withdrawal to a Safe that has had nodes, once, for\n-- searching by Safe.\n--\n-- These are payments to the Safe, not any node's earnings: the Safe is shared\n-- by `shared_by` nodes (registered now) and the chain does not say which one a\n-- payout is for. Never sum the node rows across nodes, and never divide them.\n-- A Safe that was never paid has no rows.\nWITH shared AS (\n  SELECT safe, COUNT(*) AS nodes FROM {{> curvy-node-safes}} AS node_safe GROUP BY safe\n)\nSELECT payout.node, payout.safe, payout.time, payout.amount, payout.transaction, payout.shared_by\nFROM (\nSELECT\n  {{> curvy-hex(s.node)}} AS node,\n  {{> curvy-hex(s.safe)}} AS safe,\n  w.time,\n  w.amount,\n  {{> curvy-hex(w.transaction_hash)}} AS transaction,\n  COALESCE(n.nodes, 0)::integer AS shared_by,\n  w.block, w.tx_index, w.log_index\nFROM {{> curvy-node-safe-spans}} AS s\nJOIN {{> curvy-withdrawals}} AS w\n  ON w.recipient = s.safe\n  AND (w.block, w.tx_index, w.log_index) >= (s.from_block, s.from_tx, s.from_log)\n  AND (s.to_block IS NULL OR (w.block, w.tx_index, w.log_index) < (s.to_block, s.to_tx, s.to_log))\nLEFT JOIN shared AS n ON n.safe = s.safe\nUNION ALL\nSELECT\n  NULL::text,\n  {{> curvy-hex(w.recipient)}},\n  w.time,\n  w.amount,\n  {{> curvy-hex(w.transaction_hash)}},\n  COALESCE(n.nodes, 0)::integer,\n  w.block, w.tx_index, w.log_index\nFROM {{> curvy-withdrawals}} AS w\nLEFT JOIN shared AS n ON n.safe = w.recipient\nWHERE w.recipient IN (SELECT safe FROM {{> curvy-node-safe-spans}} AS span)\n) AS payout\nORDER BY payout.block, payout.tx_index, payout.log_index, payout.node",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-safe-nodes",
+      "title": "Nodes of a Safe",
+      "description": "The nodes registered to each Safe now.",
+      "kind": "query",
+      "sql": "-- The nodes registered to each Safe now, one row per node, with how many the\n-- Safe has. Search a Safe to see who shares it.\nSELECT\n  {{> curvy-hex(ns.safe)}} AS safe,\n  {{> curvy-hex(ns.node)}} AS node,\n  COUNT(*) OVER (PARTITION BY ns.safe)::integer AS shared_by\nFROM {{> curvy-node-safes}} AS ns\nORDER BY ns.safe, ns.node",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -1853,6 +1887,137 @@
             "received"
           ]
         }
+      }
+    },
+    {
+      "key": "curvy-exits/safe-received",
+      "query": "curvy-node-safe-payouts",
+      "title": "Received by the Safe",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT SUM(amount) AS received\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END",
+        "steps": [],
+        "options": {
+          "format": "decimal",
+          "caption": "wxHOPR, in the window, shared by every node on the Safe"
+        },
+        "encoding": {
+          "y": [
+            "received"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/safe-nodes-count",
+      "query": "curvy-safe-nodes",
+      "title": "Nodes sharing the Safe",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT MAX(shared_by) AS nodes\nFROM {{result}}\nWHERE node = lower(trim({{exit}})) OR safe = lower(trim({{exit}}))",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "caption": "nodes registered to it now"
+        },
+        "encoding": {
+          "y": [
+            "nodes"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/safe-cumulative",
+      "query": "curvy-node-safe-payouts",
+      "title": "Cumulative received by the Safe",
+      "description": "",
+      "type": "line",
+      "config": {
+        "sql": "SELECT time, SUM(amount) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS received\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nORDER BY time",
+        "steps": [],
+        "options": {
+          "step": true,
+          "xAxis": {
+            "linear": true
+          },
+          "format": "decimal",
+          "legend": false
+        },
+        "encoding": {
+          "x": "time",
+          "y": [
+            "received"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/safe-payouts",
+      "query": "curvy-node-safe-payouts",
+      "title": "Paid to the Safe",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "SELECT time, safe, amount, transaction\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nORDER BY time DESC\nLIMIT 500",
+        "steps": [],
+        "options": {
+          "labels": {
+            "amount": "amount (wxHOPR)",
+            "safe": "Safe"
+          },
+          "columns": [
+            "time",
+            "safe",
+            "amount",
+            "transaction"
+          ],
+          "formats": {
+            "amount": "decimal"
+          },
+          "pageSize": 20,
+          "tableColumns": {
+            "transaction": {
+              "link": "https://gnosisscan.io/tx/{{transaction}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            },
+            "safe": {
+              "monospace": true,
+              "condensed": true,
+              "text": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "curvy-exits/safe-nodes",
+      "query": "curvy-safe-nodes",
+      "title": "Nodes on the Safe",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "SELECT node\nFROM {{result}}\nWHERE safe IN (SELECT safe FROM {{result}} WHERE node = lower(trim({{exit}}))) OR safe = lower(trim({{exit}}))\nORDER BY node",
+        "steps": [],
+        "options": {
+          "columns": [
+            "node"
+          ],
+          "pageSize": 20,
+          "tableColumns": {
+            "node": {
+              "monospace": true,
+              "condensed": true,
+              "text": true
+            }
+          }
+        },
+        "encoding": {}
       }
     },
     {
@@ -3522,7 +3687,7 @@
         {
           "name": "exit",
           "type": "text",
-          "label": "Exit node (0x…)",
+          "label": "Exit node or Safe (0x…)",
           "lowercase": true,
           "showLabel": false
         },
@@ -3702,6 +3867,98 @@
               "rows": 3,
               "unit": "cells",
               "column": 0
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "text",
+          "text": "Paid to the node’s Safe",
+          "width": 12,
+          "height": 80,
+          "options": {
+            "note": "Curvy pays a node’s Safe, and a Safe is shared by every node registered to it. These are payments to the Safe while the node was registered to it, not the node’s own earnings, and are never split between nodes. Search a node or a Safe address.",
+            "layout": {
+              "row": 12,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/safe-received",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 13,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/safe-nodes-count",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 13,
+              "rows": 2,
+              "unit": "cells",
+              "column": 2
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/safe-cumulative",
+          "width": 8,
+          "height": 196,
+          "options": {
+            "note": "In the window, at every payout to the Safe.",
+            "layout": {
+              "row": 13,
+              "rows": 3,
+              "unit": "cells",
+              "column": 4
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/safe-payouts",
+          "width": 8,
+          "height": 196,
+          "options": {
+            "note": "Newest first, in the window, up to 500.",
+            "layout": {
+              "row": 16,
+              "rows": 4,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/safe-nodes",
+          "width": 4,
+          "height": 196,
+          "options": {
+            "note": "Registered to the Safe now.",
+            "layout": {
+              "row": 16,
+              "rows": 4,
+              "unit": "cells",
+              "column": 8
             },
             "requires": "exit"
           }

@@ -18,6 +18,8 @@ import {
   request,
 } from './support';
 import { fragmentsNamed, listsNamed } from '../lib/bundles/format';
+import { expandEventTopics } from '../lib/query/event-topic';
+import { Client } from 'pg';
 
 it('recognizes lists read as labeled entries for bundle dependencies', () => {
   assert.deepEqual(listsNamed("SELECT {{list:exits:names}} -- {{list:ignored:names}}\n WHERE 'x' = ANY({{list:regions:values}})"), ['exits', 'regions']);
@@ -46,6 +48,7 @@ describe(
   { skip: !adminUrl && 'TEST_ADMIN_DATABASE_URL not set' },
   () => {
     let cookie = '';
+    let writableUrl = '';
     let example: Json;
     let routes: {
       login: typeof import('../app/api/v1/auth/login/route');
@@ -91,6 +94,7 @@ describe(
     before(async () => {
       const databases = await createTestDatabases('cairn_b');
       const password = await import('../lib/auth/password');
+      writableUrl = databases.writable;
       process.env.APP_DATABASE_URL = databases.appUrl;
       process.env.APP_CHARTS_DATABASE_URL = databases.chartsUrl;
       process.env.DATA_SOURCES = JSON.stringify([
@@ -468,6 +472,95 @@ describe(
         [pad(7), null, 'registry'],
         [pad(8), 'Manual exit', 'list'],
       ]);
+    });
+
+    it('finds the payouts to a node’s Safe while the node was registered to it', async () => {
+      // Safe 0x5f is shared by nodes a1, a2 and a3. a2 leaves it at block
+      // 41000200. The Safe is paid at 41000150 (all three registered) and at
+      // 41000250 (a2 gone). a4 has a Safe that was never paid.
+      const addr = (id: number) => `'\\x${id.toString(16).padStart(40, '0')}'::bytea`;
+      const word = (id: number) => `'\\x${id.toString(16).padStart(64, '0')}'::bytea`;
+      const topic = (signature: string) => `event_topic('${signature}')`;
+      const registry = (event: string, safe: number, node: number, block: number) =>
+        `(${block}, 0, 0, ${addr(0x11a69a)}, ${topic(event)} || ${word(safe)} || ${word(node)}, '\\x'::bytea)`;
+      const withdraw = (to: number, amount: bigint, block: number) =>
+        `(${block}, 0, 1, ${addr(0x699791)}, ${topic('Withdraw(address,address,uint256)')} || ${word(0xd4fd)} || ${word(to)}, '\\x${amount.toString(16).padStart(64, '0')}'::bytea)`;
+      const reg = 'RegisteredNodeSafe(address,address)';
+      const dereg = 'DergisteredNodeSafe(address,address)';
+      // The fixture's writer role cannot use the log sequence, so seed as admin.
+      const seed = new URL(adminUrl as string);
+      seed.pathname = new URL(writableUrl).pathname;
+      const client = new Client({ connectionString: seed.toString() });
+      await client.connect();
+      try {
+        await client.query(
+          expandEventTopics(`INSERT INTO log (block_number, tx_index, log_index, address, topics, data) VALUES
+            ${[
+              registry(reg, 0x5f, 0xa1, 41000100),
+              registry(reg, 0x5f, 0xa2, 41000100),
+              registry(reg, 0x5f, 0xa3, 41000100),
+              registry(reg, 0x60, 0xa4, 41000100),
+              registry(dereg, 0x5f, 0xa2, 41000200),
+              withdraw(0x5f, 1600000000000000000n, 41000150),
+              withdraw(0x5f, 2000000000000000000n, 41000250),
+            ].join(',\n')}`),
+        );
+      } finally {
+        await client.end();
+      }
+      const app = await lib.app.appDb();
+      const read = async (slug: string, columns: string, where = 'TRUE') => {
+        const response = await routes.run.POST(
+          request('POST', `/api/v1/queries/${slug}/run`, { cookie, body: { network: 'jura' } }),
+          context({ slug }),
+        );
+        const answer = await body<{ runs: Array<{ status: string }> }>(response);
+        assert.equal(answer.runs[0].status, 'succeeded', JSON.stringify(answer));
+        const { rows } = await app.query<Record<string, string | number>>(
+          `SELECT ${columns} FROM results.${(
+            await app.query<{ table_name: string }>(
+              `SELECT r.table_name FROM query_results r
+                 JOIN query_versions v ON v.id = r.query_version_id
+                 JOIN queries q ON q.id = v.query_id
+                WHERE q.slug = $1 AND r.network = 'jura'`,
+              [slug],
+            )
+          ).rows[0].table_name} WHERE ${where} ORDER BY 1, 2, 3`,
+        );
+        return rows;
+      };
+      const pad = (id: number) => `0x${id.toString(16).padStart(40, '0')}`;
+
+      // A node sees its Safe's payouts made while it was registered: a2, removed
+      // before the second one, has only the first. a4's Safe was never paid.
+      const byNode = await read('curvy-node-safe-payouts', 'node, safe, amount::float8 AS amount, shared_by', 'node IS NOT NULL');
+      assert.deepEqual(
+        byNode.map((row) => [row.node, row.safe, row.amount, row.shared_by]),
+        [
+          [pad(0xa1), pad(0x5f), 1.6, 2],
+          [pad(0xa1), pad(0x5f), 2, 2],
+          [pad(0xa2), pad(0x5f), 1.6, 2],
+          [pad(0xa3), pad(0x5f), 1.6, 2],
+          [pad(0xa3), pad(0x5f), 2, 2],
+        ],
+      );
+      assert.ok(byNode.every((row) => row.node !== pad(0xa4)));
+
+      // A Safe lists each payout once, with the nodes registered now: two.
+      const bySafe = await read('curvy-node-safe-payouts', 'safe, amount::float8 AS amount, shared_by', 'node IS NULL');
+      assert.deepEqual(
+        bySafe.map((row) => [row.safe, row.shared_by]),
+        [[pad(0x5f), 2], [pad(0x5f), 2]],
+      );
+      const nodes = await read('curvy-safe-nodes', 'safe, node, shared_by');
+      assert.deepEqual(
+        nodes.map((row) => [row.safe, row.node, row.shared_by]),
+        [
+          [pad(0x5f), pad(0xa1), 2],
+          [pad(0x5f), pad(0xa3), 2],
+          [pad(0x60), pad(0xa4), 1],
+        ],
+      );
     });
 
     it('exports a dashboard with what it links to, fragments first', async () => {
