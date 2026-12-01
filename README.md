@@ -434,11 +434,14 @@ An example ships in [`examples/bundles`](./examples/bundles):
 dashboards for a Blokli index of the HOPR network. It detects the Gnosis VPN
 exits itself from the network's service registry (entries of type `gvpn:exit`:
 the registered node is the exit, its JSON metadata names it and says where it
-is reached); the list `exits` adds any the
+is reached; one that deregisters stays as a former exit, so the traffic it paid
+still counts); the list `exits` adds any the
 registry lacks, or stands in on a network without one.
 They read the raw event log (Blokli's `log` table) and decode the events in
-SQL; apart from that, only the last indexed block (`chain_info`) and the
-contract list (`log_topic_info`) come from Blokli's own tables.
+SQL, and time them with the block timestamps of blokli-light's `block` table
+(a log whose header is not stored yet has no time, so a window leaves it out
+until it arrives); apart from that, only the last indexed block (`chain_info`)
+and the contract list (`log_topic_info`) come from Blokli's own tables.
 
 ### Search, lineage, guide, sharing
 

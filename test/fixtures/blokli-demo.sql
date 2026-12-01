@@ -594,4 +594,18 @@ FROM (
   FROM account WHERE id = 17
 ) AS junk;
 
+-- Block headers, as blokli-light fills them for the blocks that hold logs. A
+-- block is placed five seconds after the one before it, ending at the moment of
+-- generation, as block_at places the numbers.
+CREATE TABLE block (
+  number bigint PRIMARY KEY,
+  hash bytea NOT NULL,
+  timestamp timestamptz NOT NULL
+);
+INSERT INTO block (number, hash, timestamp)
+SELECT DISTINCT block_number,
+       decode(lpad(to_hex(block_number), 64, '0'), 'hex'),
+       to_timestamp((SELECT now_s FROM demo) - ((SELECT head FROM demo) - block_number) * 5)
+FROM log;
+
 ANALYZE;

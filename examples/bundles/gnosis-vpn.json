@@ -23,7 +23,7 @@
       "title": "Event logs",
       "description": "Fragment: every stored log of the given events, by signature hash — the raw rows Blokli keeps in `log`, less those a reorg removed. FROM {{> event-logs(ARRAY['\\x…'::bytea])}} AS e.",
       "kind": "fragment",
-      "sql": "-- Every stored log of the given events, by signature hash: the raw rows\n-- Blokli keeps in `log` for the contracts it watches, less those a reorg\n-- removed. The other fragments read the chain through this one.\n--\n--   FROM {{> event-logs(ARRAY[event_topic('TicketRedeemed(bytes32,bytes32)')])}} AS e\n--\n-- `topics` is the event's topics concatenated, 32 bytes each, the signature\n-- first; an indexed address is the last 20 bytes of its topic. `data` is the\n-- ABI encoding of the arguments that are not indexed, a 32-byte word each.\n--\n-- Blokli indexes `log` by position only, so this reads the whole table; an\n-- index on SUBSTRING(topics FROM 1 FOR 32) would let it read only the events\n-- asked for.\nSELECT block_number, tx_index, log_index, address, topics, data\nFROM log\nWHERE removed = FALSE\n  AND SUBSTRING(topics FROM 1 FOR 32) = ANY ({{$signatures = ARRAY[event_topic('ChannelOpened(bytes32,address,address,bytes32)')]}})",
+      "sql": "-- Every stored log of the given events, by signature hash: the raw rows\n-- Blokli keeps in `log` for the contracts it watches, less those a reorg\n-- removed. The other fragments read the chain through this one.\n--\n--   FROM {{> event-logs(ARRAY[event_topic('TicketRedeemed(bytes32,bytes32)')])}} AS e\n--\n-- `topics` is the event's topics concatenated, 32 bytes each, the signature\n-- first; an indexed address is the last 20 bytes of its topic. `data` is the\n-- ABI encoding of the arguments that are not indexed, a 32-byte word each.\n--\n-- `block_time` is when the block was mined, from the `block` table the index\n-- fills with the headers of the blocks that hold logs. The headers arrive a\n-- little after the logs, so the newest logs can have no time yet: the join is\n-- a LEFT JOIN and `block_time` is NULL until the header is stored.\nSELECT l.block_number, l.tx_index, l.log_index, b.timestamp AS block_time, l.address, l.topics, l.data\nFROM log AS l\nLEFT JOIN block AS b ON b.number = l.block_number\nWHERE l.removed = FALSE\n  AND SUBSTRING(l.topics FROM 1 FOR 32) = ANY ({{$signatures = ARRAY[event_topic('ChannelOpened(bytes32,address,address,bytes32)')]}})",
       "parameters": [],
       "combine": "concat",
       "timeoutSeconds": null
@@ -33,7 +33,7 @@
       "title": "Key bindings",
       "description": "Fragment: every account — a chain key bound to a packet key — once, at its first KeyBinding event, with its key id.",
       "kind": "fragment",
-      "sql": "-- Every account: a chain key bound to a packet key, once, at its first\n-- binding, where Blokli creates the account (the key id is its account id).\n--\n-- The Announcements contract's KeyBinding(bytes32 ed25519_sig_0,\n-- bytes32 ed25519_sig_1, bytes32 ed25519_pub_key, address chain_key,\n-- uint256 key_id) indexes nothing: the chain key is the last 20 bytes of data\n-- word 3, the key id word 4. Blokli refuses a key id above 2³²−1, and so does\n-- this; it also verifies the binding's ed25519 signature, which SQL cannot.\nSELECT DISTINCT ON (chain_key)\n  chain_key,\n  key_id,\n  block_number,\n  tx_index,\n  log_index\nFROM (\n  SELECT\n    SUBSTRING(data FROM 109 FOR 20) AS chain_key,\n    ('x' || encode(SUBSTRING(data FROM 157 FOR 4), 'hex'))::bit(32)::bigint AS key_id,\n    block_number,\n    tx_index,\n    log_index\n  FROM {{> event-logs(ARRAY[event_topic('KeyBinding(bytes32,bytes32,bytes32,address,uint256)')])}} AS e\n  WHERE OCTET_LENGTH(data) >= 160\n    AND SUBSTRING(data FROM 129 FOR 28) = decode(repeat('00', 28), 'hex')\n) AS binding\nORDER BY chain_key, block_number, tx_index, log_index",
+      "sql": "-- Every account: a chain key bound to a packet key, once, at its first\n-- binding, where Blokli creates the account (the key id is its account id).\n--\n-- The Announcements contract's KeyBinding(bytes32 ed25519_sig_0,\n-- bytes32 ed25519_sig_1, bytes32 ed25519_pub_key, address chain_key,\n-- uint256 key_id) indexes nothing: the chain key is the last 20 bytes of data\n-- word 3, the key id word 4. Blokli refuses a key id above 2³²−1, and so does\n-- this; it also verifies the binding's ed25519 signature, which SQL cannot.\nSELECT DISTINCT ON (chain_key)\n  chain_key,\n  key_id,\n  block_number,\n  block_time,\n  tx_index,\n  log_index\nFROM (\n  SELECT\n    SUBSTRING(data FROM 109 FOR 20) AS chain_key,\n    ('x' || encode(SUBSTRING(data FROM 157 FOR 4), 'hex'))::bit(32)::bigint AS key_id,\n    block_number,\n    block_time,\n    tx_index,\n    log_index\n  FROM {{> event-logs(ARRAY[event_topic('KeyBinding(bytes32,bytes32,bytes32,address,uint256)')])}} AS e\n  WHERE OCTET_LENGTH(data) >= 160\n    AND SUBSTRING(data FROM 129 FOR 28) = decode(repeat('00', 28), 'hex')\n) AS binding\nORDER BY chain_key, block_number, tx_index, log_index",
       "parameters": [],
       "combine": "concat",
       "timeoutSeconds": null
@@ -73,7 +73,7 @@
       "title": "Channel events",
       "description": "Fragment: every event on a payment channel, decoded — the channel's ends, and its status, epoch, ticket index and balance after the event.",
       "kind": "fragment",
-      "sql": "-- Every event on a payment channel, decoded: the channel's two ends and its\n-- state after the event.\n--\n-- The Channels contract's ChannelOpened, ChannelBalanceIncreased and\n-- ChannelBalanceDecreased, TicketRedeemed, OutgoingChannelClosureInitiated\n-- and ChannelClosed each index the channel id (topic 1) and carry the whole\n-- channel, packed into one 32-byte word:\n--\n--   bytes 0-5 padding · 6 status · 7-9 epoch · 10-13 closure time ·\n--   14-19 ticket index · 20-31 balance (wei)\n--\n-- Status is 0 closed, 1 open, 2 closure initiated. Only ChannelOpened names\n-- the ends, as topics 2 (source, the payer) and 3 (destination), so every\n-- event takes them from its channel's opening, by a window over the channel\n-- rather than a join: the planner cannot estimate how many rows a byte\n-- pattern matches, and would run a join as a nested loop over the whole log.\n--\n-- Blokli records a channel only between two accounts, and marks an event on a\n-- channel it never saw opened as corrupted; both are left out here.\nWITH account AS MATERIALIZED {{> key-bindings}}\nSELECT\n  channel_id,\n  SUBSTRING(ends FROM 13 FOR 20) AS source,\n  SUBSTRING(ends FROM 45 FOR 20) AS destination,\n  event,\n  block_number,\n  tx_index,\n  log_index,\n  status,\n  epoch,\n  closure_time,\n  ticket_index,\n  balance\nFROM (\n  SELECT\n    decoded.*,\n    FIRST_VALUE(opening) OVER channel AS ends\n  FROM (\n    SELECT\n      SUBSTRING(topics FROM 33 FOR 32) AS channel_id,\n      CASE SUBSTRING(topics FROM 1 FOR 32)\n        WHEN event_topic('ChannelOpened(bytes32,address,address,bytes32)') THEN 'opened'\n        WHEN event_topic('ChannelBalanceIncreased(bytes32,bytes32)') THEN 'balance-increased'\n        WHEN event_topic('ChannelBalanceDecreased(bytes32,bytes32)') THEN 'balance-decreased'\n        WHEN event_topic('TicketRedeemed(bytes32,bytes32)') THEN 'ticket-redeemed'\n        WHEN event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)') THEN 'closure-initiated'\n        ELSE 'closed'\n      END AS event,\n      -- An opening between two accounts: its topics 2 and 3.\n      CASE\n        WHEN SUBSTRING(topics FROM 1 FOR 32) = event_topic('ChannelOpened(bytes32,address,address,bytes32)')\n          AND OCTET_LENGTH(topics) >= 128\n          AND SUBSTRING(topics FROM 77 FOR 20) IN (SELECT chain_key FROM account)\n          AND SUBSTRING(topics FROM 109 FOR 20) IN (SELECT chain_key FROM account)\n          THEN SUBSTRING(topics FROM 65 FOR 64)\n      END AS opening,\n      block_number,\n      tx_index,\n      log_index,\n      GET_BYTE(data, 6) AS status,\n      ('x' || encode(SUBSTRING(data FROM 8 FOR 3), 'hex'))::bit(24)::bigint AS epoch,\n      ('x' || encode(SUBSTRING(data FROM 11 FOR 4), 'hex'))::bit(32)::bigint AS closure_time,\n      ('x' || encode(SUBSTRING(data FROM 15 FOR 6), 'hex'))::bit(48)::bigint AS ticket_index,\n      SUBSTRING(data FROM 21 FOR 12) AS balance\n    FROM {{> event-logs(ARRAY[event_topic('ChannelOpened(bytes32,address,address,bytes32)'), event_topic('ChannelBalanceIncreased(bytes32,bytes32)'), event_topic('ChannelBalanceDecreased(bytes32,bytes32)'), event_topic('TicketRedeemed(bytes32,bytes32)'), event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)'), event_topic('ChannelClosed(bytes32,bytes32)')])}} AS e\n    WHERE OCTET_LENGTH(topics) >= 64\n      AND OCTET_LENGTH(data) >= 32\n  ) AS decoded\n  WINDOW channel AS (\n    PARTITION BY channel_id\n    ORDER BY opening IS NULL, block_number, tx_index, log_index\n    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n  )\n) AS event\nWHERE ends IS NOT NULL",
+      "sql": "-- Every event on a payment channel, decoded: the channel's two ends and its\n-- state after the event.\n--\n-- The Channels contract's ChannelOpened, ChannelBalanceIncreased and\n-- ChannelBalanceDecreased, TicketRedeemed, OutgoingChannelClosureInitiated\n-- and ChannelClosed each index the channel id (topic 1) and carry the whole\n-- channel, packed into one 32-byte word:\n--\n--   bytes 0-5 padding · 6 status · 7-9 epoch · 10-13 closure time ·\n--   14-19 ticket index · 20-31 balance (wei)\n--\n-- Status is 0 closed, 1 open, 2 closure initiated. Only ChannelOpened names\n-- the ends, as topics 2 (source, the payer) and 3 (destination), so every\n-- event takes them from its channel's opening, by a window over the channel\n-- rather than a join: the planner cannot estimate how many rows a byte\n-- pattern matches, and would run a join as a nested loop over the whole log.\n--\n-- Blokli records a channel only between two accounts, and marks an event on a\n-- channel it never saw opened as corrupted; both are left out here.\nWITH account AS MATERIALIZED {{> key-bindings}}\nSELECT\n  channel_id,\n  SUBSTRING(ends FROM 13 FOR 20) AS source,\n  SUBSTRING(ends FROM 45 FOR 20) AS destination,\n  event,\n  block_number,\n  block_time,\n  tx_index,\n  log_index,\n  status,\n  epoch,\n  closure_time,\n  ticket_index,\n  balance\nFROM (\n  SELECT\n    decoded.*,\n    FIRST_VALUE(opening) OVER channel AS ends\n  FROM (\n    SELECT\n      SUBSTRING(topics FROM 33 FOR 32) AS channel_id,\n      CASE SUBSTRING(topics FROM 1 FOR 32)\n        WHEN event_topic('ChannelOpened(bytes32,address,address,bytes32)') THEN 'opened'\n        WHEN event_topic('ChannelBalanceIncreased(bytes32,bytes32)') THEN 'balance-increased'\n        WHEN event_topic('ChannelBalanceDecreased(bytes32,bytes32)') THEN 'balance-decreased'\n        WHEN event_topic('TicketRedeemed(bytes32,bytes32)') THEN 'ticket-redeemed'\n        WHEN event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)') THEN 'closure-initiated'\n        ELSE 'closed'\n      END AS event,\n      -- An opening between two accounts: its topics 2 and 3.\n      CASE\n        WHEN SUBSTRING(topics FROM 1 FOR 32) = event_topic('ChannelOpened(bytes32,address,address,bytes32)')\n          AND OCTET_LENGTH(topics) >= 128\n          AND SUBSTRING(topics FROM 77 FOR 20) IN (SELECT chain_key FROM account)\n          AND SUBSTRING(topics FROM 109 FOR 20) IN (SELECT chain_key FROM account)\n          THEN SUBSTRING(topics FROM 65 FOR 64)\n      END AS opening,\n      block_number,\n      block_time,\n      tx_index,\n      log_index,\n      GET_BYTE(data, 6) AS status,\n      ('x' || encode(SUBSTRING(data FROM 8 FOR 3), 'hex'))::bit(24)::bigint AS epoch,\n      ('x' || encode(SUBSTRING(data FROM 11 FOR 4), 'hex'))::bit(32)::bigint AS closure_time,\n      ('x' || encode(SUBSTRING(data FROM 15 FOR 6), 'hex'))::bit(48)::bigint AS ticket_index,\n      SUBSTRING(data FROM 21 FOR 12) AS balance\n    FROM {{> event-logs(ARRAY[event_topic('ChannelOpened(bytes32,address,address,bytes32)'), event_topic('ChannelBalanceIncreased(bytes32,bytes32)'), event_topic('ChannelBalanceDecreased(bytes32,bytes32)'), event_topic('TicketRedeemed(bytes32,bytes32)'), event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)'), event_topic('ChannelClosed(bytes32,bytes32)')])}} AS e\n    WHERE OCTET_LENGTH(topics) >= 64\n      AND OCTET_LENGTH(data) >= 32\n  ) AS decoded\n  WINDOW channel AS (\n    PARTITION BY channel_id\n    ORDER BY opening IS NULL, block_number, tx_index, log_index\n    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n  )\n) AS event\nWHERE ends IS NOT NULL",
       "parameters": [],
       "combine": "concat",
       "timeoutSeconds": null
@@ -83,7 +83,7 @@
       "title": "VPN redemptions",
       "description": "Fragment: every ticket redemption that carried VPN traffic, upstream or downstream, with its block and tickets.",
       "kind": "fragment",
-      "sql": "-- Ticket redemptions that carried Gnosis VPN traffic, one row each.\n--\n-- Every channel event carries the channel's ticket index, and only a\n-- redemption advances it: an event whose index is above the previous event's,\n-- in the same epoch, marks a redemption on that channel. The jump is not the\n-- tickets redeemed: a client numbers a ticket for every packet and only\n-- winners are redeemed, so it estimates the packets paid for.\n--\n-- Payment follows the sender of each hop and a packet's destination is never\n-- paid, so one VPN session leaves two paid hops on chain:\n--\n--   upstream     a client — an account that never announced — paying a relay\n--   downstream   one of the network's configured exits paying a relay for\n--                the answer\n--\n-- Everything else on these channels is announced nodes probing each other,\n-- and is left out. The exits are those the service registry lists as gvpn:exit\n-- and those in the list \"exits\" (exit-addresses), those that have deregistered\n-- since included, so past traffic keeps its direction; none at all means no\n-- downstream rather than a guess.\n--\n-- The qualifying channels are picked FIRST, so the window function runs over\n-- their events only: every predicate is a property of the channel, and the\n-- window partitions by channel, so dropping a channel cannot change the LAG of\n-- a row that survives.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nexit_node AS MATERIALIZED {{> exit-addresses}},\nvpn_event AS (\n  SELECT\n    e.*,\n    CASE\n      WHEN e.source NOT IN (SELECT address FROM node) THEN 'upstream'\n      ELSE 'downstream'\n    END AS direction\n  FROM {{> channel-events}} AS e\n  WHERE e.destination IN (SELECT address FROM node)\n    AND (\n      e.source NOT IN (SELECT address FROM node)\n      OR e.source IN (SELECT address FROM exit_node)\n    )\n),\nordered AS (\n  SELECT\n    direction,\n    source AS payer,\n    destination AS relay,\n    channel_id,\n    block_number,\n    tx_index,\n    log_index,\n    epoch,\n    ticket_index,\n    LAG(epoch) OVER w AS previous_epoch,\n    LAG(ticket_index) OVER w AS previous_ticket_index\n  FROM vpn_event\n  WINDOW w AS (\n    PARTITION BY channel_id\n    ORDER BY block_number, tx_index, log_index\n  )\n)\nSELECT\n  direction,\n  payer,\n  relay,\n  encode(channel_id, 'hex') AS channel,\n  block_number AS block,\n  tx_index,\n  log_index,\n  ticket_index - previous_ticket_index AS tickets\nFROM ordered\nWHERE previous_ticket_index IS NOT NULL\n  AND epoch = previous_epoch\n  AND ticket_index > previous_ticket_index",
+      "sql": "-- Ticket redemptions that carried Gnosis VPN traffic, one row each.\n--\n-- Every channel event carries the channel's ticket index, and only a\n-- redemption advances it: an event whose index is above the previous event's,\n-- in the same epoch, marks a redemption on that channel. The jump is not the\n-- tickets redeemed: a client numbers a ticket for every packet and only\n-- winners are redeemed, so it estimates the packets paid for.\n--\n-- `block` is the block number, which prices a redemption at the winning\n-- probability in force there; `time` is when that block was mined, NULL until\n-- its header is stored.\n--\n-- Payment follows the sender of each hop and a packet's destination is never\n-- paid, so one VPN session leaves two paid hops on chain:\n--\n--   upstream     a client — an account that never announced — paying a relay\n--   downstream   one of the network's configured exits paying a relay for\n--                the answer\n--\n-- Everything else on these channels is announced nodes probing each other,\n-- and is left out. The exits are those the service registry lists as gvpn:exit\n-- and those in the list \"exits\" (exit-addresses), those that have deregistered\n-- since included, so past traffic keeps its direction; none at all means no\n-- downstream rather than a guess.\n--\n-- The qualifying channels are picked FIRST, so the window function runs over\n-- their events only: every predicate is a property of the channel, and the\n-- window partitions by channel, so dropping a channel cannot change the LAG of\n-- a row that survives.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nexit_node AS MATERIALIZED {{> exit-addresses}},\nvpn_event AS (\n  SELECT\n    e.*,\n    CASE\n      WHEN e.source NOT IN (SELECT address FROM node) THEN 'upstream'\n      ELSE 'downstream'\n    END AS direction\n  FROM {{> channel-events}} AS e\n  WHERE e.destination IN (SELECT address FROM node)\n    AND (\n      e.source NOT IN (SELECT address FROM node)\n      OR e.source IN (SELECT address FROM exit_node)\n    )\n),\nordered AS (\n  SELECT\n    direction,\n    source AS payer,\n    destination AS relay,\n    channel_id,\n    block_number,\n    block_time,\n    tx_index,\n    log_index,\n    epoch,\n    ticket_index,\n    LAG(epoch) OVER w AS previous_epoch,\n    LAG(ticket_index) OVER w AS previous_ticket_index\n  FROM vpn_event\n  WINDOW w AS (\n    PARTITION BY channel_id\n    ORDER BY block_number, tx_index, log_index\n  )\n)\nSELECT\n  direction,\n  payer,\n  relay,\n  encode(channel_id, 'hex') AS channel,\n  block_number AS block,\n  block_time AS time,\n  tx_index,\n  log_index,\n  ticket_index - previous_ticket_index AS tickets\nFROM ordered\nWHERE previous_ticket_index IS NOT NULL\n  AND epoch = previous_epoch\n  AND ticket_index > previous_ticket_index",
       "parameters": [],
       "combine": "concat",
       "timeoutSeconds": null
@@ -93,7 +93,7 @@
       "title": "VPN clients",
       "description": "Fragment: every account that is not an announced node — the VPN clients — with the block it was deployed in.",
       "kind": "fragment",
-      "sql": "-- VPN clients: accounts that bound a key but are not announced nodes, so\n-- they are not infrastructure. An account starts with its key binding, so\n-- that block is when the client was deployed.\nSELECT\n  account.key_id AS account_id,\n  account.chain_key AS client,\n  account.block_number AS deployed_block\nFROM {{> key-bindings}} AS account\nWHERE account.chain_key NOT IN (SELECT address FROM {{> vpn-nodes}} AS node)",
+      "sql": "-- VPN clients: accounts that bound a key but are not announced nodes, so\n-- they are not infrastructure. An account starts with its key binding, so\n-- that block, and its time, is when the client was deployed.\nSELECT\n  account.key_id AS account_id,\n  account.chain_key AS client,\n  account.block_number AS deployed_block,\n  account.block_time AS deployed_at\nFROM {{> key-bindings}} AS account\nWHERE account.chain_key NOT IN (SELECT address FROM {{> vpn-nodes}} AS node)",
       "parameters": [],
       "combine": "concat",
       "timeoutSeconds": null
@@ -111,9 +111,9 @@
     {
       "slug": "rolling-activity",
       "title": "Rolling client activity",
-      "description": "Distinct clients active over the trailing 30 days (17280 blocks each), one row per day.",
+      "description": "Distinct clients active over the trailing 30 days, one row per day.",
       "kind": "query",
-      "sql": "-- Distinct clients active over the trailing 30 days, one row per day.\n--\n-- A day is 17280 blocks (60 × 60 × 24 / 5 seconds), and a bin is named by its\n-- first block. A client is active in a bin when a relay redeemed one of its\n-- tickets there or when it was deployed there, as in client-activity. Each\n-- row counts the clients active in the bin or the 29 before it, so a client\n-- stays counted for 30 days after its last activity.\n--\n--   block       first block of the day\n--   clients     distinct clients active in the trailing 30 days\n--   head_block  the last block indexed\n--\n-- Bins run from the first activity to the head, quiet days included. The\n-- event log keeps no block times, so the day is a block count, not a date.\nWITH active AS (\n  SELECT r.payer AS client, r.block::bigint / 17280 AS bin\n  FROM {{> vpn-redemptions}} AS r\n  WHERE r.direction = 'upstream'\n  UNION\n  SELECT clients.client, clients.deployed_block::bigint / 17280\n  FROM {{> vpn-clients}} AS clients\n),\nspan AS (\n  SELECT MIN(bin) AS first_bin, {{> indexed-block}}::bigint / 17280 AS head_bin\n  FROM active\n)\nSELECT\n  days.bin * 17280 AS block,\n  COUNT(DISTINCT active.client)::integer AS clients,\n  {{> indexed-block}} AS head_block\nFROM span\nCROSS JOIN LATERAL generate_series(span.first_bin, span.head_bin) AS days(bin)\nLEFT JOIN active ON active.bin BETWEEN days.bin - 29 AND days.bin\nGROUP BY days.bin\nORDER BY days.bin",
+      "sql": "-- Distinct clients active over the trailing 30 days, one row per day.\n--\n-- A client is active on a day when a relay redeemed one of its tickets that\n-- day or when it was deployed that day, as in client-activity. Each row counts\n-- the clients active on the day or the 29 before it, so a client stays counted\n-- for 30 days after its last activity.\n--\n--   day      the day, in UTC\n--   clients  distinct clients active in the trailing 30 days\n--\n-- Days run from the first activity to today, quiet days included. Activity\n-- whose block has no stored time yet is not counted.\nWITH active AS (\n  SELECT r.payer AS client, (r.time AT TIME ZONE 'UTC')::date AS day\n  FROM {{> vpn-redemptions}} AS r\n  WHERE r.direction = 'upstream'\n    AND r.time IS NOT NULL\n  UNION\n  SELECT clients.client, (clients.deployed_at AT TIME ZONE 'UTC')::date\n  FROM {{> vpn-clients}} AS clients\n  WHERE clients.deployed_at IS NOT NULL\n),\nspan AS (\n  SELECT MIN(day) AS first_day, (now() AT TIME ZONE 'UTC')::date AS head_day\n  FROM active\n)\nSELECT\n  days.day::date AS day,\n  COUNT(DISTINCT active.client)::integer AS clients\nFROM span\nCROSS JOIN LATERAL generate_series(span.first_day::timestamp, span.head_day::timestamp, interval '1 day') AS days(day)\nLEFT JOIN active ON active.day BETWEEN days.day::date - 29 AND days.day::date\nGROUP BY days.day\nORDER BY days.day",
       "parameters": [],
       "refreshSeconds": 900,
       "rowLimit": null,
@@ -163,9 +163,9 @@
     {
       "slug": "vpn-traffic",
       "title": "VPN traffic",
-      "description": "Every VPN redemption, by block, with its direction, payer, relay and data volume.",
+      "description": "Every VPN redemption, by time, with its direction, payer, relay and data volume.",
       "kind": "query",
-      "sql": "-- Every Gnosis VPN redemption, by block, converted to data volume.\n--\n-- One row per redemption from vpn-redemptions: upstream (a client paying a\n-- relay) and downstream (a configured exit paying a relay for the answer).\n-- Most of the dashboard is drawn from this one result: volume, redemptions,\n-- the relay breakdowns, the client ranking and each client's own record.\n--\n-- Volume: a redemption pays for one winning ticket, and with winning\n-- probability p a winner stands for 1/p tickets, and each ticket stands for the data of one packet: 1068 bytes\n-- downstream, 170 upstream. It so accounts for size / (2^30 × p) GB at the p\n-- in force at its block. Before the\n-- oracle's first update p is unknown, and the redemption counts with no volume.\n--\n-- Time is the block number. The event log keeps no block times, and a time\n-- estimated from block counts drifts, so none is given. `head_block`, the last\n-- block indexed, is where the dashboard's \"last N blocks\" windows end.\nSELECT\n  r.block,\n  {{> indexed-block}} AS head_block,\n  r.direction,\n  {{> hex(r.payer)}} AS payer,\n  {{> hex(r.relay)}} AS relay,\n  r.tickets,\n  COALESCE(w.probability, 0) AS win_probability,\n  CASE\n    WHEN w.probability > 0 THEN (CASE r.direction WHEN 'downstream' THEN 1068 ELSE 170 END)::float8\n      / 1073741824 / w.probability\n    ELSE 0\n  END AS gigabytes\nFROM {{> vpn-redemptions}} AS r\nLEFT JOIN {{> win-probability}} AS w\n  ON r.block >= w.from_block AND r.block < w.to_block\nORDER BY r.block, r.tx_index, r.log_index",
+      "sql": "-- Every Gnosis VPN redemption, by time, converted to data volume.\n--\n-- One row per redemption from vpn-redemptions: upstream (a client paying a\n-- relay) and downstream (a configured exit paying a relay for the answer).\n-- Most of the dashboard is drawn from this one result: volume, redemptions,\n-- the relay breakdowns, the client ranking and each client's own record.\n--\n-- Volume: a redemption pays for one winning ticket, and with winning\n-- probability p a winner stands for 1/p tickets, and each ticket stands for the data of one packet: 1068 bytes\n-- downstream, 170 upstream. It so accounts for size / (2^30 × p) GB at the p\n-- in force at its block. Before the\n-- oracle's first update p is unknown, and the redemption counts with no volume.\n--\n-- `time` is when the redemption's block was mined, from the `block` table. It\n-- is NULL for a block whose header is not stored yet, which a window leaves out\n-- until it arrives.\nSELECT\n  r.time,\n  r.direction,\n  {{> hex(r.payer)}} AS payer,\n  {{> hex(r.relay)}} AS relay,\n  r.tickets,\n  COALESCE(w.probability, 0) AS win_probability,\n  CASE\n    WHEN w.probability > 0 THEN (CASE r.direction WHEN 'downstream' THEN 1068 ELSE 170 END)::float8\n      / 1073741824 / w.probability\n    ELSE 0\n  END AS gigabytes\nFROM {{> vpn-redemptions}} AS r\nLEFT JOIN {{> win-probability}} AS w\n  ON r.block >= w.from_block AND r.block < w.to_block\nORDER BY r.block, r.tx_index, r.log_index",
       "parameters": [],
       "refreshSeconds": 900,
       "rowLimit": null,
@@ -175,9 +175,9 @@
     {
       "slug": "client-deployments",
       "title": "Client deployments",
-      "description": "Every VPN client deployment, by block, newest first.",
+      "description": "Every VPN client deployment, by time, newest first.",
       "kind": "query",
-      "sql": "-- Every VPN client deployment (vpn-clients), newest first: the block its key\n-- binding was made in.\nSELECT\n  deployed_block AS block,\n  {{> hex(client)}} AS client,\n  {{> indexed-block}} AS head_block\nFROM {{> vpn-clients}} AS clients\nORDER BY deployed_block DESC, account_id DESC",
+      "sql": "-- Every VPN client deployment (vpn-clients), newest first: when its key\n-- binding was made.\nSELECT\n  deployed_at AS time,\n  {{> hex(client)}} AS client\nFROM {{> vpn-clients}} AS clients\nORDER BY deployed_block DESC, account_id DESC",
       "parameters": [],
       "refreshSeconds": 900,
       "rowLimit": null,
@@ -219,16 +219,6 @@
       "timeoutSeconds": null
     },
     {
-      "slug": "curvy-indexed-block",
-      "title": "Curvy indexed block",
-      "description": "Expression fragment: the last block the index has read.",
-      "kind": "fragment",
-      "sql": "-- The last block the index has read: where every \"last N blocks\" window ends.\n-- Results carry it as `head_block`.\n(SELECT last_indexed_block FROM chain_info ORDER BY id LIMIT 1)",
-      "parameters": [],
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
       "slug": "curvy-hex",
       "title": "Curvy hex",
       "description": "Expression fragment: bytes as a 0x-prefixed hex string.",
@@ -253,7 +243,7 @@
       "title": "Curvy event logs",
       "description": "Fragment: every stored log of the given events, by signature hash. FROM {{> curvy-event-logs(ARRAY[event_topic('…')])}} AS e.",
       "kind": "fragment",
-      "sql": "-- Every stored log of the given events, by signature hash, less those a reorg\n-- removed. The other Curvy fragments read the chain through this one.\n--\n--   FROM {{> curvy-event-logs(ARRAY[event_topic('Withdraw(address,address,uint256)')])}} AS e\n--\n-- `topics` is the event's topics concatenated, 32 bytes each, the signature\n-- first; an indexed address is the last 20 bytes of its topic. `data` is the\n-- ABI encoding of the arguments that are not indexed, a 32-byte word each.\nSELECT block_number, tx_index, log_index, transaction_hash, address, topics, data\nFROM log\nWHERE removed = FALSE\n  AND SUBSTRING(topics FROM 1 FOR 32) = ANY ({{$signatures = ARRAY[event_topic('Withdraw(address,address,uint256)')]}})",
+      "sql": "-- Every stored log of the given events, by signature hash, less those a reorg\n-- removed. The other Curvy fragments read the chain through this one.\n--\n--   FROM {{> curvy-event-logs(ARRAY[event_topic('Withdraw(address,address,uint256)')])}} AS e\n--\n-- `topics` is the event's topics concatenated, 32 bytes each, the signature\n-- first; an indexed address is the last 20 bytes of its topic. `data` is the\n-- ABI encoding of the arguments that are not indexed, a 32-byte word each.\n--\n-- `block_time` is when the block was mined, from the `block` table. The headers\n-- arrive a little after the logs, so the newest logs can have no time yet.\nSELECT l.block_number, l.tx_index, l.log_index, b.timestamp AS block_time, l.transaction_hash, l.address, l.topics, l.data\nFROM log AS l\nLEFT JOIN block AS b ON b.number = l.block_number\nWHERE l.removed = FALSE\n  AND SUBSTRING(l.topics FROM 1 FOR 32) = ANY ({{$signatures = ARRAY[event_topic('Withdraw(address,address,uint256)')]}})",
       "parameters": [],
       "combine": "concat",
       "timeoutSeconds": null
@@ -263,7 +253,7 @@
       "title": "Curvy withdrawals",
       "description": "Fragment: every Vault withdrawal, by recipient, in whole tokens.",
       "kind": "fragment",
-      "sql": "-- Every withdrawal out of the Curvy Vault: shielded wxHOPR leaving the pool\n-- for a public address. On HOPR that address is a node Safe, and the nodes\n-- withdrawing are the exits cashing out what clients paid them.\n--\n-- CurvyVaultV2 emits Withdraw(address indexed tokenAddress, address indexed to,\n-- uint256 amount): the token is topic 1, the recipient topic 2, the amount data\n-- word 0. Amounts are in whole tokens (18 decimals, as wxHOPR has).\nSELECT\n  e.block_number AS block,\n  e.tx_index,\n  e.log_index,\n  e.transaction_hash,\n  SUBSTRING(e.topics FROM 45 FOR 20) AS token,\n  SUBSTRING(e.topics FROM 77 FOR 20) AS recipient,\n  {{> curvy-uint256(SUBSTRING(e.data FROM 1 FOR 32))}} / 1e18 AS amount\nFROM {{> curvy-event-logs(ARRAY[event_topic('Withdraw(address,address,uint256)')])}} AS e\nWHERE OCTET_LENGTH(e.topics) = 96\n  AND OCTET_LENGTH(e.data) >= 32",
+      "sql": "-- Every withdrawal out of the Curvy Vault: shielded wxHOPR leaving the pool\n-- for a public address. On HOPR that address is a node Safe, and the nodes\n-- withdrawing are the exits cashing out what clients paid them.\n--\n-- CurvyVaultV2 emits Withdraw(address indexed tokenAddress, address indexed to,\n-- uint256 amount): the token is topic 1, the recipient topic 2, the amount data\n-- word 0. Amounts are in whole tokens (18 decimals, as wxHOPR has).\nSELECT\n  e.block_number AS block,\n  e.block_time AS time,\n  e.tx_index,\n  e.log_index,\n  e.transaction_hash,\n  SUBSTRING(e.topics FROM 45 FOR 20) AS token,\n  SUBSTRING(e.topics FROM 77 FOR 20) AS recipient,\n  {{> curvy-uint256(SUBSTRING(e.data FROM 1 FOR 32))}} / 1e18 AS amount\nFROM {{> curvy-event-logs(ARRAY[event_topic('Withdraw(address,address,uint256)')])}} AS e\nWHERE OCTET_LENGTH(e.topics) = 96\n  AND OCTET_LENGTH(e.data) >= 32",
       "parameters": [],
       "combine": "concat",
       "timeoutSeconds": null
@@ -303,7 +293,7 @@
       "title": "Curvy exit withdrawals",
       "description": "Every Curvy withdrawal with the exit it paid.",
       "kind": "query",
-      "sql": "-- Every Curvy withdrawal, with the exit it paid: what the exits earned, as\n-- they cash it out.\n--\n-- Curvy is a shielded pool: clients pay exits inside it, and those payments\n-- are private. What is public is the moment an exit withdraws to its Safe,\n-- so earnings show up when they are withdrawn, not when they were earned,\n-- and an exit's unwithdrawn balance is invisible.\n--\n-- `node` is the exit node: the registry's or the list's, or else the Safe's\n-- node in the node-safe registry when it has exactly one (a Safe with several\n-- cannot say which one earned). A recipient that is neither in the registry\n-- nor in the list \"curvy_exits\" is still shown, with status 'unregistered' and\n-- its node as its name: every Curvy withdrawal on HOPR so far has gone to a\n-- node Safe.\n--\n-- Time is the block number: the event log keeps no block times.\nSELECT\n  w.block,\n  {{> curvy-indexed-block}} AS head_block,\n  COALESCE(\n    x.name,\n    '0x' || LEFT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4) || '…'\n      || RIGHT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4)\n  ) AS exit,\n  {{> curvy-hex(COALESCE(x.node, sole.node))}} AS node,\n  {{> curvy-hex(w.recipient)}} AS safe,\n  COALESCE(x.status, 'unregistered') AS status,\n  w.amount,\n  {{> curvy-hex(w.transaction_hash)}} AS transaction\nFROM {{> curvy-withdrawals}} AS w\nLEFT JOIN {{> curvy-exits}} AS x ON x.safe = w.recipient\nLEFT JOIN (\n  SELECT safe, (ARRAY_AGG(node))[1] AS node\n  FROM {{> curvy-node-safes}} AS node_safe\n  GROUP BY safe\n  HAVING COUNT(*) = 1\n) AS sole ON sole.safe = w.recipient\nORDER BY w.block, w.tx_index, w.log_index",
+      "sql": "-- Every Curvy withdrawal, with the exit it paid: what the exits earned, as\n-- they cash it out.\n--\n-- Curvy is a shielded pool: clients pay exits inside it, and those payments\n-- are private. What is public is the moment an exit withdraws to its Safe,\n-- so earnings show up when they are withdrawn, not when they were earned,\n-- and an exit's unwithdrawn balance is invisible.\n--\n-- `node` is the exit node: the registry's or the list's, or else the Safe's\n-- node in the node-safe registry when it has exactly one (a Safe with several\n-- cannot say which one earned). A recipient that is neither in the registry\n-- nor in the list \"curvy_exits\" is still shown, with status 'unregistered' and\n-- its node as its name: every Curvy withdrawal on HOPR so far has gone to a\n-- node Safe.\n--\n-- `time` is when the withdrawal's block was mined.\nSELECT\n  w.time,\n  COALESCE(\n    x.name,\n    '0x' || LEFT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4) || '…'\n      || RIGHT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4)\n  ) AS exit,\n  {{> curvy-hex(COALESCE(x.node, sole.node))}} AS node,\n  {{> curvy-hex(w.recipient)}} AS safe,\n  COALESCE(x.status, 'unregistered') AS status,\n  w.amount,\n  {{> curvy-hex(w.transaction_hash)}} AS transaction\nFROM {{> curvy-withdrawals}} AS w\nLEFT JOIN {{> curvy-exits}} AS x ON x.safe = w.recipient\nLEFT JOIN (\n  SELECT safe, (ARRAY_AGG(node))[1] AS node\n  FROM {{> curvy-node-safes}} AS node_safe\n  GROUP BY safe\n  HAVING COUNT(*) = 1\n) AS sole ON sole.safe = w.recipient\nORDER BY w.block, w.tx_index, w.log_index",
       "parameters": [],
       "refreshSeconds": 900,
       "rowLimit": null,
@@ -315,7 +305,7 @@
       "title": "Exits",
       "description": "The network’s Gnosis VPN exits, where each is reached and the downstream volume it paid.",
       "kind": "query",
-      "sql": "-- Every exit the dashboard knows, with the downstream volume it paid for.\n--\n-- The exits are those of exit-addresses, found in the service registry, the\n-- list \"exits\" or both, former ones included (status). For a registered exit, the registry also says its name\n-- and where it is reached (the VPN server and the WireGuard server of its\n-- metadata) and which safe registered it. The list can supply or override the name. Volume is what the exit paid relays\n-- for the return path, all time, priced at the winning probability in force at\n-- each block as in vpn-traffic; an exit that never paid a relay has none.\nWITH registered AS MATERIALIZED {{> registry-entries}},\ntraffic AS (\n  SELECT\n    r.payer,\n    COUNT(*) AS redemptions,\n    MAX(r.block) AS last_active_block,\n    SUM(CASE WHEN w.probability > 0 THEN 1068::float8 / 1073741824 / w.probability ELSE 0 END) AS gigabytes\n  FROM {{> vpn-redemptions}} AS r\n  LEFT JOIN {{> win-probability}} AS w\n    ON r.block >= w.from_block AND r.block < w.to_block\n  WHERE r.direction = 'downstream'\n  GROUP BY r.payer\n)\nSELECT\n  x.name,\n  {{> hex(x.address)}} AS exit,\n  CASE\n    WHEN x.in_registry AND x.in_list THEN 'registry and list'\n    WHEN x.in_registry THEN 'registry'\n    ELSE 'list'\n  END AS found_in,\n  CASE WHEN x.current THEN 'current' ELSE 'former' END AS status,\n  reg.vpn_server,\n  reg.wireguard_server,\n  {{> hex(reg.safe)}} AS safe,\n  COALESCE(t.gigabytes, 0) AS gigabytes,\n  COALESCE(t.redemptions, 0) AS redemptions,\n  t.last_active_block\nFROM {{> exit-addresses}} AS x\nLEFT JOIN registered AS reg ON reg.address = x.address\nLEFT JOIN traffic AS t ON t.payer = x.address\nORDER BY gigabytes DESC, exit",
+      "sql": "-- Every exit the dashboard knows, with the downstream volume it paid for.\n--\n-- The exits are those of exit-addresses, found in the service registry, the\n-- list \"exits\" or both, former ones included (status). For a registered exit, the registry also says its name\n-- and where it is reached (the VPN server and the WireGuard server of its\n-- metadata) and which safe registered it. The list can supply or override the name. Volume is what the exit paid relays\n-- for the return path, all time, priced at the winning probability in force at\n-- each block as in vpn-traffic; an exit that never paid a relay has none.\nWITH registered AS MATERIALIZED {{> registry-entries}},\ntraffic AS (\n  SELECT\n    r.payer,\n    COUNT(*) AS redemptions,\n    MAX(r.time) AS last_active,\n    SUM(CASE WHEN w.probability > 0 THEN 1068::float8 / 1073741824 / w.probability ELSE 0 END) AS gigabytes\n  FROM {{> vpn-redemptions}} AS r\n  LEFT JOIN {{> win-probability}} AS w\n    ON r.block >= w.from_block AND r.block < w.to_block\n  WHERE r.direction = 'downstream'\n  GROUP BY r.payer\n)\nSELECT\n  x.name,\n  {{> hex(x.address)}} AS exit,\n  CASE\n    WHEN x.in_registry AND x.in_list THEN 'registry and list'\n    WHEN x.in_registry THEN 'registry'\n    ELSE 'list'\n  END AS found_in,\n  CASE WHEN x.current THEN 'current' ELSE 'former' END AS status,\n  reg.vpn_server,\n  reg.wireguard_server,\n  {{> hex(reg.safe)}} AS safe,\n  COALESCE(t.gigabytes, 0) AS gigabytes,\n  COALESCE(t.redemptions, 0) AS redemptions,\n  t.last_active\nFROM {{> exit-addresses}} AS x\nLEFT JOIN registered AS reg ON reg.address = x.address\nLEFT JOIN traffic AS t ON t.payer = x.address\nORDER BY gigabytes DESC, exit",
       "parameters": [],
       "refreshSeconds": 21600,
       "rowLimit": null,
@@ -327,7 +317,7 @@
       "title": "Recent redemptions",
       "description": "The 500 most recent client redemptions, with their channel.",
       "kind": "query",
-      "sql": "-- The 500 most recent client redemptions, with the channel they were on.\n--\n-- The same population as the upstream rows of vpn-traffic — a client paying\n-- an announced relay — but read newest first and capped, because it is the\n-- only result that needs the channel id, and carrying a 64-character id on\n-- every row of the full history would cost far more than this feed shows.\nSELECT\n  r.block,\n  {{> hex(r.payer)}} AS client,\n  {{> hex(r.relay)}} AS relay,\n  '0x' || r.channel AS channel,\n  r.tickets\nFROM {{> vpn-redemptions}} AS r\nWHERE r.direction = 'upstream'\nORDER BY r.block DESC, r.tx_index DESC, r.log_index DESC\nLIMIT 500",
+      "sql": "-- The 500 most recent client redemptions, with the channel they were on.\n--\n-- The same population as the upstream rows of vpn-traffic — a client paying\n-- an announced relay — but read newest first and capped, because it is the\n-- only result that needs the channel id, and carrying a 64-character id on\n-- every row of the full history would cost far more than this feed shows.\nSELECT\n  r.time,\n  {{> hex(r.payer)}} AS client,\n  {{> hex(r.relay)}} AS relay,\n  '0x' || r.channel AS channel,\n  r.tickets\nFROM {{> vpn-redemptions}} AS r\nWHERE r.direction = 'upstream'\nORDER BY r.block DESC, r.tx_index DESC, r.log_index DESC\nLIMIT 500",
       "parameters": [],
       "refreshSeconds": 900,
       "rowLimit": null,
@@ -345,6 +335,18 @@
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
+    },
+    {
+      "slug": "exit-channel-redemptions",
+      "title": "Channel redemptions",
+      "description": "Every ticket redemption on a channel touching an announced node, with the amount it moved, payer and redeemer.",
+      "kind": "query",
+      "sql": "-- Every ticket redemption on a channel that touches an announced node, with the\n-- amount it moved: what an exit spends on its outgoing channels, and what it\n-- earns as a relayer on the incoming ones.\n--\n-- A redemption moves the redeemed value out of the channel, so its amount is\n-- the channel's balance before the redemption minus the balance after it.\n-- Every channel event carries the balance after, so the previous event of the\n-- same channel gives the one before. When that previous event is a balance\n-- decrease in the same transaction, it is the redemption's own and the\n-- balance before is the one before it. A redemption in a new epoch follows a\n-- closure and reopening, where the balance restarts, so it is left out.\n--\n-- `source` pays and `destination` redeems: an exit spends when it is the\n-- source and earns when it is the destination. Amounts are in whole tokens,\n-- as in the Curvy withdrawals, so the two can be added up.\n--\n-- Channels are on the HOPR chain and Curvy withdrawals on Curvy's: each has its\n-- own blocks, but both carry the time of the block, so the two line up on it.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nordered AS (\n  SELECT\n    e.source,\n    e.destination,\n    e.event,\n    e.block_number,\n    e.block_time,\n    e.tx_index,\n    e.log_index,\n    e.epoch,\n    e.balance,\n    LAG(e.balance) OVER w AS previous_balance,\n    LAG(e.balance, 2) OVER w AS earlier_balance,\n    LAG(e.event) OVER w AS previous_event,\n    LAG(e.block_number) OVER w AS previous_block,\n    LAG(e.tx_index) OVER w AS previous_tx_index,\n    LAG(e.epoch) OVER w AS previous_epoch\n  FROM {{> channel-events}} AS e\n  WHERE e.source IN (SELECT address FROM node)\n    OR e.destination IN (SELECT address FROM node)\n  WINDOW w AS (\n    PARTITION BY e.channel_id\n    ORDER BY e.block_number, e.tx_index, e.log_index\n  )\n)\nSELECT\n  block_time AS time,\n  {{> hex(source)}} AS source,\n  {{> hex(destination)}} AS destination,\n  ({{> uint256(\n    CASE\n      WHEN previous_event = 'balance-decreased'\n        AND previous_block = block_number\n        AND previous_tx_index = tx_index\n        AND earlier_balance IS NOT NULL\n        THEN earlier_balance\n      ELSE previous_balance\n    END\n  )}} - {{> uint256(balance)}}) / 1e18 AS amount\nFROM ordered\nWHERE event = 'ticket-redeemed'\n  AND previous_balance IS NOT NULL\n  AND epoch = previous_epoch\nORDER BY block_number, tx_index, log_index",
+      "parameters": [],
+      "refreshSeconds": 900,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
     }
   ],
   "charts": [
@@ -357,25 +359,17 @@
       "config": {
         "steps": [
           {
-            "as": "latest",
-            "fn": "max",
-            "op": "window",
-            "column": "block"
+            "by": [
+              {
+                "desc": true,
+                "column": "day"
+              }
+            ],
+            "op": "sort"
           },
           {
-            "as": "behind",
-            "op": "compute",
-            "left": "block",
-            "right": "latest",
-            "operator": "-"
-          },
-          {
-            "op": "filter",
-            "value": {
-              "literal": 0
-            },
-            "column": "behind",
-            "operator": "="
+            "n": 1,
+            "op": "limit"
           },
           {
             "op": "aggregate",
@@ -411,8 +405,7 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -430,8 +423,7 @@
         ],
         "builder": {
           "window": {
-            "anchor": "head_block",
-            "column": "block"
+            "column": "time"
           },
           "measures": [
             {
@@ -477,8 +469,7 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -493,8 +484,7 @@
         ],
         "builder": {
           "window": {
-            "anchor": "head_block",
-            "column": "block"
+            "column": "time"
           },
           "filters": [
             {
@@ -532,8 +522,7 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -548,8 +537,7 @@
         ],
         "builder": {
           "window": {
-            "anchor": "head_block",
-            "column": "block"
+            "column": "time"
           },
           "measures": [
             {
@@ -630,13 +618,12 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "day"
           },
           {
             "op": "aggregate",
             "groupBy": [
-              "block"
+              "day"
             ],
             "measures": [
               {
@@ -651,7 +638,7 @@
           {
             "by": [
               {
-                "column": "block"
+                "column": "day"
               }
             ],
             "op": "sort"
@@ -660,12 +647,11 @@
         "builder": {
           "groups": [
             {
-              "column": "block"
+              "column": "day"
             }
           ],
           "window": {
-            "anchor": "head_block",
-            "column": "block"
+            "column": "day"
           },
           "measures": [
             {
@@ -679,7 +665,7 @@
         },
         "options": {},
         "encoding": {
-          "x": "block",
+          "x": "day",
           "y": [
             "clients"
           ]
@@ -698,15 +684,13 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "as": "period",
             "op": "bucket",
-            "size": 17280,
             "unit": "auto",
-            "column": "block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -745,14 +729,12 @@
           "groups": [
             {
               "as": "period",
-              "size": 17280,
               "unit": "auto",
-              "column": "block"
+              "column": "time"
             }
           ],
           "window": {
-            "anchor": "head_block",
-            "column": "block"
+            "column": "time"
           },
           "measures": [
             {
@@ -877,15 +859,13 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "as": "period",
             "op": "bucket",
-            "size": 500,
             "unit": "auto",
-            "column": "block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -911,13 +891,12 @@
         "builder": {
           "groups": [
             {
-              "size": 500,
-              "column": "block"
+              "column": "time",
+              "unit": "auto"
             }
           ],
           "window": {
-            "anchor": "head_block",
-            "column": "block"
+            "column": "time"
           },
           "measures": [
             {
@@ -942,7 +921,7 @@
       "description": "",
       "type": "heatmap",
       "config": {
-        "sql": "WITH t AS (\n  SELECT block, relay, gigabytes FROM {{result}} WHERE block > head_block - CASE WHEN {{range}} ~ '^[0-9]+$' THEN {{range}}::numeric ELSE 1e18 END\n),\ntop AS (\n  SELECT relay FROM t GROUP BY relay ORDER BY SUM(gigabytes) DESC LIMIT 15\n)\nSELECT floor(block::numeric / 17280) * 17280 AS period,\n  left(relay, 10) || '…' || right(relay, 4) AS relay,\n  SUM(gigabytes) AS gigabytes\nFROM t\nWHERE relay IN (SELECT relay FROM top)\nGROUP BY 1, 2",
+        "sql": "WITH t AS (\n  SELECT time, relay, gigabytes FROM {{result}} WHERE CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\n),\ntop AS (\n  SELECT relay FROM t GROUP BY relay ORDER BY SUM(gigabytes) DESC LIMIT 15\n)\nSELECT date_trunc('day', time AT TIME ZONE 'UTC')::date AS period,\n  left(relay, 10) || '…' || right(relay, 4) AS relay,\n  SUM(gigabytes) AS gigabytes\nFROM t\nWHERE relay IN (SELECT relay FROM top)\nGROUP BY 1, 2",
         "steps": [],
         "options": {
           "format": "gigabytes"
@@ -1030,8 +1009,7 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -1078,8 +1056,7 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -1126,15 +1103,13 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "as": "period",
             "op": "bucket",
-            "size": 17280,
             "unit": "auto",
-            "column": "block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -1192,8 +1167,7 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -1297,8 +1271,7 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -1388,7 +1361,7 @@
             "by": [
               {
                 "desc": true,
-                "column": "block"
+                "column": "time"
               }
             ],
             "op": "sort"
@@ -1398,22 +1371,22 @@
           "sort": [
             {
               "desc": true,
-              "column": "block"
+              "column": "time"
             }
           ]
         },
         "options": {
           "columns": [
-            "block",
+            "time",
             "client"
           ],
           "tableColumns": {
-            "block": {
-              "width": 100
-            },
             "client": {
               "text": true,
               "monospace": true
+            },
+            "time": {
+              "width": 100
             }
           }
         },
@@ -1432,7 +1405,7 @@
             "by": [
               {
                 "desc": true,
-                "column": "block"
+                "column": "time"
               }
             ],
             "op": "sort"
@@ -1446,22 +1419,19 @@
           "sort": [
             {
               "desc": true,
-              "column": "block"
+              "column": "time"
             }
           ],
           "limit": 500
         },
         "options": {
           "columns": [
-            "block",
+            "time",
             "client",
             "relay",
             "channel"
           ],
           "tableColumns": {
-            "block": {
-              "width": 100
-            },
             "relay": {
               "link": "/dashboards/gnosis-vpn-relay?relay={{relay}}",
               "text": true,
@@ -1476,6 +1446,9 @@
               "text": true,
               "condensed": true,
               "monospace": true
+            },
+            "time": {
+              "width": 100
             }
           }
         },
@@ -1527,8 +1500,7 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -1575,8 +1547,7 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -1620,8 +1591,7 @@
             "op": "range",
             "var": "range",
             "anchor": "now",
-            "column": "block",
-            "anchorColumn": "head_block"
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -1655,7 +1625,7 @@
       "description": "",
       "type": "number",
       "config": {
-        "sql": "SELECT\n  SUM(amount) FILTER (WHERE node = lower(trim({{exit}}))) / NULLIF(SUM(amount), 0) AS share\nFROM {{result}}\nWHERE CASE WHEN {{range}} ~ '^[0-9]+$' THEN block > head_block - {{range}}::bigint ELSE TRUE END",
+        "sql": "SELECT\n  SUM(amount) FILTER (WHERE node = lower(trim({{exit}}))) / NULLIF(SUM(amount), 0) AS share\nFROM {{result}}\nWHERE CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END",
         "steps": [],
         "options": {
           "format": "percent",
@@ -1685,14 +1655,20 @@
             "operator": "="
           },
           {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
             "op": "aggregate",
             "groupBy": [],
             "measures": [
               {
-                "as": "block",
+                "as": "time",
                 "fn": "min",
                 "columns": [
-                  "block"
+                  "time"
                 ]
               }
             ]
@@ -1700,11 +1676,11 @@
         ],
         "options": {
           "format": "number",
-          "caption": "block, all time"
+          "caption": "in the window"
         },
         "encoding": {
           "y": [
-            "block"
+            "time"
           ]
         }
       }
@@ -1726,14 +1702,20 @@
             "operator": "="
           },
           {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
             "op": "aggregate",
             "groupBy": [],
             "measures": [
               {
-                "as": "block",
+                "as": "time",
                 "fn": "max",
                 "columns": [
-                  "block"
+                  "time"
                 ]
               }
             ]
@@ -1741,11 +1723,11 @@
         ],
         "options": {
           "format": "number",
-          "caption": "block, all time"
+          "caption": "in the window"
         },
         "encoding": {
           "y": [
-            "block"
+            "time"
           ]
         }
       }
@@ -1757,18 +1739,18 @@
       "description": "",
       "type": "line",
       "config": {
-        "sql": "SELECT block, SUM(amount) OVER (ORDER BY block ROWS UNBOUNDED PRECEDING) AS withdrawn\nFROM {{result}}\nWHERE node = lower(trim({{exit}}))\nORDER BY block",
+        "sql": "SELECT time, SUM(amount) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS withdrawn\nFROM {{result}}\nWHERE node = lower(trim({{exit}}))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nORDER BY time",
         "steps": [],
         "options": {
           "step": true,
+          "format": "decimal",
+          "legend": false,
           "xAxis": {
             "linear": true
-          },
-          "format": "decimal",
-          "legend": false
+          }
         },
         "encoding": {
-          "x": "block",
+          "x": "time",
           "y": [
             "withdrawn"
           ]
@@ -1792,10 +1774,16 @@
             "operator": "="
           },
           {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
             "by": [
               {
                 "desc": true,
-                "column": "block"
+                "column": "time"
               }
             ],
             "op": "sort"
@@ -1810,7 +1798,7 @@
             "amount": "amount (wxHOPR)"
           },
           "columns": [
-            "block",
+            "time",
             "amount",
             "transaction"
           ],
@@ -1819,14 +1807,14 @@
           },
           "pageSize": 20,
           "tableColumns": {
-            "block": {
-              "width": 100
-            },
             "transaction": {
               "link": "https://gnosisscan.io/tx/{{transaction}}",
               "text": true,
               "condensed": true,
               "monospace": true
+            },
+            "time": {
+              "width": 100
             }
           }
         },
@@ -1856,6 +1844,12 @@
             },
             "column": "payer",
             "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -1945,10 +1939,10 @@
             "groupBy": [],
             "measures": [
               {
-                "as": "block",
+                "as": "time",
                 "fn": "min",
                 "columns": [
-                  "block"
+                  "time"
                 ]
               }
             ]
@@ -1966,20 +1960,20 @@
           ],
           "measures": [
             {
-              "as": "block",
+              "as": "time",
               "fn": "min",
               "columns": [
-                "block"
+                "time"
               ]
             }
           ]
         },
         "options": {
-          "caption": "block"
+          "caption": "time"
         },
         "encoding": {
           "y": [
-            "block"
+            "time"
           ]
         }
       }
@@ -2013,10 +2007,10 @@
             "groupBy": [],
             "measures": [
               {
-                "as": "block",
+                "as": "time",
                 "fn": "min",
                 "columns": [
-                  "block"
+                  "time"
                 ]
               }
             ]
@@ -2041,20 +2035,20 @@
           ],
           "measures": [
             {
-              "as": "block",
+              "as": "time",
               "fn": "min",
               "columns": [
-                "block"
+                "time"
               ]
             }
           ]
         },
         "options": {
-          "caption": "block"
+          "caption": "time"
         },
         "encoding": {
           "y": [
-            "block"
+            "time"
           ]
         }
       }
@@ -2088,10 +2082,10 @@
             "groupBy": [],
             "measures": [
               {
-                "as": "block",
+                "as": "time",
                 "fn": "max",
                 "columns": [
-                  "block"
+                  "time"
                 ]
               }
             ]
@@ -2116,20 +2110,20 @@
           ],
           "measures": [
             {
-              "as": "block",
+              "as": "time",
               "fn": "max",
               "columns": [
-                "block"
+                "time"
               ]
             }
           ]
         },
         "options": {
-          "caption": "block"
+          "caption": "time"
         },
         "encoding": {
           "y": [
-            "block"
+            "time"
           ]
         }
       }
@@ -2328,17 +2322,14 @@
           {
             "op": "range",
             "anchor": "now",
-            "column": "block",
-            "window": "1555200",
-            "anchorColumn": "head_block"
+            "column": "time",
+            "window": "90d"
           },
           {
             "as": "period",
             "op": "bucket",
-            "size": 17280,
-            "unit": "auto",
-            "column": "block",
-            "window": "1555200"
+            "unit": "day",
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -2368,15 +2359,13 @@
           "groups": [
             {
               "as": "period",
-              "size": 17280,
-              "unit": "auto",
-              "column": "block"
+              "unit": "day",
+              "column": "time"
             }
           ],
           "window": {
-            "fixed": "1555200",
-            "anchor": "head_block",
-            "column": "block"
+            "fixed": "90d",
+            "column": "time"
           },
           "filters": [
             {
@@ -2531,10 +2520,10 @@
             "groupBy": [],
             "measures": [
               {
-                "as": "block",
+                "as": "time",
                 "fn": "min",
                 "columns": [
-                  "block"
+                  "time"
                 ]
               }
             ]
@@ -2552,20 +2541,20 @@
           ],
           "measures": [
             {
-              "as": "block",
+              "as": "time",
               "fn": "min",
               "columns": [
-                "block"
+                "time"
               ]
             }
           ]
         },
         "options": {
-          "caption": "block"
+          "caption": "time"
         },
         "encoding": {
           "y": [
-            "block"
+            "time"
           ]
         }
       }
@@ -2591,10 +2580,10 @@
             "groupBy": [],
             "measures": [
               {
-                "as": "block",
+                "as": "time",
                 "fn": "max",
                 "columns": [
-                  "block"
+                  "time"
                 ]
               }
             ]
@@ -2612,20 +2601,20 @@
           ],
           "measures": [
             {
-              "as": "block",
+              "as": "time",
               "fn": "max",
               "columns": [
-                "block"
+                "time"
               ]
             }
           ]
         },
         "options": {
-          "caption": "block"
+          "caption": "time"
         },
         "encoding": {
           "y": [
-            "block"
+            "time"
           ]
         }
       }
@@ -2880,17 +2869,14 @@
           {
             "op": "range",
             "anchor": "now",
-            "column": "block",
-            "window": "1555200",
-            "anchorColumn": "head_block"
+            "column": "time",
+            "window": "90d"
           },
           {
             "as": "period",
             "op": "bucket",
-            "size": 17280,
-            "unit": "auto",
-            "column": "block",
-            "window": "1555200"
+            "unit": "day",
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -2929,15 +2915,13 @@
           "groups": [
             {
               "as": "period",
-              "size": 17280,
-              "unit": "auto",
-              "column": "block"
+              "unit": "day",
+              "column": "time"
             }
           ],
           "window": {
-            "fixed": "1555200",
-            "anchor": "head_block",
-            "column": "block"
+            "fixed": "90d",
+            "column": "time"
           },
           "filters": [
             {
@@ -3141,6 +3125,126 @@
         },
         "encoding": {}
       }
+    },
+    {
+      "key": "curvy-exits/spent",
+      "query": "exit-channel-redemptions",
+      "title": "Spent on outgoing channels",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "exit"
+            },
+            "column": "source",
+            "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "total",
+                "fn": "sum",
+                "columns": [
+                  "amount"
+                ]
+              }
+            ]
+          }
+        ],
+        "options": {
+          "format": "decimal",
+          "caption": "wxHOPR redeemed by relays, in the window"
+        },
+        "encoding": {
+          "y": [
+            "total"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/received",
+      "query": "exit-channel-redemptions",
+      "title": "Received as relayer",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "var": "exit"
+            },
+            "column": "destination",
+            "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "total",
+                "fn": "sum",
+                "columns": [
+                  "amount"
+                ]
+              }
+            ]
+          }
+        ],
+        "options": {
+          "format": "decimal",
+          "caption": "wxHOPR redeemed by the exit, in the window"
+        },
+        "encoding": {
+          "y": [
+            "total"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/redeemed-cumulative",
+      "query": "exit-channel-redemptions",
+      "title": "Cumulative redeemed",
+      "description": "",
+      "type": "line",
+      "config": {
+        "sql": "SELECT time,\n  SUM(CASE WHEN source = lower(trim({{exit}})) THEN amount ELSE 0 END) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS spent,\n  SUM(CASE WHEN destination = lower(trim({{exit}})) THEN amount ELSE 0 END) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS received\nFROM {{result}}\nWHERE (source = lower(trim({{exit}})) OR destination = lower(trim({{exit}})))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nORDER BY time",
+        "steps": [],
+        "options": {
+          "step": true,
+          "format": "decimal",
+          "legend": true,
+          "xAxis": {
+            "linear": true
+          }
+        },
+        "encoding": {
+          "x": "time",
+          "y": [
+            "spent",
+            "received"
+          ]
+        }
+      }
     }
   ],
   "dashboards": [
@@ -3166,16 +3270,16 @@
           "type": "range",
           "label": "Window",
           "labels": {
-            "120960": "7 days",
-            "518400": "30 days",
-            "1555200": "3 months",
+            "7d": "7 days",
+            "30d": "30 days",
+            "90d": "90 days",
             "all": "All"
           },
-          "default": "518400",
+          "default": "30d",
           "options": [
-            "120960",
-            "518400",
-            "1555200",
+            "7d",
+            "30d",
+            "90d",
             "all"
           ],
           "showLabel": false
@@ -3672,16 +3776,16 @@
           "type": "range",
           "label": "Window",
           "labels": {
-            "120960": "7 days",
-            "518400": "30 days",
-            "1555200": "3 months",
+            "7d": "7 days",
+            "30d": "30 days",
+            "90d": "90 days",
             "all": "All"
           },
           "default": "all",
           "options": [
-            "120960",
-            "518400",
-            "1555200",
+            "7d",
+            "30d",
+            "90d",
             "all"
           ],
           "showLabel": false
@@ -3705,7 +3809,7 @@
         },
         {
           "kind": "visualization",
-          "chart": "curvy-exits/withdrawals",
+          "chart": "curvy-exits/received",
           "width": 2,
           "height": 120,
           "options": {
@@ -3720,7 +3824,7 @@
         },
         {
           "kind": "visualization",
-          "chart": "curvy-exits/exit-average",
+          "chart": "curvy-exits/spent",
           "width": 2,
           "height": 120,
           "options": {
@@ -3784,7 +3888,7 @@
           "width": 6,
           "height": 196,
           "options": {
-            "note": "All time, at every withdrawal.",
+            "note": "In the window, at every withdrawal.",
             "layout": {
               "row": 2,
               "rows": 3,
@@ -3800,7 +3904,7 @@
           "width": 6,
           "height": 88,
           "options": {
-            "note": "Newest first, up to 500.",
+            "note": "Newest first, in the window, up to 500.",
             "layout": {
               "row": 2,
               "rows": 3,
@@ -3821,7 +3925,7 @@
               "column": "relay",
               "dashboard": "gnosis-vpn-relay"
             },
-            "note": "Relays this exit paid for the return path, with the volume that stood for. Pick a relay to open its record.",
+            "note": "Relays this exit paid for the return path, in the window, with the volume that stood for. Pick a relay to open its record.",
             "layout": {
               "row": 5,
               "rows": 4,
@@ -3829,6 +3933,22 @@
               "column": 0
             },
             "requires": "exit"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "curvy-exits/redeemed-cumulative",
+          "width": 12,
+          "height": 196,
+          "options": {
+            "layout": {
+              "row": 9,
+              "rows": 3,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "exit",
+            "note": "Redeemed on the exit's channels, in the window. Compare with the Curvy withdrawals above."
           }
         }
       ]
