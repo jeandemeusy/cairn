@@ -699,7 +699,7 @@
           {
             "as": "period",
             "op": "bucket",
-            "unit": "auto",
+            "unit": "day",
             "column": "time"
           },
           {
@@ -739,7 +739,7 @@
           "groups": [
             {
               "as": "period",
-              "unit": "auto",
+              "unit": "day",
               "column": "time"
             }
           ],
@@ -874,7 +874,7 @@
           {
             "as": "period",
             "op": "bucket",
-            "unit": "auto",
+            "unit": "day",
             "column": "time"
           },
           {
@@ -901,8 +901,9 @@
         "builder": {
           "groups": [
             {
-              "unit": "auto",
-              "column": "time"
+              "unit": "day",
+              "column": "time",
+              "as": "period"
             }
           ],
           "window": {
@@ -1062,7 +1063,7 @@
           {
             "as": "period",
             "op": "bucket",
-            "unit": "auto",
+            "unit": "day",
             "column": "time"
           },
           {
@@ -3211,7 +3212,7 @@
           "width": 5,
           "height": 201,
           "options": {
-            "note": "Per day, or per week over a window longer than 30 days. Upstream is paid for by the client and attributable to it; downstream is paid for by the exit, whose channels name no client.",
+            "note": "Upstream is paid for by the client and attributable to it; downstream is paid for by the exit, whose channels name no client.",
             "layout": {
               "row": 3,
               "rows": 4,
@@ -3268,7 +3269,7 @@
           "width": 12,
           "height": 200,
           "options": {
-            "note": "Client deployments per day, or per week over a window longer than 30 days.",
+            "note": "Client deployments per day.",
             "layout": {
               "row": 8,
               "rows": 4,

@@ -48,7 +48,7 @@
       "kind": "query",
       "sql": "SELECT token, block, '0x' || encode(sender, 'hex') AS sender, '0x' || encode(recipient, 'hex') AS recipient, amount, '0x' || encode(transaction_hash, 'hex') AS transaction\nFROM {{> hopr-token-transfers}} AS transfer\nORDER BY block DESC, tx_index DESC, log_index DESC\nLIMIT 500",
       "parameters": [],
-      "refreshSeconds": 900,
+      "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
