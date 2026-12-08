@@ -4032,6 +4032,83 @@ a.settings-card {
   }
 }
 
+.dashboard-image-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: var(--tile-height, 240px);
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  border: var(--tile-border) solid var(--tile-border-color);
+  border-radius: var(--tile-radius);
+  background: var(--surface);
+  box-shadow: var(--tile-shadow);
+}
+
+.dashboard-image-tile img {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-position: center;
+  user-select: none;
+}
+
+.dashboard-image-tile.is-editing {
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
+}
+
+/* While editing, the controls lie over the foot of the picture, so it keeps the
+   whole tile. */
+.image-tile-controls {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+}
+
+.image-tile-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.image-tile-field select,
+.image-tile-field input {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.image-tile-alt {
+  flex: 1 1 180px;
+}
+
+.image-tile-alt input {
+  flex: 1;
+  min-width: 0;
+}
+
+.image-tile-controls small {
+  flex-basis: 100%;
+  color: var(--danger);
+}
+
 .link-fields {
   display: flex;
   flex-wrap: wrap;
@@ -6677,4 +6754,9 @@ a.settings-card {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }
+}
+
+.edit-error {
+  color: var(--danger);
+  font-size: 12px;
 }

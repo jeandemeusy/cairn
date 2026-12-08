@@ -1,5 +1,6 @@
 import { badRequest } from '../api/errors';
 import { segments } from '../query/scan';
+import { checkImage, IMAGE_MAX_BYTES } from '../viz/image-bytes';
 
 /**
  * A bundle: dashboards, the charts on them and the queries behind those
@@ -54,6 +55,14 @@ export type BundleChart = {
 };
 
 export type BundleWidget =
+  | {
+      kind: 'image';
+      /** The picture itself, so a bundle carries it to another Cairn. */
+      image: { contentType: string; data: string };
+      width: number;
+      height: number;
+      options: Record<string, unknown>;
+    }
   | {
       kind: 'visualization';
       chart: string;
@@ -285,6 +294,25 @@ export function parseBundle(input: unknown): Bundle {
             height: optionalNumber(widget, 'height', at2) ?? 280,
             options: object(widget.options ?? {}, `${at2}.options`),
           };
+          if (widget.kind === 'image') {
+            const image = object(widget.image, `${at2}.image`);
+            const data = text(image, 'data', `${at2}.image`, {
+              required: true,
+              max: Math.ceil((IMAGE_MAX_BYTES * 4) / 3) + 8,
+            });
+            const type = checkImage(
+              new Uint8Array(Buffer.from(data, 'base64')),
+              text(image, 'contentType', `${at2}.image`, {
+                required: true,
+                max: 40,
+              }),
+            );
+            return {
+              kind: 'image' as const,
+              image: { contentType: type, data },
+              ...size,
+            };
+          }
           if (widget.kind === 'text') {
             return {
               kind: 'text' as const,

@@ -21,6 +21,7 @@ import {
 } from '../viz/store';
 import type { Bundle } from './format';
 import { planRetirement, retire, type Kept } from './retire';
+import { storeImage } from '../viz/images';
 
 /**
  * Imports a bundle: its queries, charts and dashboards, created through the
@@ -425,10 +426,28 @@ export async function installBundle(
         principal,
       );
     }
+    const pictures = new Map<unknown, string>();
+    for (const widget of dashboard.widgets) {
+      if (widget.kind !== 'image') continue;
+      const stored = await storeImage(
+        new Uint8Array(Buffer.from(widget.image.data, 'base64')),
+        widget.image.contentType,
+        principal,
+      );
+      pictures.set(widget, stored.id);
+    }
     await replaceWidgets(
       dashboard.slug,
       dashboard.widgets.map((widget) =>
-        widget.kind === 'text'
+        widget.kind === 'image'
+          ? {
+              kind: 'image',
+              text: pictures.get(widget),
+              width: widget.width,
+              height: widget.height,
+              options: widget.options,
+            }
+          : widget.kind === 'text'
           ? {
               kind: 'text',
               text: widget.text,
