@@ -90,11 +90,14 @@ fi
 
 APP_PASSWORD=$(password cairn)
 CHARTS_PASSWORD=$(password cairn_charts)
+FRAGMENTS_PASSWORD=$(password cairn_fragments)
 
 # The app's role and database: not a superuser, no CREATEROLE. And the role
 # hand-written chart SQL logs in as, which holds nothing at all: the app
-# grants it the one function it may call (see lib/db/charts.ts).
-admin postgres -v app_password="$APP_PASSWORD" -v charts_password="$CHARTS_PASSWORD" <<'SQL'
+# grants it the one function it may call (see lib/db/charts.ts). And the role
+# queries over stored fragments log in as, which reads only the tables the app
+# grants it (see lib/db/fragments.ts).
+admin postgres -v app_password="$APP_PASSWORD" -v charts_password="$CHARTS_PASSWORD" -v fragments_password="$FRAGMENTS_PASSWORD" <<'SQL'
 SET client_min_messages = warning;
 SELECT format('CREATE ROLE cairn LOGIN PASSWORD %L', :'app_password')
   WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cairn') \gexec
@@ -104,6 +107,10 @@ SELECT format('CREATE ROLE cairn_charts LOGIN PASSWORD %L', :'charts_password')
 ALTER ROLE cairn_charts LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE
   CONNECTION LIMIT 8 PASSWORD :'charts_password';
 ALTER ROLE cairn_charts SET statement_timeout = '15s';
+SELECT format('CREATE ROLE cairn_fragments LOGIN PASSWORD %L', :'fragments_password')
+  WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cairn_fragments') \gexec
+ALTER ROLE cairn_fragments LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE
+  CONNECTION LIMIT 8 PASSWORD :'fragments_password';
 SELECT 'CREATE DATABASE cairn OWNER cairn'
   WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'cairn') \gexec
 ALTER DATABASE cairn OWNER TO cairn;
@@ -203,6 +210,7 @@ echo "PostgreSQL is running on $HOST:$PORT. For .env.local:"
 echo
 echo "APP_DATABASE_URL=postgresql://cairn:$APP_PASSWORD@$HOST:$PORT/cairn"
 echo "APP_CHARTS_DATABASE_URL=postgresql://cairn_charts:$CHARTS_PASSWORD@$HOST:$PORT/cairn"
+echo "APP_FRAGMENTS_DATABASE_URL=postgresql://cairn_fragments:$FRAGMENTS_PASSWORD@$HOST:$PORT/cairn"
 if [ -n "$READER_PASSWORD" ]; then
   echo "DATA_SOURCES='[{\"id\":\"demo\",\"label\":\"Demo\",\"databaseUrl\":\"postgresql://blokli_reader:$READER_PASSWORD@$HOST:$PORT/blokli_demo\"}]'"
 fi

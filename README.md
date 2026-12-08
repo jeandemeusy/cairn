@@ -41,6 +41,7 @@ Put what `dev:db` prints, and the hash, in `.env.local`:
 ```dotenv
 APP_DATABASE_URL=postgresql://cairn:…@127.0.0.1:54329/cairn
 APP_CHARTS_DATABASE_URL=postgresql://cairn_charts:…@127.0.0.1:54329/cairn
+APP_FRAGMENTS_DATABASE_URL=postgresql://cairn_fragments:…@127.0.0.1:54329/cairn
 DATA_SOURCES='[{"id":"demo","label":"Demo","databaseUrl":"postgresql://blokli_reader:…@127.0.0.1:54329/blokli_demo"}]'
 CAIRN_EDITOR_PASSWORD_HASH=scrypt:15:8:1:…
 ```
@@ -76,6 +77,7 @@ DATA_SOURCES='[
 ]'
 APP_DATABASE_URL=postgresql://cairn:…@app-db:5432/cairn
 APP_CHARTS_DATABASE_URL=postgresql://cairn_charts:…@app-db:5432/cairn
+APP_FRAGMENTS_DATABASE_URL=postgresql://cairn_fragments:…@app-db:5432/cairn
 CAIRN_EDITOR_PASSWORD_HASH=scrypt:15:8:1:…
 ```
 
@@ -95,6 +97,14 @@ nothing to save queries in and the studio says so. Connect with a role that
 owns this database and nothing more — **never a superuser**, in any
 environment: hand-written chart SQL runs inside this database, so whatever
 the role may do on the server, a chart may try.
+
+`APP_FRAGMENTS_DATABASE_URL`, optional, is the login stored fragments are read
+through (see *Stored fragments* below): a role of its own in the app database,
+`CREATE ROLE cairn_fragments LOGIN NOINHERIT PASSWORD '…'` with nothing
+granted. The app grants it `SELECT` on each stored fragment's table and
+nothing else, and refuses to use it while it could read or write anything
+more, or if it is the app's own role. Without the variable no fragment is
+stored and every query runs as it always did.
 
 Signing in takes one password, which lets you edit: `npm run hash-password` prints the hash
 to put in `CAIRN_EDITOR_PASSWORD_HASH`; the password itself is never stored.
@@ -130,6 +140,8 @@ referrer policy, `Cross-Origin-Opener-Policy` and, in production, HSTS
 | `CAIRN_QUERY_TIMEOUT_MAX_MS` | `600000` | Ceiling on any query's own time limit. |
 | `CAIRN_RESULT_ROW_LIMIT` | `5000000` | Most rows a stored result keeps; past it the result is marked cut. |
 | `CAIRN_SCHEDULER_CONCURRENCY` | `2` | Scheduled refreshes running at once, across every data source. |
+| `CAIRN_FRAGMENT_REORG_BLOCKS` | `1000` | Blocks below the highest one stored that an incremental fragment refresh reads again. |
+| `CAIRN_FRAGMENT_REBUILD_SECONDS` | `86400` | Longest a stored fragment is refreshed incrementally before it is rebuilt in full. |
 | `CAIRN_CHART_CONCURRENCY` | `4` | Charts computed at once on a replica; more wait. |
 | `CAIRN_CHART_QUEUE` | `32` | Charts waiting their turn before more are refused with `429`. |
 | `CAIRN_READ_RATE_LIMIT` | `300` | Requests a minute one address may make, signed out, for results, chart and dashboard data; then `429`. Per replica. |
@@ -202,6 +214,32 @@ and comments:
 `WITH`, `VALUES` or `TABLE`) stands in for a table; anything else is an
 expression and stands in for a value, so the same mechanism covers a shared
 population and a shared formula. A fragment cannot use itself, directly or not.
+
+**Stored fragments.** A fragment of kind query that takes no arguments or
+parameters can be given a refresh interval, like a query. Cairn then computes
+it once per data source on that schedule into a table of its own, and the
+queries that name it read that table instead of computing it again, however
+many of them there are. A query is read from stored fragments only when every
+table it then reads is one — the data source cannot be reached from there —
+and when each fragment it names has been stored; otherwise it runs as it
+always did, so storing a fragment can make a query faster but never fail.
+Reading stored rows needs `APP_FRAGMENTS_DATABASE_URL` (see Configuration).
+
+- A refresh builds a new table and swaps it in; a failed one keeps the last
+  rows serving and is recorded on the fragment.
+- A query over stored fragments is stale, and rerun, as soon as one of them is
+  refreshed. The scheduler refreshes fragments first, so that happens in the
+  same pass.
+- A fragment that reads the whole history can refresh from a block instead:
+  return a `block_number` column and use `{{since_block}}`, which is the block
+  to read from (0 outside a refresh, so the fragment still reads everything
+  when it runs on its own). A refresh deletes the stored rows from
+  `CAIRN_FRAGMENT_REORG_BLOCKS` below the highest block stored, reads the
+  fragment from there and inserts the result. That is right when a row below
+  the margin does not depend on rows after it; one that does is repaired by the
+  full rebuild, which also happens when the SQL or a list changes and every
+  `CAIRN_FRAGMENT_REBUILD_SECONDS`.
+- `{{since_block}}` is reserved, like `{{network}}`.
 
 Editors can add SQL assertions to a fragment. Each must return exactly one
 boolean and can call the fragment with `{{> slug(...)}}`. Run it on a chosen
