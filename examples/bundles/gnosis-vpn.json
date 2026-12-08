@@ -407,11 +407,33 @@
       "timeoutSeconds": null
     },
     {
+      "slug": "exit-channel-flows",
+      "title": "Exit channel flows",
+      "description": "Every ticket redemption on a channel touching an announced node, with the amount it moved, payer and redeemer.",
+      "kind": "fragment",
+      "sql": "-- Every ticket redemption on a channel that touches an announced node, with the\n-- amount it moved: what an exit spends on its outgoing channels, and what it\n-- earns as a relayer on the incoming ones.\n--\n-- A redemption moves the redeemed value out of the channel, so its amount is\n-- the channel's balance before the redemption minus the balance after it.\n-- Every channel event carries the balance after, so the previous event of the\n-- same channel gives the one before. When that previous event is a balance\n-- decrease in the same transaction, it is the redemption's own and the\n-- balance before is the one before it. A redemption in a new epoch follows a\n-- closure and reopening, where the balance restarts, so it is left out.\n--\n-- `source` pays and `destination` redeems: an exit spends when it is the\n-- source and earns when it is the destination. Amounts are in whole tokens,\n-- as in the Curvy withdrawals, so the two can be added up.\n--\n-- Channels are on the HOPR chain and Curvy withdrawals on Curvy's: each has its\n-- own blocks, but both carry the time of the block, so the two line up on it.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nordered AS (\n  SELECT\n    e.source,\n    e.destination,\n    e.event,\n    e.block_number,\n    e.block_time,\n    e.tx_index,\n    e.log_index,\n    e.epoch,\n    e.balance,\n    LAG(e.balance) OVER w AS previous_balance,\n    LAG(e.balance, 2) OVER w AS earlier_balance,\n    LAG(e.event) OVER w AS previous_event,\n    LAG(e.block_number) OVER w AS previous_block,\n    LAG(e.tx_index) OVER w AS previous_tx_index,\n    LAG(e.epoch) OVER w AS previous_epoch\n  FROM {{> channel-events}} AS e\n  WHERE e.source IN (SELECT address FROM node)\n    OR e.destination IN (SELECT address FROM node)\n  WINDOW w AS (\n    PARTITION BY e.channel_id\n    ORDER BY e.block_number, e.tx_index, e.log_index\n  )\n)\nSELECT\n  block_time AS time,\n  {{> hex(source)}} AS source,\n  {{> hex(destination)}} AS destination,\n  ({{> uint256(\n    CASE\n      WHEN previous_event = 'balance-decreased'\n        AND previous_block = block_number\n        AND previous_tx_index = tx_index\n        AND earlier_balance IS NOT NULL\n        THEN earlier_balance\n      ELSE previous_balance\n    END\n  )}} - {{> uint256(balance)}}) / 1e18 AS amount\nFROM ordered\nWHERE event = 'ticket-redeemed'\n  AND previous_balance IS NOT NULL\n  AND epoch = previous_epoch",
+      "parameters": [],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
       "slug": "exit-channel-redemptions",
       "title": "Channel redemptions",
       "description": "Every ticket redemption on a channel touching an announced node, with the amount it moved, payer and redeemer.",
       "kind": "query",
-      "sql": "-- Every ticket redemption on a channel that touches an announced node, with the\n-- amount it moved: what an exit spends on its outgoing channels, and what it\n-- earns as a relayer on the incoming ones.\n--\n-- A redemption moves the redeemed value out of the channel, so its amount is\n-- the channel's balance before the redemption minus the balance after it.\n-- Every channel event carries the balance after, so the previous event of the\n-- same channel gives the one before. When that previous event is a balance\n-- decrease in the same transaction, it is the redemption's own and the\n-- balance before is the one before it. A redemption in a new epoch follows a\n-- closure and reopening, where the balance restarts, so it is left out.\n--\n-- `source` pays and `destination` redeems: an exit spends when it is the\n-- source and earns when it is the destination. Amounts are in whole tokens,\n-- as in the Curvy withdrawals, so the two can be added up.\n--\n-- Channels are on the HOPR chain and Curvy withdrawals on Curvy's: each has its\n-- own blocks, but both carry the time of the block, so the two line up on it.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nordered AS (\n  SELECT\n    e.source,\n    e.destination,\n    e.event,\n    e.block_number,\n    e.block_time,\n    e.tx_index,\n    e.log_index,\n    e.epoch,\n    e.balance,\n    LAG(e.balance) OVER w AS previous_balance,\n    LAG(e.balance, 2) OVER w AS earlier_balance,\n    LAG(e.event) OVER w AS previous_event,\n    LAG(e.block_number) OVER w AS previous_block,\n    LAG(e.tx_index) OVER w AS previous_tx_index,\n    LAG(e.epoch) OVER w AS previous_epoch\n  FROM {{> channel-events}} AS e\n  WHERE e.source IN (SELECT address FROM node)\n    OR e.destination IN (SELECT address FROM node)\n  WINDOW w AS (\n    PARTITION BY e.channel_id\n    ORDER BY e.block_number, e.tx_index, e.log_index\n  )\n)\nSELECT\n  block_time AS time,\n  {{> hex(source)}} AS source,\n  {{> hex(destination)}} AS destination,\n  ({{> uint256(\n    CASE\n      WHEN previous_event = 'balance-decreased'\n        AND previous_block = block_number\n        AND previous_tx_index = tx_index\n        AND earlier_balance IS NOT NULL\n        THEN earlier_balance\n      ELSE previous_balance\n    END\n  )}} - {{> uint256(balance)}}) / 1e18 AS amount\nFROM ordered\nWHERE event = 'ticket-redeemed'\n  AND previous_balance IS NOT NULL\n  AND epoch = previous_epoch\nORDER BY block_number, tx_index, log_index",
+      "sql": "-- Every ticket redemption on a channel that touches an announced node, with the\n-- amount it moved: see exit-channel-flows for how it is derived and the columns.\nSELECT * FROM {{> exit-channel-flows}} AS flow\nORDER BY flow.time",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "exit-roi-flows",
+      "title": "Exit income and spending",
+      "description": "Every amount an exit earned (Curvy withdrawals, redemptions as destination) or spent (redemptions as source), one row each.",
+      "kind": "query",
+      "sql": "-- What an exit earned and spent, one row per movement, to work out its return.\n--\n--   time    when it happened\n--   node    the exit node\n--   kind    'withdrawn' (Curvy withdrawal), 'received' (ticket redeemed by the exit)\n--           or 'spent' (ticket redeemed on one of its outgoing channels)\n--   amount  in whole tokens\nWITH flow AS MATERIALIZED {{> exit-channel-flows}}\nSELECT payout.time, payout.node, 'withdrawn' AS kind, payout.amount\nFROM {{> curvy-exit-payouts}} AS payout\nWHERE payout.node IS NOT NULL\nUNION ALL\nSELECT flow.time, flow.destination, 'received', flow.amount FROM flow\nUNION ALL\nSELECT flow.time, flow.source, 'spent', flow.amount FROM flow",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -429,6 +451,21 @@
       "config": {
         "steps": [
           {
+            "op": "aggregate",
+            "groupBy": [
+              "day"
+            ],
+            "measures": [
+              {
+                "as": "clients",
+                "fn": "sum",
+                "columns": [
+                  "clients"
+                ]
+              }
+            ]
+          },
+          {
             "by": [
               {
                 "desc": true,
@@ -440,19 +477,6 @@
           {
             "n": 1,
             "op": "limit"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [],
-            "measures": [
-              {
-                "as": "clients",
-                "fn": "sum",
-                "columns": [
-                  "clients"
-                ]
-              }
-            ]
           }
         ],
         "options": {},
@@ -733,7 +757,11 @@
             }
           ]
         },
-        "options": {},
+        "options": {
+          "xAxis": {
+            "linear": true
+          }
+        },
         "encoding": {
           "x": "day",
           "y": [
@@ -824,7 +852,10 @@
           },
           "stacked": true,
           "seriesOrder": "rows",
-          "legendPosition": "below"
+          "legendPosition": "below",
+          "xAxis": {
+            "linear": true
+          }
         },
         "encoding": {
           "x": "period",
@@ -976,7 +1007,11 @@
             }
           ]
         },
-        "options": {},
+        "options": {
+          "xAxis": {
+            "linear": true
+          }
+        },
         "encoding": {
           "x": "period",
           "y": [
@@ -1152,7 +1187,10 @@
         ],
         "options": {
           "format": "decimal",
-          "legend": false
+          "legend": false,
+          "xAxis": {
+            "linear": true
+          }
         },
         "encoding": {
           "x": "period",
@@ -1585,6 +1623,26 @@
         "encoding": {
           "y": [
             "total"
+          ]
+        }
+      }
+    },
+    {
+      "key": "curvy-exits/roi",
+      "query": "exit-roi-flows",
+      "title": "Return on spending",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT\n  (COALESCE(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0)\n    - COALESCE(SUM(amount) FILTER (WHERE kind = 'spent'), 0))\n  / NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS roi\nFROM {{result}}\nWHERE node = lower(trim({{exit}}))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END",
+        "steps": [],
+        "options": {
+          "format": "percent",
+          "caption": "(withdrawn + redeemed − spent) / spent, in the window"
+        },
+        "encoding": {
+          "y": [
+            "roi"
           ]
         }
       }
@@ -2526,6 +2584,9 @@
           "format": "gigabytes",
           "formats": {
             "gigabytes": "gigabytes"
+          },
+          "xAxis": {
+            "linear": true
           }
         },
         "encoding": {
@@ -3078,7 +3139,10 @@
           },
           "stacked": true,
           "seriesOrder": "rows",
-          "legendPosition": "below"
+          "legendPosition": "below",
+          "xAxis": {
+            "linear": true
+          }
         },
         "encoding": {
           "x": "period",
@@ -3830,13 +3894,28 @@
         },
         {
           "kind": "visualization",
+          "chart": "curvy-exits/roi",
+          "width": 2,
+          "height": 80,
+          "options": {
+            "note": "Earned (Curvy withdrawals plus redemptions received) minus spent on outgoing channels, over what was spent",
+            "layout": {
+              "row": 2,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
           "chart": "curvy-exits/cumulative",
           "width": 6,
           "height": 196,
           "options": {
             "note": "In the window, at every withdrawal.",
             "layout": {
-              "row": 2,
+              "row": 4,
               "rows": 3,
               "unit": "cells",
               "column": 0
@@ -3852,7 +3931,7 @@
           "options": {
             "note": "Newest first, in the window, up to 500.",
             "layout": {
-              "row": 2,
+              "row": 4,
               "rows": 3,
               "unit": "cells",
               "column": 6
@@ -3873,7 +3952,7 @@
             },
             "note": "Relays this exit paid for the return path, in the window, with the volume that stood for. Pick a relay to open its record.",
             "layout": {
-              "row": 5,
+              "row": 7,
               "rows": 4,
               "unit": "cells",
               "column": 0
@@ -3889,7 +3968,7 @@
           "options": {
             "note": "Redeemed on the exit's channels, in the window. Compare with the Curvy withdrawals above.",
             "layout": {
-              "row": 9,
+              "row": 11,
               "rows": 3,
               "unit": "cells",
               "column": 0
@@ -3905,7 +3984,7 @@
           "options": {
             "note": "Curvy pays a node’s Safe, and a Safe is shared by every node registered to it. These are payments to the Safe while the node was registered to it, not the node’s own earnings, and are never split between nodes. Search a node or a Safe address.",
             "layout": {
-              "row": 12,
+              "row": 14,
               "unit": "cells",
               "column": 0
             }
@@ -3918,7 +3997,7 @@
           "height": 120,
           "options": {
             "layout": {
-              "row": 13,
+              "row": 15,
               "rows": 2,
               "unit": "cells",
               "column": 0
@@ -3933,7 +4012,7 @@
           "height": 120,
           "options": {
             "layout": {
-              "row": 13,
+              "row": 15,
               "rows": 2,
               "unit": "cells",
               "column": 2
@@ -3949,7 +4028,7 @@
           "options": {
             "note": "In the window, at every payout to the Safe.",
             "layout": {
-              "row": 13,
+              "row": 15,
               "rows": 3,
               "unit": "cells",
               "column": 4
@@ -3965,7 +4044,7 @@
           "options": {
             "note": "Newest first, in the window, up to 500.",
             "layout": {
-              "row": 16,
+              "row": 18,
               "rows": 4,
               "unit": "cells",
               "column": 0
@@ -3981,7 +4060,7 @@
           "options": {
             "note": "Registered to the Safe now.",
             "layout": {
-              "row": 16,
+              "row": 18,
               "rows": 4,
               "unit": "cells",
               "column": 8
