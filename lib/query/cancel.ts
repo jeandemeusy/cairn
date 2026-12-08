@@ -3,6 +3,11 @@ import 'server-only';
 import { Client } from 'pg';
 
 import { appDb } from '../db/app';
+import {
+  FRAGMENTS_SOURCE,
+  fragmentsConfigured,
+  fragmentsNetwork,
+} from '../db/fragments';
 import { networks } from './networks';
 
 /**
@@ -88,7 +93,12 @@ export async function cancelRuns(filter: {
   let cancelled = 0;
   await Promise.all(
     rows.map(async (row) => {
-      const network = byNetwork.get(row.network);
+      const network =
+        row.network === FRAGMENTS_SOURCE
+          ? fragmentsConfigured()
+            ? fragmentsNetwork()
+            : undefined
+          : byNetwork.get(row.network);
       if (!network) return;
       // Its own short connection: the data source's pool may be full of the
       // very runs being cancelled.

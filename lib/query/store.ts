@@ -5,7 +5,8 @@ import type { PoolClient } from 'pg';
 import { HttpError, badRequest, notFound } from '../api/errors';
 import type { Principal } from '../auth/session';
 import { appDb, transaction } from '../db/app';
-import { compile, type ResolveFragment } from './compile';
+import { compile, fragmentArguments, type ResolveFragment } from './compile';
+import { isRelation } from './scan';
 import { parseDefinitions, type ParameterDefinition } from './params';
 import { listResolver } from './lists';
 
@@ -188,8 +189,9 @@ export function fragmentResolver(client?: PoolClient): ResolveFragment {
       version_id: string;
       sql: string;
       parameters: ParameterDefinition[];
+      refresh_seconds: number | null;
     }>(
-      `SELECT v.id AS version_id, v.sql, v.parameters
+      `SELECT v.id AS version_id, v.sql, v.parameters, q.refresh_seconds
        FROM queries q JOIN query_versions v ON v.id = q.current_version_id
        WHERE q.slug = $1 AND q.kind = 'fragment' AND q.archived_at IS NULL`,
       [slug],
@@ -201,6 +203,7 @@ export function fragmentResolver(client?: PoolClient): ResolveFragment {
           versionId: row.version_id,
           sql: row.sql,
           parameters: row.parameters,
+          refreshSeconds: row.refresh_seconds,
         }
       : null;
   };
@@ -310,6 +313,27 @@ async function checkedSource(
   return { sql, parameters };
 }
 
+/**
+ * A scheduled fragment is stored as a table, so it must be a query whose
+ * columns do not depend on a call: no declared parameters, no arguments.
+ */
+function assertStorable(source: {
+  sql: string;
+  parameters: ParameterDefinition[];
+}): void {
+  if (source.parameters.length || fragmentArguments(source.sql).length) {
+    throw badRequest(
+      'A fragment with a refresh interval is stored, so it takes no parameters or arguments',
+    );
+  }
+  // As the template reads: compiling wraps an expression into a SELECT.
+  if (!isRelation(source.sql)) {
+    throw badRequest(
+      'A fragment with a refresh interval is stored, so it must be a query, not an expression',
+    );
+  }
+}
+
 function uniqueViolation(error: unknown, message: string): unknown {
   return (error as { code?: string }).code === '23505'
     ? new HttpError(409, message)
@@ -356,16 +380,14 @@ export async function createQuery(
   const kind = oneOf(input, 'kind', ['query', 'fragment'] as const) ?? 'query';
   const refreshSeconds = refresh(input) ?? null;
   const limits = limitsOf(input);
-  if (kind === 'fragment' && refreshSeconds !== null) {
-    throw badRequest(
-      'A fragment is not run on a schedule; omit refreshSeconds',
-    );
-  }
 
   await transaction(async (client) => {
     // Checked inside the transaction so the fragment graph it validated
     // against is the one the version is stored into.
     const source = await checkedSource(input, client, slug);
+    if (kind === 'fragment' && refreshSeconds !== null) {
+      assertStorable(source);
+    }
     let id: string;
     try {
       const { rows } = await client.query<{ id: string }>(
@@ -426,6 +448,12 @@ export async function saveVersion(
     const query = rows[0];
     if (!query) throw notFound(`No query "${slug}"`);
     const source = await checkedSource(input, client, slug);
+    const { rows: stored } = await client.query(
+      `SELECT 1 FROM queries
+       WHERE id = $1 AND kind = 'fragment' AND refresh_seconds IS NOT NULL`,
+      [query.id],
+    );
+    if (stored.length) assertStorable(source);
 
     // Saving what is already current would only add noise to the history.
     if (query.current) {
@@ -475,7 +503,15 @@ export async function updateQuery(
   const combine = oneOf(input, 'combine', ['concat', 'hidden'] as const);
   if (combine) set('combine', combine);
   const refreshSeconds = refresh(input);
-  if (refreshSeconds !== undefined) set('refresh_seconds', refreshSeconds);
+  if (refreshSeconds !== undefined) {
+    set('refresh_seconds', refreshSeconds);
+    if (refreshSeconds !== null) {
+      const existing = await getQuery(slug);
+      if (existing?.kind === 'fragment' && existing.current) {
+        assertStorable(existing.current);
+      }
+    }
+  }
   const limits = limitsOf(input);
   if (limits.timeoutSeconds !== undefined)
     set('timeout_seconds', limits.timeoutSeconds);
@@ -498,19 +534,12 @@ export async function updateQuery(
   if (!sets.length) throw badRequest('Nothing to update');
 
   const db = await appDb();
-  try {
-    const { rowCount } = await db.query(
-      `UPDATE queries SET ${sets.join(', ')}, updated_at = now()
-       WHERE slug = $1 AND archived_at IS NULL`,
-      values,
-    );
-    if (!rowCount) throw notFound(`No query "${slug}"`);
-  } catch (error) {
-    if ((error as { code?: string }).code === '23514') {
-      throw badRequest('A fragment cannot be scheduled');
-    }
-    throw error;
-  }
+  const { rowCount } = await db.query(
+    `UPDATE queries SET ${sets.join(', ')}, updated_at = now()
+     WHERE slug = $1 AND archived_at IS NULL`,
+    values,
+  );
+  if (!rowCount) throw notFound(`No query "${slug}"`);
   const updated = await getQuery(slug);
   if (!updated) throw new Error('query vanished after update');
   return updated;

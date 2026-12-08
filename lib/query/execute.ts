@@ -5,8 +5,9 @@ import { createHash } from 'node:crypto';
 import { badRequest } from '../api/errors';
 import type { NetworkConfig } from '../networks';
 import { toJsonValue, type Column } from './columns';
-import { bind, compile, type Compiled, type ResolveFragment } from './compile';
-import { listInputs, listResolver } from './lists';
+import { HttpError } from '../api/errors';
+import { bind, type Compiled, type ResolveFragment } from './compile';
+import { listInputs } from './lists';
 import {
   coerce,
   displayValue,
@@ -16,6 +17,7 @@ import {
 import { timeoutFor } from './limits';
 import { runReadOnly } from './runner';
 import { fragmentResolver } from './store';
+import { planFor } from './stored';
 
 /**
  * From template to rows: compile, resolve the system values the statement
@@ -93,6 +95,18 @@ export async function inputsFingerprint(
           ),
         }
       : {}),
+    // The stored rows a statement reads are an input: when a fragment is
+    // refreshed the queries over it are stale and rerun. Absent when it reads
+    // none, so the fingerprint of every other statement is what it always was.
+    ...(compiled.stored.length
+      ? {
+          stored: compiled.stored.map(({ slug, versionId, finishedAt }) => ({
+            slug,
+            versionId,
+            finishedAt,
+          })),
+        }
+      : {}),
     ...(compiled.labeledLists.length
       ? { listLabels: Object.fromEntries([...compiled.labeledLists].sort().map((name) => [name, inputs.labels[name]])) }
       : {}),
@@ -101,6 +115,8 @@ export async function inputsFingerprint(
 
 export type Prepared = {
   compiled: Compiled;
+  /** Where to run it: the data source, or the stored fragments. */
+  runOn: NetworkConfig;
   values: BindValue[];
   parameters: { values: Record<string, unknown>; hash: string };
   inputsHash: string;
@@ -111,21 +127,51 @@ export async function prepare(
   supplied: Record<string, unknown>,
   network: NetworkConfig,
   resolve: ResolveFragment = fragmentResolver(),
+  options: { inline?: boolean } = {},
 ): Promise<Prepared> {
-  const compiled = await compile(
-    source.sql,
-    source.parameters,
+  const { compiled, runOn } = await planFor(source, network, {
     resolve,
-    listResolver(),
-  );
+    inline: options.inline,
+  });
   const lists = await listInputs(compiled.lists, network.id);
   const { values } = bind(compiled, supplied, { network: network.id, lists: lists.values, listLabels: lists.labels });
   return {
     compiled,
+    runOn,
     values,
     parameters: parameterKey(compiled, supplied),
     inputsHash: await inputsFingerprint(compiled, network, lists),
   };
+}
+
+/** The database's answer to a statement over a table or privilege it lacks. */
+function lacksRelation(error: unknown): boolean {
+  if (!(error instanceof HttpError)) return false;
+  const sqlstate = error.details?.sqlstate;
+  return sqlstate === '42P01' || sqlstate === '42501';
+}
+
+/**
+ * Runs a prepared statement. One that read stored fragments and found a table
+ * or privilege missing there — something the static check could not see — is
+ * prepared again with the fragments inlined and run on the data source, so
+ * reading stored rows can make a query faster but never make it fail.
+ */
+export async function runPrepared<T>(
+  prepared: Prepared,
+  inlined: () => Promise<Prepared>,
+  run: (prepared: Prepared) => Promise<T>,
+): Promise<T> {
+  try {
+    return await run(prepared);
+  } catch (error) {
+    if (!prepared.compiled.stored.length || !lacksRelation(error)) throw error;
+    console.error(
+      'A query over stored fragments is run on the data source instead:',
+      (error as Error).message,
+    );
+    return run(await inlined());
+  }
 }
 
 export type Preview = {
@@ -169,20 +215,26 @@ export async function preview(
   const outcomes = await Promise.allSettled(
     targets.map(async (network) => {
       const prepared = await prepare(source, supplied, network, options.resolve);
-      const outcome = await runReadOnly({
-        network,
-        text: prepared.compiled.text,
-        values: prepared.values,
-        rowLimit,
-        timeoutMs: timeoutFor('preview', options.timeoutSeconds),
-        explain: options.explain,
-        track: {
-          kind: 'preview',
-          runKey: options.runKey,
-          query: options.query,
-          startedBy: options.startedBy,
-        },
-      });
+      const outcome = await runPrepared(
+        prepared,
+        () =>
+          prepare(source, supplied, network, options.resolve, { inline: true }),
+        (used) =>
+          runReadOnly({
+            network: used.runOn,
+            text: used.compiled.text,
+            values: used.values,
+            rowLimit,
+            timeoutMs: timeoutFor('preview', options.timeoutSeconds),
+            explain: options.explain,
+            track: {
+              kind: 'preview',
+              runKey: options.runKey,
+              query: options.query,
+              startedBy: options.startedBy,
+            },
+          }),
+      );
       return { network, prepared, outcome };
     }),
   );

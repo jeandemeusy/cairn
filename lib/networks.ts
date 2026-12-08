@@ -24,6 +24,12 @@ export type NetworkConfig = {
   databaseUrl: string;
   /** Where saved queries run. Defaults to `databaseUrl`. */
   queryDatabaseUrl: string;
+  /**
+   * Set for the connection that runs queries over stored fragments, which
+   * lives in the application database: the one schema its role may read. The
+   * runner refuses it if the role can read anything outside that schema.
+   */
+  confine?: string;
 };
 
 /** What the browser is told about a data source: never the connection string. */

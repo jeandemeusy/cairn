@@ -5,6 +5,7 @@ import {
   requireEditor,
   route,
 } from '@/lib/api/handler';
+import { storedStatus } from '@/lib/query/fragments';
 import { nudgeScheduler } from '@/lib/query/scheduler';
 import { archiveQuery, requireQuery, updateQuery } from '@/lib/query/store';
 
@@ -16,7 +17,14 @@ type Context = { params: Promise<{ slug: string }> };
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
   const editor = Boolean(await optionalEditor(request));
-  return noStore(request, { query: await requireQuery(slug, editor) });
+  const query = await requireQuery(slug, editor);
+  // Where its stored rows stand: for editors, who can fix a failed refresh.
+  return noStore(request, {
+    query,
+    ...(editor && query.kind === 'fragment' && query.refreshSeconds !== null
+      ? { stored: await storedStatus(query) }
+      : {}),
+  });
 });
 
 /**

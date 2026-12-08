@@ -13,9 +13,15 @@ import {
   type Column,
 } from './columns';
 import { compile } from './compile';
-import { inputsFingerprint, parameterKey, prepare } from './execute';
+import {
+  inputsFingerprint,
+  parameterKey,
+  prepare,
+  runPrepared,
+} from './execute';
 import { rowLimitFor, timeoutFor } from './limits';
 import { runReadOnly, TYPES } from './runner';
+import { planFor } from './stored';
 import { fragmentResolver, type QueryRecord, type QueryVersion } from './store';
 import { listResolver } from './lists';
 
@@ -68,6 +74,73 @@ export type StoredResult = {
 };
 
 /**
+ * Claims the right to run one (version, network, parameters): the result row
+ * is created or marked running, unless a run holds it that began less than
+ * fifteen minutes ago. Null when it is held.
+ */
+export async function claimResult(options: {
+  versionId: string;
+  network: string;
+  parametersHash: string;
+  parameters: Record<string, unknown>;
+  trigger: RunTrigger;
+  inputsHash: string;
+}): Promise<string | null> {
+  const db = await appDb();
+  const claim = await db.query<{ id: string }>(
+    `INSERT INTO query_results
+       (query_version_id, network, parameters_hash, parameters,
+        attempt_status, attempt_started_at, attempt_trigger, attempt_inputs_hash)
+     VALUES ($1, $2, $3, $4, 'running', now(), $5, $6)
+     ON CONFLICT (query_version_id, network, parameters_hash) DO UPDATE SET
+       attempt_status = 'running',
+       attempt_started_at = now(),
+       attempt_finished_at = NULL,
+       attempt_error = NULL,
+       attempt_trigger = EXCLUDED.attempt_trigger,
+       attempt_inputs_hash = EXCLUDED.attempt_inputs_hash
+     WHERE query_results.attempt_status IS DISTINCT FROM 'running'
+        OR query_results.attempt_started_at < now() - interval '15 minutes'
+     RETURNING id`,
+    [
+      options.versionId,
+      options.network,
+      options.parametersHash,
+      JSON.stringify(options.parameters),
+      options.trigger,
+      options.inputsHash,
+    ],
+  );
+  return claim.rows[0]?.id ?? null;
+}
+
+/**
+ * Records a failed run on its result row, where an editor sees it, and leaves
+ * the rows stored before it serving.
+ */
+export async function recordFailure(
+  resultId: string,
+  error: unknown,
+): Promise<void> {
+  const cause = (error as Error).cause as Error | undefined;
+  const message =
+    error instanceof HttpError
+      ? error.message
+      : cause?.message
+        ? `${(error as Error).message}: ${cause.message}`
+        : 'Internal error';
+  const db = await appDb();
+  await db
+    .query(
+      `UPDATE query_results SET
+         attempt_status = 'failed', attempt_finished_at = now(), attempt_error = $2
+       WHERE id = $1`,
+      [resultId, message.slice(0, 2_000)],
+    )
+    .catch(() => undefined);
+}
+
+/**
  * Runs a query version on one network and stores the result.
  *
  * Only one run per (version, network, parameters) at a time: a second request
@@ -92,31 +165,14 @@ export async function materialize(options: {
 
   const prepared = await prepare(version, supplied, network);
   const db = await appDb();
-  const claim = await db.query<{ id: string }>(
-    `INSERT INTO query_results
-       (query_version_id, network, parameters_hash, parameters,
-        attempt_status, attempt_started_at, attempt_trigger, attempt_inputs_hash)
-     VALUES ($1, $2, $3, $4, 'running', now(), $5, $6)
-     ON CONFLICT (query_version_id, network, parameters_hash) DO UPDATE SET
-       attempt_status = 'running',
-       attempt_started_at = now(),
-       attempt_finished_at = NULL,
-       attempt_error = NULL,
-       attempt_trigger = EXCLUDED.attempt_trigger,
-       attempt_inputs_hash = EXCLUDED.attempt_inputs_hash
-     WHERE query_results.attempt_status IS DISTINCT FROM 'running'
-        OR query_results.attempt_started_at < now() - interval '15 minutes'
-     RETURNING id`,
-    [
-      version.id,
-      network.id,
-      prepared.parameters.hash,
-      JSON.stringify(prepared.parameters.values),
-      trigger,
-      prepared.inputsHash,
-    ],
-  );
-  const resultId = claim.rows[0]?.id;
+  const resultId = await claimResult({
+    versionId: version.id,
+    network: network.id,
+    parametersHash: prepared.parameters.hash,
+    parameters: prepared.parameters.values,
+    trigger,
+    inputsHash: prepared.inputsHash,
+  });
   if (!resultId) {
     throw new HttpError(409, 'This query is already running on that network');
   }
@@ -126,29 +182,34 @@ export async function materialize(options: {
   let columns: Column[] = [];
   let written = 0;
   try {
-    const outcome = await runReadOnly({
-      network,
-      text: prepared.compiled.text,
-      values: prepared.values,
-      rowLimit: rowLimitFor(query.rowLimit),
-      // Generous next to an editor preview by default: a scheduled refresh of
-      // a heavy history is exactly what this path exists for.
-      timeoutMs: timeoutFor('store', query.timeoutSeconds),
-      track: {
-        kind: trigger === 'schedule' ? 'schedule' : 'store',
-        query: query.slug,
-        startedBy: options.startedBy,
-      },
-      onBatch: async (rows, fields) => {
-        if (!created) {
-          if (!fields.length) throw badRequest('The query returns no columns');
-          const names = storageNames(fields.map((field) => field.name));
-          columns = fields.map((field, index) => ({
-            ...field,
-            column: names[index],
-          }));
-          await db.query(
-            `CREATE TABLE ${qualified(table)} (
+    const outcome = await runPrepared(
+      prepared,
+      () => prepare(version, supplied, network, undefined, { inline: true }),
+      (used) =>
+        runReadOnly({
+          network: used.runOn,
+          text: used.compiled.text,
+          values: used.values,
+          rowLimit: rowLimitFor(query.rowLimit),
+          // Generous next to an editor preview by default: a scheduled refresh of
+          // a heavy history is exactly what this path exists for.
+          timeoutMs: timeoutFor('store', query.timeoutSeconds),
+          track: {
+            kind: trigger === 'schedule' ? 'schedule' : 'store',
+            query: query.slug,
+            startedBy: options.startedBy,
+          },
+          onBatch: async (rows, fields) => {
+            if (!created) {
+              if (!fields.length)
+                throw badRequest('The query returns no columns');
+              const names = storageNames(fields.map((field) => field.name));
+              columns = fields.map((field, index) => ({
+                ...field,
+                column: names[index],
+              }));
+              await db.query(
+                `CREATE TABLE ${qualified(table)} (
                arrakis_row bigint NOT NULL,
                ${columns
                  .map(
@@ -157,31 +218,33 @@ export async function materialize(options: {
                  )
                  .join(',\n')}
              )`,
-          );
-          created = true;
-        }
-        if (!rows.length) return;
-        const arrays: unknown[][] = [
-          rows.map((_, index) => written + index + 1),
-          ...columns.map((column, index) =>
-            rows.map((row) => toStoredValue(row[index], column.type)),
-          ),
-        ];
-        const casts = [
-          '$1::bigint[]',
-          ...columns.map(
-            (column, index) => `$${index + 2}::${STORAGE_TYPE[column.type]}[]`,
-          ),
-        ];
-        await db.query(
-          `INSERT INTO ${qualified(table)}
+              );
+              created = true;
+            }
+            if (!rows.length) return;
+            const arrays: unknown[][] = [
+              rows.map((_, index) => written + index + 1),
+              ...columns.map((column, index) =>
+                rows.map((row) => toStoredValue(row[index], column.type)),
+              ),
+            ];
+            const casts = [
+              '$1::bigint[]',
+              ...columns.map(
+                (column, index) =>
+                  `$${index + 2}::${STORAGE_TYPE[column.type]}[]`,
+              ),
+            ];
+            await db.query(
+              `INSERT INTO ${qualified(table)}
              (arrakis_row, ${columns.map((column) => quote(column.column ?? '')).join(', ')})
            SELECT * FROM unnest(${casts.join(', ')})`,
-          arrays,
-        );
-        written += rows.length;
-      },
-    });
+              arrays,
+            );
+            written += rows.length;
+          },
+        }),
+    );
 
     const previous = await transaction(async (client) => {
       const { rows } = await client.query<{
@@ -239,21 +302,7 @@ export async function materialize(options: {
         .query(`DROP TABLE IF EXISTS ${qualified(table)}`)
         .catch(() => undefined);
     }
-    const cause = (error as Error).cause as Error | undefined;
-    const message =
-      error instanceof HttpError
-        ? error.message
-        : cause?.message
-          ? `${(error as Error).message}: ${cause.message}`
-          : 'Internal error';
-    await db
-      .query(
-        `UPDATE query_results SET
-           attempt_status = 'failed', attempt_finished_at = now(), attempt_error = $2
-         WHERE id = $1`,
-        [resultId, message.slice(0, 2_000)],
-      )
-      .catch(() => undefined);
+    await recordFailure(resultId, error);
     throw error;
   }
 }
@@ -359,7 +408,10 @@ export async function locateResults(options: {
   for (const network of targets) {
     const row = byNetwork.get(network.id);
     const isReady = Boolean(row?.table_name && row.columns);
-    const current = await inputsFingerprint(compiled, network);
+    const current = await inputsFingerprint(
+      (await planFor(version, network, { base: compiled })).compiled,
+      network,
+    );
     networks.push({
       id: network.id,
       status: isReady

@@ -129,3 +129,47 @@ export function isRelation(sql: string): boolean {
   }
   return true;
 }
+
+const IDENT = '[a-z_][a-z0-9_$]*';
+const CTE = new RegExp(
+  `\\b(${IDENT})\\s*(?:\\([^()]*\\)\\s*)?as\\s+(?:not\\s+)?(?:materialized\\s+)?\\(\\s*(?:select|with|values|table)\\b`,
+  'g',
+);
+const TABLE_REFERENCE = new RegExp(
+  `\\b(?:from|join)\\s+(?:only\\s+)?(?:lateral\\s+)?(${IDENT})(?:\\s*\\.\\s*(${IDENT}))?(\\s*\\()?`,
+  'g',
+);
+
+/**
+ * The tables a statement reads from `known` — a data source's table names —
+ * other than rows of its own CTEs and tables of `keepSchema`.
+ *
+ * Reads the names after FROM and JOIN in code only, so it knows nothing of
+ * comma joins and can be fooled by an expression that happens to read like a
+ * table; it errs towards naming a table that is not one, which only keeps a
+ * query on the data source. A function call after FROM is not a table.
+ */
+export function foreignTables(
+  sql: string,
+  known: ReadonlySet<string>,
+  keepSchema: string,
+): string[] {
+  const code = segments(sql)
+    .filter((segment) => segment.code)
+    .map((segment) => segment.text)
+    .join(' ')
+    .toLowerCase();
+  const own = new Set<string>();
+  for (const match of code.matchAll(CTE)) own.add(match[1]);
+  const found = new Set<string>();
+  for (const match of code.matchAll(TABLE_REFERENCE)) {
+    if (match[3]) continue;
+    const [, first, second] = match;
+    if (second) {
+      if (first !== keepSchema) found.add(`${first}.${second}`);
+    } else if (!own.has(first) && known.has(first)) {
+      found.add(first);
+    }
+  }
+  return [...found];
+}
