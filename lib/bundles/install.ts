@@ -155,9 +155,7 @@ export async function planInstall(bundle: Bundle): Promise<Plan> {
         ? { from: existing.bundle }
         : {}),
       sql: { before: existing?.sql ?? null, after: query.sql },
-      ...(query.kind === 'query'
-        ? { refreshSeconds: query.refreshSeconds ?? null }
-        : {}),
+      refreshSeconds: query.refreshSeconds ?? null,
     });
   }
   for (const chart of bundle.charts) {
@@ -180,7 +178,10 @@ export async function planInstall(bundle: Bundle): Promise<Plan> {
     });
   }
   for (const dashboard of bundle.dashboards) {
-    const { rows } = await db.query<{ bundle: string | null; archived: boolean }>(
+    const { rows } = await db.query<{
+      bundle: string | null;
+      archived: boolean;
+    }>(
       'SELECT bundle, archived_at IS NOT NULL AS archived FROM dashboards WHERE slug = $1',
       [dashboard.slug],
     );
@@ -301,12 +302,8 @@ export async function installBundle(
       description: query.description,
       combine: query.combine ?? 'concat',
       timeoutSeconds: query.timeoutSeconds ?? null,
-      ...(query.kind === 'query'
-        ? {
-            refreshSeconds: query.refreshSeconds ?? null,
-            rowLimit: query.rowLimit ?? null,
-          }
-        : {}),
+      refreshSeconds: query.refreshSeconds ?? null,
+      rowLimit: query.rowLimit ?? null,
     };
     const existing = await getQuery(query.slug);
     if (!existing) {
@@ -315,8 +312,7 @@ export async function installBundle(
           slug: query.slug,
           kind: query.kind,
           // Someone else's SQL stays private until an editor publishes it.
-          visibility:
-            publish && query.kind === 'query' ? 'public' : 'private',
+          visibility: publish && query.kind === 'query' ? 'public' : 'private',
           ...metadata,
           sql: query.sql,
           parameters: query.parameters,
@@ -389,7 +385,10 @@ export async function installBundle(
       const target = await getQuery(chart.query);
       if (!target || target.kind !== 'query' || target.archivedAt)
         throw badRequest(`No query "${chart.query}" to visualize`);
-      await db.query('UPDATE visualizations SET query_id = $2, updated_at = now() WHERE id = $1', [rows[0].id, target.id]);
+      await db.query(
+        'UPDATE visualizations SET query_id = $2, updated_at = now() WHERE id = $1',
+        [rows[0].id, target.id],
+      );
     }
     const same =
       rows[0].query === chart.query &&
