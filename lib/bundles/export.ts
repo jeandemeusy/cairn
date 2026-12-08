@@ -109,12 +109,8 @@ export async function exportDashboard(slug: string): Promise<Bundle> {
       kind: query.kind,
       sql: query.current.sql,
       parameters: query.current.parameters,
-      ...(query.kind === 'query'
-        ? {
-            refreshSeconds: query.refreshSeconds,
-            rowLimit: query.rowLimit,
-          }
-        : {}),
+      refreshSeconds: query.refreshSeconds,
+      rowLimit: query.rowLimit,
       combine: query.combine === 'hidden' ? 'hidden' : 'concat',
       timeoutSeconds: query.timeoutSeconds,
     });

@@ -48,6 +48,28 @@ export type FragmentSource = {
   versionId: string;
   sql: string;
   parameters: ParameterDefinition[];
+  /** Set when the fragment is stored: refreshed on this interval, in seconds. */
+  refreshSeconds?: number | null;
+};
+
+/** The table a stored fragment's rows are read from, as a ready relation. */
+export type StoredFragment = {
+  /** `schema.table`, built from names this application generated. */
+  relation: string;
+  /** When the stored rows were last refreshed; a dependent's input. */
+  finishedAt: string;
+};
+
+export type CompileOptions = {
+  /**
+   * Looks up the stored rows of a fragment on the data source this statement
+   * is for. A fragment it answers for is read from its table rather than
+   * inlined; null keeps it inlined.
+   */
+  stored?: (fragment: {
+    slug: string;
+    versionId: string;
+  }) => StoredFragment | null;
 };
 
 export type ResolveFragment = (slug: string) => Promise<FragmentSource | null>;
@@ -86,6 +108,13 @@ export type Compiled = {
   labeledLists: string[];
   /** Fragments inlined, outermost first, each with the version that was used. */
   fragments: Array<{ slug: string; versionId: string }>;
+  /**
+   * Fragments that could be read from a stored table: scheduled, called
+   * without arguments. Whether one is, depends on the data source.
+   */
+  storable: Array<{ slug: string; versionId: string }>;
+  /** Fragments read from their stored table instead of being inlined. */
+  stored: Array<{ slug: string; versionId: string; finishedAt: string }>;
 };
 
 const MAX_FRAGMENT_DEPTH = 8;
@@ -245,6 +274,7 @@ export async function compile(
   definitions: ParameterDefinition[],
   resolveFragment: ResolveFragment,
   resolveList: ResolveList = async () => 'text',
+  options: CompileOptions = {},
 ): Promise<Compiled> {
   const slots: Slot[] = [];
   const slotIndex = new Map<string, number>();
@@ -252,6 +282,8 @@ export async function compile(
   const used = new Set<string>();
   const system = new Set<SystemParameter>();
   const fragments: Compiled['fragments'] = [];
+  const storable: Compiled['storable'] = [];
+  const stored: Compiled['stored'] = [];
   const lists = new Set<string>();
   const labeledLists = new Set<string>();
 
@@ -316,6 +348,25 @@ export async function compile(
         const declared = fragmentArguments(source.sql);
         const given = new Map<string, string>();
         const call = fragment[2]?.trim();
+        // A scheduled fragment that is a plain query can stand for its stored
+        // rows; one with arguments or parameters depends on the call.
+        if (
+          source.refreshSeconds != null &&
+          !call &&
+          !declared.length &&
+          !source.parameters.length
+        ) {
+          const identity = { slug, versionId: source.versionId };
+          if (!storable.some((entry) => entry.versionId === identity.versionId)) {
+            storable.push(identity);
+          }
+          const hit = options.stored?.(identity);
+          if (hit) {
+            stored.push({ ...identity, finishedAt: hit.finishedAt });
+            out += `(SELECT * FROM ${hit.relation})`;
+            continue;
+          }
+        }
         if (call) {
           if (call.includes('{{')) {
             throw badRequest(
@@ -450,11 +501,15 @@ export async function compile(
     lists: [...lists],
     labeledLists: [...labeledLists],
     fragments,
+    storable,
+    stored,
   };
 }
 
 export type SystemValues = {
   network: string;
+  /** Where an incremental refresh of a stored fragment starts; 0 otherwise. */
+  sinceBlock?: number;
   /** Each list the statement reads, as its values for this data source. */
   lists?: Record<string, BindValue>;
   listLabels?: Record<string, BindValue>;
@@ -493,7 +548,9 @@ export function bind(
       case 'user':
         return resolved[slot.name];
       case 'system':
-        return systemValues.network;
+        return slot.name === 'since_block'
+          ? (systemValues.sinceBlock ?? 0)
+          : systemValues.network;
       case 'list': {
         const value = systemValues.lists?.[slot.name];
         if (value === undefined) {

@@ -181,6 +181,39 @@ async function writePrivileges(client: PoolClient): Promise<string | null> {
   return rows.length ? rows.map((row) => row.problem).join('; ') : null;
 }
 
+/**
+ * A confined role reads one schema and nothing else. Checked on top of the
+ * write privileges: the stored fragments sit in the application database, next
+ * to its users and sessions.
+ */
+async function readsOutside(
+  client: PoolClient,
+  schema: string,
+): Promise<string | null> {
+  const { rows } = await client.query<{ problem: string }>(
+    `SELECT 'can read ' || n.nspname || '.' || c.relname AS problem
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
+        AND n.nspname <> $1
+        AND has_any_column_privilege(c.oid, 'SELECT')
+      LIMIT 3`,
+    [schema],
+  );
+  return rows.length ? rows.map((row) => row.problem).join('; ') : null;
+}
+
+async function inspectRole(
+  network: NetworkConfig,
+  client: PoolClient,
+): Promise<string | null> {
+  const problems = [
+    await writePrivileges(client),
+    network.confine ? await readsOutside(client, network.confine) : null,
+  ].filter((problem): problem is string => Boolean(problem));
+  return problems.length ? problems.join('; ') : null;
+}
+
 async function assertReadOnlyRole(
   network: NetworkConfig,
   client: PoolClient,
@@ -188,7 +221,7 @@ async function assertReadOnlyRole(
   const now = Date.now();
   let entry = roleChecks.get(network.id);
   if (!entry || now - entry.at > ROLE_CHECK_MS) {
-    const pending = entry?.pending ?? writePrivileges(client);
+    const pending = entry?.pending ?? inspectRole(network, client);
     entry = { at: entry?.at ?? 0, problem: entry?.problem ?? null, pending };
     roleChecks.set(network.id, entry);
     try {
@@ -200,10 +233,14 @@ async function assertReadOnlyRole(
       throw error;
     }
   }
-  if (entry.problem && !settings().allowWritableRole) {
+  // The unsafe override is for a writable data source, never for a role that
+  // could read the application's own tables.
+  if (entry.problem && (network.confine || !settings().allowWritableRole)) {
     throw new HttpError(
       503,
-      `Queries on ${network.label} are disabled: its database role is not read-only (${entry.problem}). Connect with a role that can only SELECT.`,
+      network.confine
+        ? `Queries on ${network.label} are disabled: its database role can do more than read them (${entry.problem}). It should hold nothing but what the application grants it.`
+        : `Queries on ${network.label} are disabled: its database role is not read-only (${entry.problem}). Connect with a role that can only SELECT.`,
     );
   }
 }

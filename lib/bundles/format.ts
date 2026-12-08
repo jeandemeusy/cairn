@@ -25,7 +25,10 @@ export type BundleQuery = {
   kind: 'query' | 'fragment';
   sql: string;
   parameters: unknown[];
-  /** Seconds between scheduled refreshes; queries only. */
+  /**
+   * Seconds between scheduled refreshes. On a fragment it means the fragment
+   * is stored and refreshed that often.
+   */
   refreshSeconds?: number | null;
   /** `hidden` for figures that only mean something per data source. */
   combine?: 'concat' | 'hidden';
@@ -218,10 +221,7 @@ export function parseBundle(input: unknown): Bundle {
         query.parameters === undefined
           ? []
           : list(query.parameters, `${where}.parameters`, 50),
-      refreshSeconds:
-        kind === 'query'
-          ? optionalNumber(query, 'refreshSeconds', where)
-          : null,
+      refreshSeconds: optionalNumber(query, 'refreshSeconds', where),
       combine: oneOf(
         query,
         'combine',
@@ -230,8 +230,7 @@ export function parseBundle(input: unknown): Bundle {
         'concat',
       ),
       timeoutSeconds: optionalNumber(query, 'timeoutSeconds', where),
-      rowLimit:
-        kind === 'query' ? optionalNumber(query, 'rowLimit', where) : null,
+      rowLimit: optionalNumber(query, 'rowLimit', where),
     } satisfies BundleQuery;
   });
   const querySlugs = new Set(queries.map((query) => query.slug));

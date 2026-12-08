@@ -62,6 +62,11 @@ const NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 export const SYSTEM_PARAMETERS = {
   network: 'text',
   source: 'text',
+  /**
+   * The block an incremental refresh of a stored fragment starts from; 0 in
+   * every other run, so a fragment that filters on it reads everything.
+   */
+  since_block: 'bigint',
 } as const;
 
 export type SystemParameter = keyof typeof SYSTEM_PARAMETERS;

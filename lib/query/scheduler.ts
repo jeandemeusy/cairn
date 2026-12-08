@@ -7,10 +7,13 @@ import { appDb } from '../db/app';
 import { resolveNetworks, type NetworkConfig } from '../networks';
 import { compile } from './compile';
 import { inputsFingerprint, parameterKey } from './execute';
+import { fragmentsConfigured } from '../db/fragments';
+import { pruneFragments, refreshFragment } from './fragments';
 import { pruneActiveRuns } from './cancel';
 import { limits } from './limits';
 import { materialize, pruneResults } from './results';
 import { fragmentResolver, listQueries, type QueryRecord } from './store';
+import { planFor } from './stored';
 import { listResolver } from './lists';
 import { sourcesOffered } from '../viz/dashboard-data';
 import { dashboardsShowing } from '../viz/store';
@@ -135,6 +138,73 @@ async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
         continue;
       }
       const overdue = Date.now() - (started + query.refreshSeconds * 1000);
+      // Over the stored fragments a query reads on this data source, so a
+      // refreshed fragment makes it due.
+      const changed =
+        row?.attempt_inputs_hash !==
+        (await inputsFingerprint(
+          (await planFor(version, network, { base: compiled })).compiled,
+          network,
+        ));
+      if (!row || overdue >= 0 || changed) {
+        jobs.push({ query, network, overdue: changed ? Infinity : overdue });
+      }
+    }
+  }
+  return jobs.sort((a, b) => b.overdue - a.overdue);
+}
+
+/**
+ * Scheduled fragments that are due on a data source: never stored, past their
+ * interval, or built from inputs that changed since. A fragment is only stored
+ * when the connection queries over it will run on is configured.
+ */
+async function dueFragments(networks: NetworkConfig[]): Promise<FragmentJob[]> {
+  if (!fragmentsConfigured()) return [];
+  const fragments = (
+    await listQueries({ editor: true, kind: 'fragment' })
+  ).filter((query) => query.refreshSeconds !== null && query.current);
+  if (!fragments.length) return [];
+  const db = await appDb();
+  const jobs: FragmentJob[] = [];
+  for (const query of fragments) {
+    const version = query.current;
+    if (!version || query.refreshSeconds === null) continue;
+    let compiled;
+    let key;
+    try {
+      compiled = await compile(
+        version.sql,
+        version.parameters,
+        fragmentResolver(),
+        listResolver(),
+      );
+      key = parameterKey(compiled, {});
+    } catch (error) {
+      console.error(`Scheduler skips ${query.slug}:`, (error as Error).message);
+      continue;
+    }
+    const { rows } = await db.query<{
+      network: string;
+      attempt_status: string | null;
+      attempt_started_at: Date | null;
+      attempt_inputs_hash: string | null;
+    }>(
+      `SELECT network, attempt_status, attempt_started_at, attempt_inputs_hash
+       FROM query_results WHERE query_version_id = $1 AND parameters_hash = $2`,
+      [version.id, key.hash],
+    );
+    const byNetwork = new Map(rows.map((row) => [row.network, row]));
+    for (const network of networks) {
+      const row = byNetwork.get(network.id);
+      const started = row?.attempt_started_at?.getTime() ?? 0;
+      if (
+        row?.attempt_status === 'running' &&
+        Date.now() - started < STUCK_MS
+      ) {
+        continue;
+      }
+      const overdue = Date.now() - (started + query.refreshSeconds * 1000);
       const changed =
         row?.attempt_inputs_hash !==
         (await inputsFingerprint(compiled, network));
@@ -146,6 +216,8 @@ async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
   return jobs.sort((a, b) => b.overdue - a.overdue);
 }
 
+type FragmentJob = Job & { overdue: number };
+
 async function runDue(): Promise<void> {
   let networks: NetworkConfig[];
   try {
@@ -154,7 +226,50 @@ async function runDue(): Promise<void> {
     console.error('Scheduler has no networks:', (error as Error).message);
     return;
   }
+  // Fragments first: a query over one is due as soon as it is refreshed, and
+  // that is worked out only after, so it runs in this same pass.
+  await runJobs(await dueFragments(networks), async (job) => {
+    try {
+      const run = await refreshFragment({
+        query: job.query,
+        network: job.network,
+        trigger: 'schedule',
+        startedBy: 'scheduler',
+      });
+      console.info(
+        `Stored fragment ${job.query.slug} on ${job.network.id}: ${run.rowCount} rows, ${run.incremental ? 'incremental' : 'full'}, ${Math.round(run.durationMs / 1000)} s`,
+      );
+    } catch (error) {
+      console.error(
+        `Storing fragment ${job.query.slug} on ${job.network.id} failed:`,
+        (error as Error).message,
+      );
+    }
+  });
   const jobs = await dueJobs(networks);
+  await runJobs(jobs, async (job) => {
+    try {
+      await materialize({
+        query: job.query,
+        network: job.network,
+        supplied: {},
+        trigger: 'schedule',
+        startedBy: 'scheduler',
+      });
+    } catch (error) {
+      // Already recorded on the result row, where an editor will see it.
+      console.error(
+        `Scheduled run of ${job.query.slug} on ${job.network.id} failed:`,
+        (error as Error).message,
+      );
+    }
+  });
+}
+
+async function runJobs(
+  jobs: Job[],
+  run: (job: Job) => Promise<void>,
+): Promise<void> {
   // One scheduled run per data source at a time, sources in parallel but at
   // most CAIRN_SCHEDULER_CONCURRENCY at once overall: refreshes never take
   // more than one of a source's query connections, leaving the rest to
@@ -171,19 +286,7 @@ async function runDue(): Promise<void> {
       for (const job of list) {
         const release = await slots();
         try {
-          await materialize({
-            query: job.query,
-            network: job.network,
-            supplied: {},
-            trigger: 'schedule',
-            startedBy: 'scheduler',
-          });
-        } catch (error) {
-          // Already recorded on the result row, where an editor will see it.
-          console.error(
-            `Scheduled run of ${job.query.slug} on ${job.network.id} failed:`,
-            (error as Error).message,
-          );
+          await run(job);
         } finally {
           release();
         }
@@ -226,6 +329,7 @@ async function tick(): Promise<void> {
         lastPrune = Date.now();
         await pruneAuthState();
         await pruneResults();
+        await pruneFragments();
         await pruneActiveRuns();
       }
     } while (again);

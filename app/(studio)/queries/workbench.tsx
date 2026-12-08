@@ -899,30 +899,37 @@ export function Workbench({
                   <option value="public">Public</option>
                 </select>
               </label>
+              <label
+                className="chip"
+                title={
+                  draft.kind === 'fragment'
+                    ? 'Store its rows and refresh them this often; queries that use it then read the stored rows'
+                    : 'Scheduled refresh'
+                }
+              >
+                <Timer size={13} aria-hidden="true" />
+                <select
+                  value={draft.refreshSeconds ?? ''}
+                  disabled={readOnly}
+                  aria-label="Refresh"
+                  onChange={(event) =>
+                    update(
+                      'refreshSeconds',
+                      event.target.value
+                        ? Number(event.target.value)
+                        : null,
+                    )
+                  }
+                >
+                  {REFRESH_OPTIONS.map((option) => (
+                    <option key={option.label} value={option.value ?? ''}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {draft.kind === 'query' && (
                 <>
-                  <label className="chip" title="Scheduled refresh">
-                    <Timer size={13} aria-hidden="true" />
-                    <select
-                      value={draft.refreshSeconds ?? ''}
-                      disabled={readOnly}
-                      aria-label="Refresh"
-                      onChange={(event) =>
-                        update(
-                          'refreshSeconds',
-                          event.target.value
-                            ? Number(event.target.value)
-                            : null,
-                        )
-                      }
-                    >
-                      {REFRESH_OPTIONS.map((option) => (
-                        <option key={option.label} value={option.value ?? ''}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
                   <label
                     className="chip"
                     title="With every data source selected: stack their rows, or show it per source only"
