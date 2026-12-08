@@ -670,3 +670,29 @@
 .private-tile .tile-meta {
   visibility: hidden;
 }
+
+/* A tile whose filter is not chosen yet: real chart, made-up rows, blurred. */
+
+.tile-waiting {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.tile-waiting-body {
+  width: 100%;
+  filter: blur(6px);
+  opacity: 0.55;
+  pointer-events: none;
+  user-select: none;
+}
+
+.tile-waiting > .tile-hidden-label {
+  position: absolute;
+  z-index: 1;
+}
+
+.is-waiting .tile-hidden-figure > span[aria-hidden] {
+  opacity: 0.55;
+}

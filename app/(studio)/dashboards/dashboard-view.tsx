@@ -580,6 +580,8 @@ export function DashboardView({
     if (editing) return null;
     const entry = data?.widgets.find((candidate) => candidate.id === widget.id);
     if (!entry) return dataError ?? LOADING;
+    // Nothing to fetch for it; the tile draws its blurred stand-in.
+    if (entry.state === 'hidden') return LOADING;
     if (
       entry.state !== 'ok' &&
       entry.state !== 'error' &&
@@ -645,8 +647,25 @@ export function DashboardView({
     }
     return undefined;
   };
+  // What a chart still needs chosen before it can show data: the dashboard's
+  // variables it reads, or the one its tile requires, while they are empty.
+  const waitingOf = (widget: DraftWidget): string | undefined => {
+    const visualization = widget.visualization;
+    if (editing || !visualization) return undefined;
+    const needed = new Set(readsOf(visualization));
+    if (widget.options.requires) needed.add(widget.options.requires);
+    const unset = variables.filter(
+      (variable) => needed.has(variable.name) && !vars[variable.name],
+    );
+    return unset.length
+      ? `Choose ${unset.map((variable) => (variable.label || variable.name).toLowerCase()).join(', ')}`
+      : undefined;
+  };
+  // A tile whose filter is not chosen yet is kept out of the data; a chart is
+  // still drawn, blurred, in its place (see WidgetTile), anything else is hidden.
   const hidden = (widget: DraftWidget) =>
     !editing &&
+    widget.kind !== 'visualization' &&
     data?.widgets.find((candidate) => candidate.id === widget.id)?.state ===
       'hidden';
   const layoutBoxes = widgets.flatMap((widget) => {
@@ -1452,6 +1471,7 @@ export function DashboardView({
                 <VisualizationWidget
                   widget={widget}
                   payload={payloadOf(widget)}
+                  waiting={waitingOf(widget)}
                   network={editing ? previewNetwork : network}
                   sources={
                     editing && allowedSources?.length
