@@ -66,7 +66,7 @@ export function AboutPanel({
         <h2>About this query</h2>
         <Link
           className="about-lineage"
-          href={`/lineage?focus=${encodeURIComponent(`${draft.kind}:${draft.slug}`)}`}
+          href={`/settings/lineage?focus=${encodeURIComponent(`${draft.kind}:${draft.slug}`)}`}
           title="What it reads, and what reads it"
         >
           <Workflow size={13} aria-hidden="true" />

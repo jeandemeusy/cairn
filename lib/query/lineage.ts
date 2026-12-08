@@ -131,7 +131,7 @@ export async function lineage(editor: boolean): Promise<Lineage> {
       label: name,
       detail: tables.get(name) ?? '',
       description: '',
-      href: `/lineage?focus=${encodeURIComponent(`table:${name}`)}`,
+      href: `/settings/lineage?focus=${encodeURIComponent(`table:${name}`)}`,
     });
   }
 

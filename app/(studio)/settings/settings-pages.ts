@@ -1,4 +1,10 @@
-import { Activity, ListChecks, PackageOpen, type LucideIcon } from 'lucide-react';
+import {
+  Activity,
+  ListChecks,
+  PackageOpen,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react';
 
 /** One inventory for the Settings landing page and its sidebar sub-navigation. */
 export type SettingsPage = {
@@ -30,5 +36,12 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     title: 'Query health',
     text: 'What is running now, how long each query takes to run, stale results and the dashboards they affect.',
     editorOnly: true,
+  },
+  {
+    href: '/settings/lineage',
+    icon: Workflow,
+    title: 'Lineage',
+    text: 'What every chart is made from, and what would change with it: tables, fragments, queries, charts and dashboards, and how they read each other.',
+    editorOnly: false,
   },
 ];

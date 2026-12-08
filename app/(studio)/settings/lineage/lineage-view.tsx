@@ -14,9 +14,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import type { Lineage, LineageKind, LineageNode } from '../api';
-import { useLineage } from '../lineage-data';
-import { useSession } from '../session';
+import type { Lineage, LineageKind, LineageNode } from '../../api';
+import { useLineage } from '../../lineage-data';
+import { useSession } from '../../session';
 
 /**
  * Lineage: every table, fragment, query, chart and dashboard as a column, left
@@ -143,6 +143,13 @@ export function LineageView({ initialFocus }: { initialFocus?: string }) {
   const { user } = useSession();
   const [focus, setFocusState] = useState<string | null>(initialFocus ?? null);
   const [filter, setFilter] = useState('');
+  const [hovered, setHovered] = useState<string | null>(null);
+  // With an item picked, show only its own chain; the rest returns on request.
+  const [onlyRelated, setOnlyRelated] = useState(true);
+  const [hiddenKinds, setHiddenKinds] = useState<Set<LineageKind>>(new Set());
+  // Every link at once is readable for a handful of items and a hairball for
+  // hundreds: it starts on only for a small graph, and the reader can flip it.
+  const [allLinks, setAllLinks] = useState<boolean | null>(null);
   const [boxes, setBoxes] = useState<Map<string, Box>>(new Map());
   const canvas = useRef<HTMLDivElement>(null);
 
@@ -161,15 +168,17 @@ export function LineageView({ initialFocus }: { initialFocus?: string }) {
   );
 
   const focused = focus && graph?.byId.has(focus) ? focus : null;
+  // What is traced: the picked item, or else the one under the pointer.
+  const active = focused ?? (hovered && graph?.byId.has(hovered) ? hovered : null);
   const upstream = useMemo(
     () =>
-      focused && graph ? reach(focused, graph.parents) : new Set<string>(),
-    [focused, graph],
+      active && graph ? reach(active, graph.parents) : new Set<string>(),
+    [active, graph],
   );
   const downstream = useMemo(
     () =>
-      focused && graph ? reach(focused, graph.children) : new Set<string>(),
-    [focused, graph],
+      active && graph ? reach(active, graph.children) : new Set<string>(),
+    [active, graph],
   );
 
   // The filter keeps what matches and everything connected to it.
@@ -212,27 +221,35 @@ export function LineageView({ initialFocus }: { initialFocus?: string }) {
     for (const column of root.querySelectorAll('.lineage-column'))
       observer.observe(column);
     return () => observer.disconnect();
-  }, [columns, shown]);
+  }, [columns, shown, focused, onlyRelated, hiddenKinds]);
 
   const node = focused ? graph?.byId.get(focused) : null;
-  const visible = (id: string) => !shown || shown.has(id);
   const related = (id: string) =>
-    !focused || id === focused || upstream.has(id) || downstream.has(id);
+    !active || id === active || upstream.has(id) || downstream.has(id);
+  const visible = (id: string) =>
+    (!shown || shown.has(id)) &&
+    !hiddenKinds.has(graph?.byId.get(id)?.kind as LineageKind) &&
+    (!focused || !onlyRelated || related(id));
+  const lit = (from: string, to: string) =>
+    Boolean(active) &&
+    (((from === active || downstream.has(from)) && downstream.has(to)) ||
+      ((to === active || upstream.has(to)) && upstream.has(from)));
+  const everything = allLinks ?? (lineage?.edges.length ?? 0) <= 60;
 
+  // Links are drawn for what is traced; all of them only when asked for.
   const edges = (lineage?.edges ?? []).filter(
     (edge) =>
       visible(edge.from) &&
       visible(edge.to) &&
       boxes.has(edge.from) &&
-      boxes.has(edge.to),
+      boxes.has(edge.to) &&
+      (active ? lit(edge.from, edge.to) : everything),
   );
-  const lit = (from: string, to: string) =>
-    Boolean(focused) &&
-    (((from === focused || downstream.has(from)) && downstream.has(to)) ||
-      ((to === focused || upstream.has(to)) && upstream.has(from)));
 
   const columnsShown = COLUMNS.filter(
-    (column) => (columns?.get(column.kind)?.length ?? 0) > 0,
+    (column) =>
+      !hiddenKinds.has(column.kind) &&
+      (columns?.get(column.kind)?.length ?? 0) > 0,
   );
 
   return (
@@ -286,6 +303,56 @@ export function LineageView({ initialFocus }: { initialFocus?: string }) {
         </div>
       )}
 
+      {lineage && lineage.nodes.length > 0 && (
+        <div className="lineage-bar">
+          <div className="lineage-kinds" role="group" aria-label="Show">
+            {COLUMNS.filter((column) =>
+              lineage.nodes.some((entry) => entry.kind === column.kind),
+            ).map((column) => {
+              const on = !hiddenKinds.has(column.kind);
+              return (
+                <button
+                  key={column.kind}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setHiddenKinds((current) => {
+                      const next = new Set(current);
+                      if (on) next.add(column.kind);
+                      else next.delete(column.kind);
+                      return next;
+                    })
+                  }
+                >
+                  <column.icon size={13} aria-hidden="true" /> {column.label}
+                </button>
+              );
+            })}
+          </div>
+          <label className="studio-check">
+            <input
+              type="checkbox"
+              checked={onlyRelated}
+              onChange={(event) => setOnlyRelated(event.target.checked)}
+            />
+            Only the picked item&rsquo;s chain
+          </label>
+          <label className="studio-check">
+            <input
+              type="checkbox"
+              checked={everything}
+              onChange={(event) => setAllLinks(event.target.checked)}
+            />
+            All links
+          </label>
+          {!active && !everything && (
+            <span className="studio-muted">
+              Hover or pick an item to trace its links.
+            </span>
+          )}
+        </div>
+      )}
+
       {error && <p className="studio-error">{error}</p>}
       {!lineage && !error && <p className="studio-muted">Loading…</p>}
       {lineage && !lineage.nodes.length && (
@@ -294,7 +361,7 @@ export function LineageView({ initialFocus }: { initialFocus?: string }) {
 
       {columns && lineage && lineage.nodes.length > 0 && (
         <div
-          className={`lineage-canvas ${focused ? 'has-focus' : ''}`}
+          className={`lineage-canvas ${active ? 'has-focus' : ''}`}
           ref={canvas}
           style={{ '--lineage-columns': columnsShown.length } as never}
         >
@@ -341,6 +408,10 @@ export function LineageView({ initialFocus }: { initialFocus?: string }) {
                           }`}
                           aria-pressed={id === focused}
                           title={entry.description || entry.label}
+                          onMouseEnter={() => setHovered(id)}
+                          onMouseLeave={() => setHovered(null)}
+                          onFocus={() => setHovered(id)}
+                          onBlur={() => setHovered(null)}
                           onClick={() => setFocus(id === focused ? null : id)}
                         >
                           <Icon size={13} aria-hidden="true" />

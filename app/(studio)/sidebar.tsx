@@ -15,7 +15,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
-  Workflow,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -287,15 +286,6 @@ export function Sidebar() {
                 icon={Database}
                 label="Queries"
                 active={within("/queries")}
-                onNavigate={close}
-              />
-            </li>
-            <li>
-              <NavLink
-                href="/lineage"
-                icon={Workflow}
-                label="Lineage"
-                active={within("/lineage")}
                 onNavigate={close}
               />
             </li>

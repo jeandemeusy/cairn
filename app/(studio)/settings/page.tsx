@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function SettingsPage() {
   return (
-    <main className="studio-page studio-medium">
+    <main className="studio-page">
       <header className="page-head">
         <div>
           <h1>Settings</h1>
