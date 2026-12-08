@@ -263,6 +263,8 @@ export type WidgetOptions = {
   link?: { column: string; var: string; dashboard?: string };
   requires?: string;
   note?: string;
+  alt?: string;
+  fit?: 'contain' | 'cover';
 };
 
 export type SavedVisualization = {
@@ -279,8 +281,9 @@ export type SavedVisualization = {
 
 export type DashboardWidget = {
   id: string;
-  kind: 'visualization' | 'text';
+  kind: 'visualization' | 'text' | 'image';
   visualization: SavedVisualization | null;
+  /** The text of a text tile; the id of the picture of an image tile. */
   text: string;
   /** Columns of the 12-column grid, 1 to 12. */
   width: number;

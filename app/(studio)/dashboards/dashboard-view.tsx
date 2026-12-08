@@ -26,6 +26,7 @@ import {
   SlidersHorizontal,
   Type,
   FileText,
+  ImagePlus,
   X,
 } from 'lucide-react';
 import { asText } from '@/lib/viz/text';
@@ -74,6 +75,7 @@ import { LockedButton } from '../locked-link';
 import { ShareButton } from '../share';
 import { ago } from '../time';
 import { SavedViews } from './saved-views';
+import { IMAGE_ACCEPT, ImageTile, uploadImage } from './image-tile';
 import { TextTile } from './text-tile';
 
 type EditSettings = {
@@ -133,6 +135,8 @@ export function DashboardView({
   const { user } = useSession();
   const { dashboardsChanged } = useNav();
   const [dashboard, setDashboard] = useState<DashboardRecord | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const [imageError, setImageError] = useState('');
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [revision, setRevision] = useState(0);
   // The variables as chosen here: shown at once, before any data for them
@@ -790,6 +794,26 @@ export function DashboardView({
       height: 80,
       options: {},
     });
+  // The picture goes up first, so the tile is never added without one.
+  const addImage = async (file: File | undefined) => {
+    if (!file) return;
+    setImageError('');
+    try {
+      const id = await uploadImage(file);
+      addWidget({
+        id: `new-${crypto.randomUUID()}`,
+        local: true,
+        kind: 'image',
+        visualization: null,
+        text: id,
+        width: 4,
+        height: 240,
+        options: { fit: 'contain' },
+      });
+    } catch (failure) {
+      setImageError((failure as Error).message);
+    }
+  };
   const addText = () =>
     addWidget({
       id: `new-${crypto.randomUUID()}`,
@@ -1109,6 +1133,25 @@ export function DashboardView({
             <FileText size={15} aria-hidden="true" />
             <span className="edit-label">Text</span>
           </button>
+          <button type="button" className="edit-bar-button" title="Add an image tile" onClick={() => imageInput.current?.click()}>
+            <ImagePlus size={15} aria-hidden="true" />
+            <span className="edit-label">Image</span>
+          </button>
+          <input
+            ref={imageInput}
+            type="file"
+            accept={IMAGE_ACCEPT}
+            hidden
+            onChange={(event) => {
+              void addImage(event.target.files?.[0]);
+              event.target.value = '';
+            }}
+          />
+          {imageError && (
+            <span className="edit-error" role="alert">
+              {imageError}
+            </span>
+          )}
           <button
             type="button"
             className="edit-bar-button"
@@ -1310,7 +1353,9 @@ export function DashboardView({
           {widgets.map((widget, index) => {
             if (hidden(widget)) return null;
             const label =
-              widget.kind === 'text'
+              widget.kind === 'image'
+                ? widget.options.alt || 'image'
+                : widget.kind === 'text'
                 ? widget.options.textStyle
                   ? widget.text.split('\n')[0].replace(/^#+\s*/, '').trim().slice(0, 60) || 'text tile'
                   : widget.text || 'heading'
@@ -1342,6 +1387,33 @@ export function DashboardView({
             const editClasses = editing
               ? ` editing${selected === widget.id ? ' selected' : ''}${dragging === widget.id ? ' is-dragged' : ''}${added === widget.id ? ' just-added' : ''}`
               : '';
+            if (widget.kind === 'image') {
+              const renderedHeight = gridTileHeight(
+                widget.options.layout?.unit === 'cells' && widget.options.layout.rows
+                  ? widget.options.layout.rows * gridSize.step - gridSize.gap
+                  : widget.height,
+                gridSize.gap,
+                gridSize.step,
+              );
+              return (
+                <div key={widget.id} data-widget={widget.id}
+                  className={`dashboard-cell span-${widget.width}${widget.options.layout ? ' has-layout' : ''}${editClasses}`}
+                  ref={(node) => { if (node) tileNodes.current.set(widget.id, node); else tileNodes.current.delete(widget.id); }}
+                  style={{ '--cell-rows': tileRows[widget.id], '--layout-column': (resolvedLayout.get(widget.id)?.column ?? 0) + 1, '--layout-row': (resolvedLayout.get(widget.id)?.row ?? 0) + 1, '--layout-width': resolvedLayout.get(widget.id)?.width ?? widget.width, '--tile-height': `${renderedHeight}px` } as React.CSSProperties}>
+                  {toolbar}
+                  {editing && draft && <ResizeHandles width={widget.width} height={widget.height} rows={Math.round((renderedHeight + gridSize.gap) / gridSize.step)} gridStep={gridSize.step} onResize={(size) => resizeSpatial(widget, size)} />}
+                  <ImageTile
+                    image={widget.text}
+                    alt={widget.options.alt ?? ''}
+                    fit={widget.options.fit ?? 'contain'}
+                    editing={editing}
+                    onImage={(text) => updateWidget({ ...widget, text })}
+                    onAlt={(alt) => updateWidget({ ...widget, options: { ...widget.options, alt: alt || undefined } })}
+                    onFit={(fit) => updateWidget({ ...widget, options: { ...widget.options, fit } })}
+                  />
+                </div>
+              );
+            }
             if (widget.kind === 'text' && widget.options.textStyle) {
               const renderedHeight = gridTileHeight(
                 widget.options.layout?.unit === 'cells' && widget.options.layout.rows

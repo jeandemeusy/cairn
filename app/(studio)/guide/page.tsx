@@ -433,6 +433,14 @@ export default function GuidePage() {
               and links. Text that does not fit can be scrolled within the tile.
               Section headings remain full-width and appear in the sidebar.
             </p>
+            <p>
+              Add an <strong>Image</strong> tile for a logo, a diagram or a
+              screenshot. Choose a PNG, JPEG, WebP or GIF of up to 2 MB; it is
+              stored in Cairn and served from it. Give it a description for
+              readers who cannot see it, and choose whether it is shown whole or
+              fills the tile. A picture on a private dashboard is readable by
+              editors only, and an exported bundle carries its pictures.
+            </p>
           </Section>
 
           <Section id="bundles">

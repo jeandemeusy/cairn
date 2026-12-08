@@ -10,6 +10,8 @@ import {
   type VisualizationConfig,
   type VisualizationType,
 } from './config';
+import { isImageId } from './image-bytes';
+import { imagesExist, pruneImages } from './images';
 import { asText } from './text';
 
 /**
@@ -264,12 +266,17 @@ export type WidgetOptions = {
   requires?: string;
   /** The caption under a section heading or text block. */
   note?: string;
+  /** An image tile: what the picture shows, for readers who cannot see it. */
+  alt?: string;
+  /** An image tile: whole picture inside the tile, or fill the tile and crop. */
+  fit?: 'contain' | 'cover';
 };
 
 export type Widget = {
   id: string;
-  kind: 'visualization' | 'text';
+  kind: 'visualization' | 'text' | 'image';
   visualization: Visualization | null;
+  /** The text of a text tile; the id of the picture of an image tile. */
   text: string;
   /** Columns of the 12-column grid, 1 to 12. */
   width: number;
@@ -739,6 +746,13 @@ function parseWidgetOptions(input: unknown, where: string): WidgetOptions {
     options.title = raw.title.trim().slice(0, 200);
   if (typeof raw.note === 'string' && raw.note.trim())
     options.note = raw.note.trim().slice(0, 2_000);
+  if (typeof raw.alt === 'string' && raw.alt.trim())
+    options.alt = raw.alt.trim().slice(0, 500);
+  if (raw.fit !== undefined) {
+    if (raw.fit !== 'contain' && raw.fit !== 'cover')
+      throw badRequest(`${where}.options.fit must be contain or cover`);
+    options.fit = raw.fit;
+  }
   if (typeof raw.requires === 'string' && raw.requires) {
     if (!VAR_NAME.test(raw.requires))
       throw badRequest(`${where}.options.requires is not a variable name`);
@@ -783,8 +797,8 @@ export async function replaceWidgets(
       throw badRequest(`${where} must be an object`);
     const entry = raw as Record<string, unknown>;
     const kind = entry.kind;
-    if (kind !== 'visualization' && kind !== 'text') {
-      throw badRequest(`${where}.kind must be visualization or text`);
+    if (kind !== 'visualization' && kind !== 'text' && kind !== 'image') {
+      throw badRequest(`${where}.kind must be visualization, text or image`);
     }
     const width = Number(entry.width ?? 6);
     if (!Number.isInteger(width) || width < 1 || width > 12) {
@@ -800,7 +814,13 @@ export async function replaceWidgets(
       throw badRequest(`${where}.visualization must be a visualization id`);
     }
     const text =
-      kind === 'text' ? asText(entry.text ?? '').slice(0, 5_000) : '';
+      kind === 'text'
+        ? asText(entry.text ?? '').slice(0, 5_000)
+        : kind === 'image'
+          ? asText(entry.text ?? '')
+          : '';
+    if (kind === 'image' && !isImageId(text))
+      throw badRequest(`${where}.text must be an image id`);
     const options = parseWidgetOptions(entry.options, where);
     if (
       options.layout &&
@@ -836,6 +856,14 @@ export async function replaceWidgets(
       const missing = ids.find((id) => !found.has(id));
       if (missing) throw badRequest(`No visualization ${missing}`);
     }
+    const pictures = widgets.flatMap((widget) =>
+      widget.kind === 'image' ? [widget.text] : [],
+    );
+    if (pictures.length) {
+      const found = await imagesExist(pictures);
+      const missing = pictures.find((id) => !found.has(id));
+      if (missing) throw badRequest(`No image ${missing}`);
+    }
     await client.query(
       'DELETE FROM dashboard_widgets WHERE dashboard_id = $1',
       [dashboard.id],
@@ -862,6 +890,10 @@ export async function replaceWidgets(
       [dashboard.id],
     );
   });
+  // Uploads that no dashboard shows any more go with the next save.
+  await pruneImages().catch((error: unknown) =>
+    console.error('Could not prune unused images', error),
+  );
   const updated = await getDashboard(slug);
   if (!updated) throw new Error('dashboard vanished after update');
   return updated;

@@ -128,6 +128,32 @@ export async function exportDashboard(slug: string): Promise<Bundle> {
     [listNames],
   );
 
+  // The pictures of image tiles travel inside the bundle.
+  const pictureIds = [
+    ...new Set(
+      dashboards.flatMap((dashboard) =>
+        dashboard.widgets.flatMap((widget) =>
+          widget.kind === 'image' ? [widget.text] : [],
+        ),
+      ),
+    ),
+  ];
+  const pictures = new Map<string, { contentType: string; data: string }>();
+  if (pictureIds.length) {
+    const { rows: stored } = await db.query<{
+      id: string;
+      content_type: string;
+      data: Buffer;
+    }>('SELECT id, content_type, data FROM images WHERE id = ANY ($1)', [
+      pictureIds,
+    ]);
+    for (const row of stored)
+      pictures.set(row.id, {
+        contentType: row.content_type,
+        data: row.data.toString('base64'),
+      });
+  }
+
   const exported: BundleDashboard[] = dashboards.map((dashboard) => ({
     slug: dashboard.slug,
     title: dashboard.title,
@@ -144,7 +170,15 @@ export async function exportDashboard(slug: string): Promise<Bundle> {
             height: widget.height,
             options: widget.options,
           }
-        : {
+        : widget.kind === 'image'
+          ? {
+              kind: 'image' as const,
+              image: pictures.get(widget.text) ?? { contentType: '', data: '' },
+              width: widget.width,
+              height: widget.height,
+              options: widget.options,
+            }
+          : {
             kind: 'text' as const,
             text: widget.text,
             width: widget.width,

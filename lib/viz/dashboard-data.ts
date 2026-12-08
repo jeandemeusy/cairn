@@ -230,7 +230,8 @@ export async function dashboardData(
   );
   const widgets = await Promise.all(
     dashboard.widgets.map(async (widget): Promise<WidgetData> => {
-      if (widget.kind === 'text') return { id: widget.id, state: 'text' };
+      if (widget.kind === 'text' || widget.kind === 'image')
+        return { id: widget.id, state: 'text' };
       const required = widget.options.requires;
       if (required && !isSet(dashboard.variables, required, vars)) {
         return { id: widget.id, state: 'hidden' };
