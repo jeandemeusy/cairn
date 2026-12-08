@@ -6,6 +6,8 @@
  *
  *   cairn_t_app          the application database, owned by cairn_t
  *   cairn_t_charts       the role chart SQL logs in as, holding nothing
+ *   cairn_t_fragments    the role queries over stored fragments log in as,
+ *                        holding nothing until the app grants it a table
  *   cairn_t_jura/_dev    two Blokli indexes loaded from fixtures/blokli.sql
  *   cairn_t_ro           a role that can only SELECT them
  *   cairn_t_rw           a role that can also INSERT into `log`
@@ -51,6 +53,8 @@ export type TestDatabases = {
   appUrl: string;
   /** The login hand-written chart SQL runs as: it may hold nothing else. */
   chartsUrl: string;
+  /** The login queries over stored fragments run as: it may hold nothing else. */
+  fragmentsUrl: string;
   readOnly: { jura: string; dev: string };
   writable: string;
 };
@@ -84,12 +88,16 @@ export async function createTestDatabases(
       `${prefix}_ro`,
       `${prefix}_rw`,
       `${prefix}_charts`,
+      `${prefix}_fragments`,
     ]) {
       await client.query(`DROP ROLE IF EXISTS ${role}`);
     }
     await client.query(`CREATE ROLE ${prefix} LOGIN PASSWORD 'app'`);
     await client.query(
       `CREATE ROLE ${prefix}_charts LOGIN NOINHERIT PASSWORD 'charts'`,
+    );
+    await client.query(
+      `CREATE ROLE ${prefix}_fragments LOGIN NOINHERIT PASSWORD 'fragments'`,
     );
     await client.query(`CREATE ROLE ${prefix}_ro LOGIN PASSWORD 'ro'`);
     await client.query(`CREATE ROLE ${prefix}_rw LOGIN PASSWORD 'rw'`);
@@ -146,6 +154,12 @@ export async function createTestDatabases(
       `${prefix}_charts`,
       'charts',
     ),
+    fragmentsUrl: withDatabase(
+      adminUrl,
+      `${prefix}_app`,
+      `${prefix}_fragments`,
+      'fragments',
+    ),
     readOnly: {
       jura: withDatabase(adminUrl, `${prefix}_jura`, `${prefix}_ro`, 'ro'),
       dev: withDatabase(adminUrl, `${prefix}_dev`, `${prefix}_ro`, 'ro'),
@@ -200,6 +214,10 @@ export async function createDemoDatabases(
   networks: Array<{ id: string; seed: string; clients: number; head: number }>,
 ): Promise<{
   appUrl: string;
+  /** The login queries over stored fragments run as. */
+  fragmentsUrl: string;
+  /** Superuser access to a network's database, to change its data. */
+  adminUrl: (id: string) => string;
   networks: Array<{ id: string; url: string; exits: string[] }>;
 }> {
   if (!adminUrl) throw new Error('TEST_ADMIN_DATABASE_URL is not set');
@@ -216,11 +234,14 @@ export async function createDemoDatabases(
     for (const database of [`${prefix}_app`, ...databases]) {
       await client.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
     }
-    for (const role of [prefix, `${prefix}_ro`]) {
+    for (const role of [prefix, `${prefix}_ro`, `${prefix}_fragments`]) {
       await client.query(`DROP ROLE IF EXISTS ${role}`);
     }
     await client.query(`CREATE ROLE ${prefix} LOGIN PASSWORD 'app'`);
     await client.query(`CREATE ROLE ${prefix}_ro LOGIN PASSWORD 'ro'`);
+    await client.query(
+      `CREATE ROLE ${prefix}_fragments LOGIN NOINHERIT PASSWORD 'fragments'`,
+    );
     await client.query(`CREATE DATABASE ${prefix}_app OWNER ${prefix}`);
     await client.query(`
       DO $$ BEGIN
@@ -271,6 +292,13 @@ export async function createDemoDatabases(
   }
   return {
     appUrl: withDatabase(adminUrl, `${prefix}_app`, prefix, 'app'),
+    fragmentsUrl: withDatabase(
+      adminUrl,
+      `${prefix}_app`,
+      `${prefix}_fragments`,
+      'fragments',
+    ),
+    adminUrl: (id) => withDatabase(adminUrl, `${prefix}_${id}`),
     networks: out,
   };
 }
