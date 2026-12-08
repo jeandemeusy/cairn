@@ -8,6 +8,7 @@ import { asText } from '@/lib/viz/text';
 import { Tile, type Freshness, type PanelStatus } from '../tile';
 import { ago } from '../(studio)/time';
 import { WhyValue } from './why-value';
+import { placeholderData } from './placeholder';
 import {
   Missing,
   VisualizationBody,
@@ -161,7 +162,8 @@ export function WidgetTile({
   id,
   title,
   spec,
-  payload,
+  payload: received,
+  waiting,
   width,
   height,
   note,
@@ -194,6 +196,12 @@ export function WidgetTile({
   detailSources?: string;
   spec: ChartSpec;
   payload: WidgetPayload;
+  /**
+   * Says what must be chosen before this tile has anything to show: a filter
+   * it reads that is not set yet. The tile then shows empty, with this as its
+   * message, whatever the payload holds.
+   */
+  waiting?: string;
   width: number;
   height: number;
   note?: string;
@@ -201,6 +209,20 @@ export function WidgetTile({
   onExpand: (id: string | null) => void;
   onSelect?: (row: Record<string, unknown>) => void;
 }) {
+  const payload: WidgetPayload =
+    waiting && received.state !== 'private'
+      ? {
+          state: 'ok',
+          data: {
+            columns: [],
+            rows: [],
+            truncated: false,
+            pending: false,
+            networks: [],
+          },
+        }
+      : received;
+  const empty = waiting ?? 'No matching data. Try another filter or range.';
   if (payload.state === 'private') {
     // Laid out like any tile, so it lines up with its neighbours; its actions
     // are hidden (viz.css): there is nothing to enlarge or download.
@@ -237,10 +259,14 @@ export function WidgetTile({
   }
   const status = statusOf(payload);
   const data = payload.state === 'ok' ? payload.data : null;
-  const columns = data?.columns ?? [];
-  const rows = data?.rows ?? [];
-  const details = <WhyValue data={data} title={title} query={subtitle} source={source} vars={detailVars ?? {}} config={detailConfig} chart={spec.type === 'number' ? detailChart : undefined} network={detailNetwork} sources={detailSources} busy={busy} />;
-  const csv = data
+  // A tile waiting for a filter draws made-up rows, blurred and labelled.
+  const sample = waiting
+    ? placeholderData(spec.type, spec.encoding, spec.options)
+    : null;
+  const columns = sample?.columns ?? data?.columns ?? [];
+  const rows = sample?.rows ?? data?.rows ?? [];
+  const details = <WhyValue data={waiting ? null : data} title={title} query={subtitle} source={source} vars={detailVars ?? {}} config={detailConfig} chart={spec.type === 'number' ? detailChart : undefined} network={detailNetwork} sources={detailSources} busy={busy} />;
+  const csv = data && !waiting
     ? () => [
         columns.map((column) => column.name),
         ...rows.map((row) => row.map(asText)),
@@ -275,7 +301,27 @@ export function WidgetTile({
       columns,
       rows,
     );
-    const text = [data && !rows.length ? 'No matching data. Try another filter or range.' : derived, note].filter(Boolean).join(' · ');
+    const text = [data && !rows.length ? empty : derived, note].filter(Boolean).join(' · ');
+    if (waiting)
+      return (
+        <Tile
+          id={id}
+          className={`metric is-waiting ${className}`}
+          title={title}
+          figure={figure}
+          figureView={
+            <span className="tile-hidden-figure">
+              <span aria-hidden="true">{figure}</span>
+              <span className="tile-hidden-tag">{waiting}</span>
+            </span>
+          }
+          note={note ? <p>{note}</p> : undefined}
+          noteText={note}
+          menu
+          expanded={expanded}
+          onExpand={onExpand}
+        />
+      );
     return (
       <Tile
         id={id}
@@ -301,7 +347,7 @@ export function WidgetTile({
     payload.state === 'loading' ? (
       <Missing message="Loading…" height={height} />
     ) : data && !rows.length ? (
-      <Missing message="No matching data. Try another filter or range." height={height} />
+      <Missing message={empty} height={height} />
     ) : (
       <Chart
         spec={spec}
@@ -312,6 +358,32 @@ export function WidgetTile({
       />
     );
   const isTable = spec.type === 'table';
+  if (waiting) {
+    const veiled = (
+      <div className="tile-waiting">
+        <div className="tile-waiting-body" aria-hidden="true">
+          {body}
+        </div>
+        <p className="tile-hidden-label">
+          <strong>{waiting}</strong>
+        </p>
+      </div>
+    );
+    return (
+      <Tile
+        id={id}
+        className={`${isTable ? 'table-card' : 'service-chart'} is-waiting ${className}`}
+        title={title}
+        chart={isTable ? undefined : veiled}
+        note={note ? <p className="tile-note">{note}</p> : undefined}
+        menu
+        expanded={expanded}
+        onExpand={onExpand}
+      >
+        {isTable ? veiled : undefined}
+      </Tile>
+    );
+  }
   return (
     <Tile
       id={id}

@@ -20,6 +20,8 @@ type VisualizationWidgetProps = {
   /** Its query is being run, or its chart recomputed for new variables. */
   busy?: 'running' | 'updating';
   sources?: string;
+  /** What must be chosen first, when a filter it needs is not set: the tile is drawn blurred. */
+  waiting?: string;
 };
 
 /**
@@ -35,6 +37,7 @@ export const VisualizationWidget = memo(
     before.network === after.network &&
     before.busy === after.busy &&
     before.sources === after.sources &&
+    before.waiting === after.waiting &&
     Boolean(before.onLink) === Boolean(after.onLink) &&
     (before.expanded === before.widget.id) ===
       (after.expanded === after.widget.id) &&
@@ -57,6 +60,7 @@ function VisualizationWidgetTile({
   onLink,
   busy,
   sources,
+  waiting,
 }: VisualizationWidgetProps) {
   const link = widget.options.link;
   const onSelect =
@@ -99,6 +103,7 @@ function VisualizationWidgetTile({
         options: visualization.config.options,
       }}
       payload={payload ?? own}
+      waiting={waiting}
       subtitle={visualization.queryTitle}
       busy={busy}
       detailVars={Object.fromEntries([...readsOf(visualization)].map((name) => [name, vars[name]]))}
