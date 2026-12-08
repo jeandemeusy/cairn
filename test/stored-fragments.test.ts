@@ -153,6 +153,16 @@ describe(
       }
     };
 
+    const asApp = async <T>(work: (client: Client) => Promise<T>) => {
+      const client = new Client({ connectionString: databases.appUrl });
+      await client.connect();
+      try {
+        return await work(client);
+      } finally {
+        await client.end();
+      }
+    };
+
     before(async () => {
       databases = await createDemoDatabases('cairn_sf', [
         { id: 'jura', seed: 'jura', clients: 60, head: 46_000_000 },
@@ -299,6 +309,56 @@ describe(
           );
         } finally {
           await client.end();
+        }
+      });
+
+      it('grants the fragments role on many tables at once without failing', async () => {
+        for (let round = 0; round < 4; round += 1) {
+          const tables = Array.from(
+            { length: 12 },
+            (_, index) =>
+              `f_race${round}x${index}_${'0'.repeat(7)}${index.toString(16)}`,
+          );
+          // As the app role, which owns what it stores and so can grant on it.
+          await asApp(async (client) => {
+            for (const table of tables) {
+              await client.query(
+                `CREATE TABLE fragments.${table} AS SELECT 1 AS n`,
+              );
+            }
+          });
+          const settled = await Promise.allSettled(
+            tables.map((table) => lib.fragmentsDb.grantFragment(table)),
+          );
+          const failed = settled.filter(
+            (outcome) => outcome.status === 'rejected',
+          );
+          assert.equal(
+            failed.length,
+            0,
+            failed
+              .map((outcome) =>
+                String((outcome as PromiseRejectedResult).reason),
+              )
+              .join('; '),
+          );
+          const reader = new Client({ connectionString: fragmentsUrl });
+          await reader.connect();
+          try {
+            for (const table of tables) {
+              const { rows } = await reader.query(
+                `SELECT count(*)::int AS n FROM fragments.${table}`,
+              );
+              assert.equal(rows[0].n, 1, table);
+            }
+          } finally {
+            await reader.end();
+          }
+          await asApp(async (client) => {
+            for (const table of tables) {
+              await client.query(`DROP TABLE fragments.${table}`);
+            }
+          });
         }
       });
 

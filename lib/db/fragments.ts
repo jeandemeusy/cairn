@@ -4,7 +4,7 @@ import { Client } from 'pg';
 
 import { HttpError } from '../api/errors';
 import type { NetworkConfig } from '../networks';
-import { appDb } from './app';
+import { appDb, transaction } from './app';
 
 /**
  * The connection queries over stored fragments run on.
@@ -101,23 +101,32 @@ export function fragmentsRole(): Promise<string> {
   return role;
 }
 
+/**
+ * Held while a grant runs. Every grant rewrites the schema's access list, so
+ * two at once — refreshes run side by side, and on more than one replica —
+ * fail with "tuple concurrently updated"; taking turns avoids it.
+ */
+const GRANT_LOCK = 0x63_72_6e_66; // 'crnf'
+
 /** Lets the fragments role read one stored table, and only that one. */
 export async function grantFragment(table: string): Promise<void> {
   if (!/^f_[0-9a-z]+_[0-9a-f]{8}$/.test(table)) {
     throw new Error(`Not a fragment table name: ${table}`);
   }
   const role = await fragmentsRole();
-  const app = await appDb();
-  for (const statement of [
-    `GRANT USAGE ON SCHEMA ${FRAGMENTS_SCHEMA} TO %I`,
-    `GRANT SELECT ON ${FRAGMENTS_SCHEMA}.${table} TO %I`,
-  ]) {
-    const { rows } = await app.query<{ sql: string }>(
-      'SELECT format($1::text, $2::text) AS sql',
-      [statement, role],
-    );
-    await app.query(rows[0].sql);
-  }
+  await transaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock($1)', [GRANT_LOCK]);
+    for (const statement of [
+      `GRANT USAGE ON SCHEMA ${FRAGMENTS_SCHEMA} TO %I`,
+      `GRANT SELECT ON ${FRAGMENTS_SCHEMA}.${table} TO %I`,
+    ]) {
+      const { rows } = await client.query<{ sql: string }>(
+        'SELECT format($1::text, $2::text) AS sql',
+        [statement, role],
+      );
+      await client.query(rows[0].sql);
+    }
+  });
 }
 
 /** Forgets what was learned about the role. Tests only. */
