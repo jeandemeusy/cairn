@@ -144,6 +144,7 @@ referrer policy, `Cross-Origin-Opener-Policy` and, in production, HSTS
 | `CAIRN_FRAGMENT_REBUILD_SECONDS` | `86400` | Longest a stored fragment is refreshed incrementally before it is rebuilt in full. |
 | `CAIRN_CHART_CONCURRENCY` | `4` | Charts computed at once on a replica; more wait. |
 | `CAIRN_CHART_QUEUE` | `32` | Charts waiting their turn before more are refused with `429`. |
+| `CAIRN_CHART_CACHE_SECONDS` | `600` | How long a computed chart output is reused; a refreshed result is never hidden by it. |
 | `CAIRN_READ_RATE_LIMIT` | `300` | Requests a minute one address may make, signed out, for results, chart and dashboard data; then `429`. Per replica. |
 
 A query can set its own time limit and row cap under *Run limits* in its About

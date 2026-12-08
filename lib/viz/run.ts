@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 
 import type { PoolClient } from 'pg';
 
@@ -25,6 +25,7 @@ import {
 import { TYPES } from '../query/runner';
 import { segments } from '../query/scan';
 import type { QueryRecord } from '../query/store';
+import { chartCacheKey, isFresh } from './cache-ttl';
 import type { VisualizationConfig } from './config';
 import { MAX_ROWS, buildSql, type Column } from './transform';
 
@@ -38,13 +39,12 @@ import { MAX_ROWS, buildSql, type Column } from './transform';
  * connection of its own (lib/db/charts.ts), as a role that can read nothing
  * but the rows it is handed through a ticket for this run.
  *
- * Outputs are cached for a minute, keyed by the result tables they read: a
- * refresh writes new tables, so a new result is never hidden behind an old
- * cache entry.
+ * Outputs are cached (CAIRN_CHART_CACHE_SECONDS, default 10 minutes), keyed by
+ * the result tables they read: a refresh writes new tables, so a new result is
+ * never hidden behind an old cache entry.
  */
 
 const TIMEOUT_MS = 10_000;
-const CACHE_TTL_MS = 60_000;
 const CACHE_LIMIT = 500;
 
 export type VisualizationData = {
@@ -226,18 +226,14 @@ export async function runVisualization(options: {
     // that counts or splits by network reads the same columns whichever
     // network the viewer picks.
     const relation = storedRelation(located.tables, true);
-    const key = createHash('sha256')
-      .update(
-        JSON.stringify([
-          options.cacheKey ?? config,
-          located.tables.map((entry) => entry.table),
-          vars,
-          multi,
-        ]),
-      )
-      .digest('hex');
+    const key = chartCacheKey({
+      config: options.cacheKey ?? config,
+      tables: located.tables.map((entry) => entry.table),
+      vars,
+      multi,
+    });
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+    if (hit && isFresh(hit.at)) {
       return { ...hit.data, queryVersion: query.current?.version ?? null, networks: located.networks };
     }
 
