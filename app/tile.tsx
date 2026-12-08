@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactElement,
   type ReactNode,
@@ -433,6 +434,14 @@ function TileMenu({ children, label }: { children: ReactNode; label: string }) {
  * on the variant — a chart is a picture, everything else is its data — but where
  * the control lives and what it looks like does not.
  */
+/** The window's height, so an enlarged table can use all of it. */
+const watchViewport = (notify: () => void) => {
+  window.addEventListener('resize', notify);
+  return () => window.removeEventListener('resize', notify);
+};
+const viewportHeight = () => window.innerHeight;
+const SERVER_VIEWPORT = 800;
+
 export function Tile({
   id,
   title,
@@ -466,6 +475,13 @@ export function Tile({
   const [frameHeight, setFrameHeight] = useState<number | null>(null);
   const palette = usePalette();
   const open = expanded === id;
+  const viewport = useSyncExternalStore(
+    watchViewport,
+    viewportHeight,
+    () => SERVER_VIEWPORT,
+  );
+  // A table is for lots of rows: enlarged, it takes the whole window.
+  const wide = !chart && figure === undefined && isValidElement(children);
 
   useEffect(() => {
     const node = frame.current;
@@ -689,7 +705,7 @@ export function Tile({
       </dialog>}
       <dialog
         ref={dialog}
-        className="modal"
+        className={`modal${wide ? ' is-wide' : ''}`}
         aria-label={title}
         onClose={() => onExpand(null)}
       >
@@ -716,6 +732,10 @@ export function Tile({
               </div>
             ) : chart ? (
               cloneElement(chart, { height: 560 })
+            ) : wide ? (
+              cloneElement(children as ReactElement<{ height?: number }>, {
+                height: Math.max(320, viewport * 0.94 - 190),
+              })
             ) : (
               children
             )}

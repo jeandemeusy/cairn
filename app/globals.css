@@ -926,6 +926,11 @@ main {
   box-shadow: var(--shadow-pop);
 }
 
+.modal.is-wide {
+  width: 96vw;
+  max-height: 94vh;
+}
+
 .modal::backdrop {
   background: var(--overlay);
   backdrop-filter: blur(3px);

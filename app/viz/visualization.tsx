@@ -1089,7 +1089,6 @@ function Table({
   const [copied, setCopied] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
   const [capacity, setCapacity] = useState<number | null>(null);
-  const [compact, setCompact] = useState(false);
   const [sort, setSort] = useState<{
     column: number;
     direction: 'asc' | 'desc';
@@ -1153,10 +1152,10 @@ function Table({
       observer.observe(node.querySelector('table')!);
     measure();
     return () => observer.disconnect();
-  }, [columns, rows, current, size, height, overflow, compact]);
+  }, [columns, rows, current, size, height, overflow]);
   return (
     <div
-      className={`viz-table${compact ? ' is-dense' : ''}${overflow ? ' has-horizontal-overflow' : ''}`}
+      className={`viz-table${overflow ? ' has-horizontal-overflow' : ''}`}
       ref={tableRef}
       style={{ maxHeight: height }}
     >
@@ -1166,16 +1165,6 @@ function Table({
             ? 'Scroll horizontally to see all columns →'
             : 'Sort loaded rows by column'}
         </span>
-        <button
-          type="button"
-          aria-pressed={compact}
-          onClick={() => {
-            setCompact(!compact);
-            setPage(0);
-          }}
-        >
-          {compact ? 'Comfortable rows' : 'Compact rows'}
-        </button>
       </div>
       <table>
         <thead>
