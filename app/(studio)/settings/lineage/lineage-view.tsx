@@ -305,7 +305,8 @@ export function LineageView({ initialFocus }: { initialFocus?: string }) {
 
       {lineage && lineage.nodes.length > 0 && (
         <div className="lineage-bar">
-          <div className="lineage-kinds" role="group" aria-label="Show">
+          <fieldset className="lineage-kinds">
+            <legend className="sr-only">Show</legend>
             {COLUMNS.filter((column) =>
               lineage.nodes.some((entry) => entry.kind === column.kind),
             ).map((column) => {
@@ -328,7 +329,7 @@ export function LineageView({ initialFocus }: { initialFocus?: string }) {
                 </button>
               );
             })}
-          </div>
+          </fieldset>
           <label className="studio-check">
             <input
               type="checkbox"
