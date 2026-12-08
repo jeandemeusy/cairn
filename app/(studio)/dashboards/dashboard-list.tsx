@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Folder, LayoutDashboard, Plus } from 'lucide-react';
+import { Folder, Plus, Search } from 'lucide-react';
 
 import { api, ApiError, type DashboardRecord } from '../api';
+import { ItemCard } from '../item-card';
 import { useNav } from '../nav';
 import { useSession } from '../session';
 
@@ -22,7 +23,7 @@ const UPDATED = new Intl.DateTimeFormat('en', {
   year: 'numeric',
 });
 
-/** Home: every dashboard as a card, the bundled ones first. */
+/** Every dashboard as a card, by folder, the bundled ones first. */
 export function DashboardList() {
   const { user } = useSession();
   const { dashboardsChanged, dashboardsRevision } = useNav();
@@ -37,6 +38,7 @@ export function DashboardList() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [working, setWorking] = useState(false);
+  const [filter, setFilter] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -68,53 +70,48 @@ export function DashboardList() {
 
   const cards = (items: Summary[]) =>
     items.map((dashboard) => (
-      <div className="dashboard-card dashboard-folder-card" key={dashboard.id}>
-        <Link
-          href={`/dashboards/${dashboard.slug}`}
-          className="dashboard-card-link"
-        >
-          <span className="dashboard-card-head">
-            <LayoutDashboard size={16} aria-hidden="true" />
-            <strong>{dashboard.title}</strong>
-          </span>
-          {dashboard.description && <span>{dashboard.description}</span>}
-          <small>
-            {dashboard.charts} chart{dashboard.charts === 1 ? '' : 's'} ·
-            updated {UPDATED.format(new Date(dashboard.updatedAt))}
-            {dashboard.official && ' · from a bundle'}
-            {dashboard.visibility !== 'public' && (
-              <span className={`badge ${dashboard.visibility}`}>
-                {dashboard.visibility}
-              </span>
-            )}
-          </small>
-        </Link>
-        {user && (
-          <label className="dashboard-move">
-            Folder
-            <select
-              className="studio-input"
-              aria-label={`Move ${dashboard.title} to folder`}
-              value={dashboard.folderId ?? ''}
-              disabled={working}
-              onChange={(event) =>
-                void changeFolder(
-                  `/api/v1/dashboards/${encodeURIComponent(dashboard.slug)}/folder`,
-                  'PUT',
-                  { folderId: event.target.value || null },
-                )
-              }
-            >
-              <option value="">No folder</option>
-              {folders.map((folder) => (
-                <option key={folder.id} value={folder.id}>
-                  {folder.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
+      <ItemCard
+        key={dashboard.id}
+        href={`/dashboards/${dashboard.slug}`}
+        title={dashboard.title}
+        description={dashboard.description}
+        favorite={{ kind: 'dashboard', slug: dashboard.slug }}
+        badges={
+          dashboard.visibility !== 'public' ? (
+            <span className={`badge ${dashboard.visibility}`}>
+              {dashboard.visibility}
+            </span>
+          ) : undefined
+        }
+        meta={`${dashboard.charts} chart${dashboard.charts === 1 ? '' : 's'} · updated ${UPDATED.format(new Date(dashboard.updatedAt))}${dashboard.official ? ' · from a bundle' : ''}`}
+        extra={
+          user ? (
+            <label className="item-card-move">
+              <Folder size={13} aria-hidden="true" />
+              <select
+                className="studio-input"
+                aria-label={`Move ${dashboard.title} to folder`}
+                value={dashboard.folderId ?? ''}
+                disabled={working}
+                onChange={(event) =>
+                  void changeFolder(
+                    `/api/v1/dashboards/${encodeURIComponent(dashboard.slug)}/folder`,
+                    'PUT',
+                    { folderId: event.target.value || null },
+                  )
+                }
+              >
+                <option value="">No folder</option>
+                {folders.map((folder) => (
+                  <option key={folder.id} value={folder.id}>
+                    {folder.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : undefined
+        }
+      />
     ));
 
   const create = async (event: React.SubmitEvent<HTMLFormElement>) => {
@@ -134,6 +131,17 @@ export function DashboardList() {
     }
   };
 
+  const needle = filter.trim().toLowerCase();
+  const shown = (dashboards ?? []).filter(
+    (dashboard) =>
+      !needle ||
+      `${dashboard.title} ${dashboard.description ?? ''}`
+        .toLowerCase()
+        .includes(needle),
+  );
+  const inFolder = (id: string | null) =>
+    shown.filter((dashboard) => (dashboard.folderId ?? null) === id);
+
   return (
     <main className="studio-page">
       <header className="page-head">
@@ -144,140 +152,158 @@ export function DashboardList() {
             open a chart&rsquo;s title to see the query behind it.
           </p>
         </div>
+        {user && (
+          <form
+            className="landing-tools"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void changeFolder('/api/v1/dashboard-folders', 'POST', {
+                name: folderName,
+              });
+            }}
+          >
+            <input
+              className="studio-input"
+              aria-label="New folder name"
+              placeholder="New folder"
+              value={folderName}
+              onChange={(event) => setFolderName(event.target.value)}
+              required
+              maxLength={200}
+            />
+            <button className="studio-button" type="submit" disabled={working}>
+              <Plus size={15} /> Add
+            </button>
+          </form>
+        )}
       </header>
       {error && <p className="studio-error">{error}</p>}
       {dashboards === null && !error && (
         <p className="studio-muted">Loading…</p>
       )}
-      {user && (
-        <form
-          className="dashboard-folder-create"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void changeFolder('/api/v1/dashboard-folders', 'POST', {
-              name: folderName,
-            });
-          }}
-        >
+      {dashboards && dashboards.length > 5 && (
+        <label className="landing-filter">
+          <Search size={15} aria-hidden="true" />
           <input
-            className="studio-input"
-            aria-label="New folder name"
-            placeholder="Folder name"
-            value={folderName}
-            onChange={(event) => setFolderName(event.target.value)}
-            required
-            maxLength={200}
+            type="search"
+            aria-label="Filter dashboards"
+            placeholder="Filter dashboards"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
           />
-          <button className="studio-button" type="submit" disabled={working}>
-            <Plus size={15} /> New folder
-          </button>
-        </form>
+        </label>
       )}
       {dashboards &&
-        folders.map((folder) => (
-          <section key={folder.id} className="dashboard-folder">
-            <div className="dashboard-folder-heading">
-              {renaming === folder.id ? (
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void changeFolder(
-                      `/api/v1/dashboard-folders/${folder.id}`,
-                      'PATCH',
-                      { name: renameValue },
-                    );
-                  }}
-                >
-                  <input
-                    className="studio-input"
-                    aria-label="Folder name"
-                    value={renameValue}
-                    onChange={(event) => setRenameValue(event.target.value)}
-                    required
-                    maxLength={200}
-                  />
-                  <button
-                    className="studio-button"
-                    type="submit"
-                    disabled={working}
-                  >
-                    Save
-                  </button>
-                  <button
-                    className="studio-button"
-                    type="button"
-                    onClick={() => setRenaming(null)}
-                  >
-                    Cancel
-                  </button>
-                </form>
-              ) : (
-                <h2>
-                  <Folder size={19} aria-hidden="true" /> {folder.name}
-                </h2>
-              )}
-              {user && renaming !== folder.id && (
-                <div className="dashboard-folder-actions">
-                  <button
-                    className="studio-button"
-                    type="button"
-                    onClick={() => {
-                      setRenaming(folder.id);
-                      setRenameValue(folder.name);
+        folders.map((folder) => {
+          const items = inFolder(folder.id);
+          if (needle && !items.length) return null;
+          return (
+            <section key={folder.id} className="landing-section">
+              <div className="landing-section-head">
+                {renaming === folder.id ? (
+                  <form
+                    className="landing-tools"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void changeFolder(
+                        `/api/v1/dashboard-folders/${folder.id}`,
+                        'PATCH',
+                        { name: renameValue },
+                      );
                     }}
                   >
-                    Rename
-                  </button>
-                  <button
-                    className="studio-button"
-                    type="button"
-                    disabled={working}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Delete “${folder.name}”? Its dashboards will move out of the folder.`,
+                    <input
+                      className="studio-input"
+                      aria-label="Folder name"
+                      value={renameValue}
+                      onChange={(event) => setRenameValue(event.target.value)}
+                      required
+                      maxLength={200}
+                    />
+                    <button
+                      className="studio-button"
+                      type="submit"
+                      disabled={working}
+                    >
+                      Save
+                    </button>
+                    <button
+                      className="studio-button"
+                      type="button"
+                      onClick={() => setRenaming(null)}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <h2>
+                    <Folder size={16} aria-hidden="true" /> {folder.name}
+                    <span className="landing-count">{items.length}</span>
+                  </h2>
+                )}
+                {user && renaming !== folder.id && (
+                  <div className="landing-tools">
+                    <button
+                      className="landing-link"
+                      type="button"
+                      onClick={() => {
+                        setRenaming(folder.id);
+                        setRenameValue(folder.name);
+                      }}
+                    >
+                      Rename
+                    </button>
+                    <button
+                      className="landing-link"
+                      type="button"
+                      disabled={working}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Delete “${folder.name}”? Its dashboards will move out of the folder.`,
+                          )
                         )
-                      )
-                        void changeFolder(
-                          `/api/v1/dashboard-folders/${folder.id}`,
-                          'DELETE',
-                        );
-                    }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              )}
-            </div>
-            {dashboards.some(
-              (dashboard) => dashboard.folderId === folder.id,
-            ) ? (
-              <div className="dashboard-cards">
-                {cards(
-                  dashboards.filter(
-                    (dashboard) => dashboard.folderId === folder.id,
-                  ),
+                          void changeFolder(
+                            `/api/v1/dashboard-folders/${folder.id}`,
+                            'DELETE',
+                          );
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
                 )}
               </div>
-            ) : (
-              <p className="studio-muted">No dashboards in this folder yet.</p>
-            )}
-          </section>
-        ))}
+              {items.length ? (
+                <div className="landing-cards">{cards(items)}</div>
+              ) : (
+                <p className="studio-muted">
+                  No dashboards in this folder yet.
+                </p>
+              )}
+            </section>
+          );
+        })}
       {dashboards && (
-        <section className="dashboard-folder">
-          {folders.length > 0 && <h2>Other dashboards</h2>}
-          <div className="dashboard-cards">
-            {cards(dashboards.filter((dashboard) => !dashboard.folderId))}
-            {user && (
+        <section className="landing-section">
+          {folders.length > 0 && (
+            <div className="landing-section-head">
+              <h2>
+                Other dashboards
+                <span className="landing-count">{inFolder(null).length}</span>
+              </h2>
+            </div>
+          )}
+          <div className="landing-cards">
+            {cards(inFolder(null))}
+            {user && !needle && (
               <form
-                className="dashboard-card new-dashboard"
+                className="item-card new-item"
                 onSubmit={(event) => void create(event)}
               >
-                <span className="dashboard-card-head">
-                  <Plus size={16} aria-hidden="true" />
-                  <strong>New dashboard</strong>
-                </span>
+                <header className="item-card-head">
+                  <span className="item-card-kind">New dashboard</span>
+                </header>
                 <input
                   className="studio-input"
                   placeholder="Title"
@@ -307,19 +333,22 @@ export function DashboardList() {
                   type="submit"
                   disabled={creating}
                 >
-                  Create
+                  <Plus size={15} /> Create
                 </button>
               </form>
             )}
           </div>
         </section>
       )}
+      {needle && dashboards && shown.length === 0 && (
+        <p className="studio-muted">No dashboard matches “{filter}”.</p>
+      )}
       {dashboards?.length === 0 && (
         <p className="studio-muted">
           No dashboards yet.{' '}
           {user ? (
             <>
-              Create one above, or import one somebody shared as a bundle from{' '}
+              Create one with the form here, or import one somebody shared as a bundle from{' '}
               <Link href="/settings/bundles">Bundles</Link>.
             </>
           ) : (

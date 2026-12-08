@@ -45,6 +45,13 @@ const nextConfig: NextConfig = {
   // indicator would cover them.
   devIndicators: { position: 'bottom-right' },
 
+  // Lineage lives under Settings now; old links and bookmarks still land.
+  async redirects() {
+    return [
+      { source: '/lineage', destination: '/settings/lineage', permanent: true },
+    ];
+  },
+
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }];
   },

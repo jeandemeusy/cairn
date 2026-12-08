@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight } from 'lucide-react';
+import { ArrowUpRight, Lock } from 'lucide-react';
 
 import { LockedLink } from '../locked-link';
 import { useSession } from '../session';
@@ -16,16 +16,23 @@ export function SettingsCards() {
           <LockedLink
             key={page.href}
             href={page.href}
-            className="settings-card"
+            className="item-card settings-card"
             title={page.title}
             locked={locked}
           >
-            <span className="dashboard-card-head">
+            <span className="item-card-head">
               <page.icon size={16} aria-hidden="true" />
-              {page.title}
-              <ArrowRight className="card-arrow" size={15} aria-hidden="true" />
+              <span className="item-card-kind">
+                {page.editorOnly ? 'Editors' : 'Everyone'}
+              </span>
+              {locked && <Lock size={13} aria-hidden="true" />}
             </span>
-            <span>{page.text}</span>
+            <strong className="settings-card-title">{page.title}</strong>
+            <span className="item-card-text">{page.text}</span>
+            <span className="item-card-foot">
+              <span>{page.href.replace('/settings/', '')}</span>
+              <ArrowUpRight size={15} aria-hidden="true" />
+            </span>
           </LockedLink>
         );
       })}

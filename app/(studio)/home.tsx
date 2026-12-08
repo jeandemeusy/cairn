@@ -4,16 +4,24 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Clock3, LayoutDashboard, Search } from 'lucide-react';
 import { api, type DashboardRecord, type QuerySummary } from './api';
-import { Favorite, usePersonal, type PersonalItem } from './personal';
+import { ItemCard } from './item-card';
+import { usePersonal, type PersonalItem } from './personal';
 import { useSession } from './session';
 
-type Dashboard = Omit<DashboardRecord, 'widgets'> & { official: boolean };
+/** How many recently viewed items show before "Show all". */
+const RECENT_SHOWN = 5;
+
+type Dashboard = Omit<DashboardRecord, 'widgets'> & {
+  official: boolean;
+  charts?: number;
+};
 export function Home() {
   const { user } = useSession();
   const [dashboards, setDashboards] = useState<Dashboard[]>([]);
   const [queries, setQueries] = useState<QuerySummary[]>([]);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const [allRecent, setAllRecent] = useState(false);
   const favorites = usePersonal('favorites');
   const recent = usePersonal('recent');
   useEffect(() => {
@@ -40,51 +48,66 @@ export function Home() {
       live = false;
     };
   }, [user]);
-  const cards = (items: PersonalItem[]) =>
+  const find = (item: PersonalItem) =>
+    item.kind === 'dashboard'
+      ? dashboards.find((d) => d.slug === item.slug)
+      : queries.find((q) => q.slug === item.slug);
+  const cards = (items: PersonalItem[], showKind = true) =>
     items.flatMap((item) => {
-      const record =
-        item.kind === 'dashboard'
-          ? dashboards.find((d) => d.slug === item.slug)
-          : queries.find((q) => q.slug === item.slug);
+      const record = find(item);
       if (!record) return [];
+      const dashboard = item.kind === 'dashboard';
       return [
-        <div className="home-item" key={`${item.kind}:${item.slug}`}>
-          <span className="home-item-icon" aria-hidden="true">
-            {item.kind === 'dashboard' ? (
-              <LayoutDashboard size={18} />
-            ) : (
-              <Search size={18} />
-            )}
-          </span>
-          <div className="home-item-content">
-            <span className="home-item-kind">
-              {item.kind === 'dashboard' ? 'Dashboard' : 'Query'}
-            </span>
-            <Link
-              href={`/${item.kind === 'dashboard' ? 'dashboards' : 'queries'}/${item.slug}`}
-            >
-              <strong>{record.title}</strong>
-            </Link>
-            {record.description && <p>{record.description}</p>}
-            {item.kind === 'query' && 'refreshSeconds' in record && (
-              <small>
-                {record.refreshSeconds
-                  ? `Refreshes every ${record.refreshSeconds >= 60 ? `${Math.round(record.refreshSeconds / 60)} min` : `${record.refreshSeconds} sec`}`
-                  : 'Manual refresh'}
-                {record.version ? ` · v${record.version}` : ''}
-              </small>
-            )}
-          </div>
-          <Favorite item={item} />
-        </div>,
+        <ItemCard
+          key={`${item.kind}:${item.slug}`}
+          href={`/${dashboard ? 'dashboards' : 'queries'}/${item.slug}`}
+          kind={showKind ? (dashboard ? 'Dashboard' : 'Query') : undefined}
+          title={record.title}
+          description={record.description}
+          meta={
+            dashboard && 'charts' in record
+              ? `${record.charts} chart${record.charts === 1 ? '' : 's'}`
+              : !dashboard && 'refreshSeconds' in record
+              ? `${
+                  record.refreshSeconds
+                    ? `Refreshes every ${record.refreshSeconds >= 60 ? `${Math.round(record.refreshSeconds / 60)} min` : `${record.refreshSeconds} sec`}`
+                    : 'Manual refresh'
+                }${record.version ? ` · v${record.version}` : ''}`
+              : undefined
+          }
+          favorite={item}
+        />,
       ];
     });
+  const recentRows = recent.flatMap((item) => {
+    const record = find(item);
+    if (!record) return [];
+    const dashboard = item.kind === 'dashboard';
+    return [
+      <li key={`${item.kind}:${item.slug}`}>
+        <Link href={`/${dashboard ? 'dashboards' : 'queries'}/${item.slug}`}>
+          {dashboard ? (
+            <LayoutDashboard size={15} aria-hidden="true" />
+          ) : (
+            <Search size={15} aria-hidden="true" />
+          )}
+          <span className="recent-title">{record.title}</span>
+          <span className="recent-kind">{dashboard ? 'Dashboard' : 'Query'}</span>
+        </Link>
+      </li>,
+    ];
+  });
   const favoriteCards = cards(favorites);
-  const recentCards = cards(recent);
   const suggested = cards(
     dashboards.map((d) => ({ kind: 'dashboard', slug: d.slug })),
+    false,
   );
   const queryCount = queries.filter((q) => q.kind === 'query').length;
+  const stats = [
+    { label: 'Dashboards', value: dashboards.length, href: '/dashboards' },
+    { label: 'Saved queries', value: queryCount, href: '/queries' },
+    { label: 'Favorites', value: favoriteCards.length, href: undefined },
+  ];
   return (
     <main className="studio-page">
       <header className="page-head">
@@ -99,68 +122,77 @@ export function Home() {
       {!loaded && <p className="studio-muted">Loading…</p>}
       {loaded && !error && (
         <>
-          <div className="home-sections">
-            <section className="home-section">
-              <div className="home-section-head">
-                <div>
-                  <h2>Favorites</h2>
-                  <p>
-                    Keep the dashboards and queries you use most within reach.
-                  </p>
-                </div>
-              </div>
-              {favoriteCards.length ? (
-                <div className="home-cards">{favoriteCards}</div>
-              ) : (
+          <div className="landing-stats">
+            {stats.map((stat) => {
+              const inner = (
                 <>
-                  <p className="home-hint">
-                    Choose a dashboard to get started. You can also favorite
-                    queries when you open them.
-                  </p>
-                  {suggested.length ? (
-                    <div className="home-cards">{suggested}</div>
-                  ) : (
-                    <p className="studio-muted">No dashboards available yet.</p>
+                  <span>{stat.label}</span>
+                  <strong>{stat.value}</strong>
+                  {stat.href && <ArrowRight size={15} aria-hidden="true" />}
+                </>
+              );
+              return stat.href ? (
+                <Link className="landing-stat" href={stat.href} key={stat.label}>
+                  {inner}
+                </Link>
+              ) : (
+                <div className="landing-stat" key={stat.label}>
+                  {inner}
+                </div>
+              );
+            })}
+          </div>
+          <div className="landing-columns">
+            <section className="landing-section">
+              <div className="landing-section-head">
+                <h2>{favoriteCards.length ? 'Favorites' : 'Dashboards'}</h2>
+                <Link className="landing-more" href="/dashboards">
+                  Browse all <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              </div>
+              <p className="landing-hint">
+                {favoriteCards.length
+                  ? 'The dashboards and queries you keep within reach.'
+                  : 'Choose a dashboard to get started. Star the ones you use most and they will wait for you here.'}
+              </p>
+              {(favoriteCards.length ? favoriteCards : suggested).length ? (
+                <div className="landing-cards">
+                  {favoriteCards.length ? favoriteCards : suggested}
+                </div>
+              ) : (
+                <p className="studio-muted">No dashboards available yet.</p>
+              )}
+            </section>
+            <aside className="landing-section">
+              <div className="landing-section-head">
+                <h2>Recently viewed</h2>
+              </div>
+              <p className="landing-hint">On this browser.</p>
+              {recentRows.length ? (
+                <>
+                  <ul className={`recent-list${allRecent ? ' all' : ''}`}>
+                    {allRecent ? recentRows : recentRows.slice(0, RECENT_SHOWN)}
+                  </ul>
+                  {recentRows.length > RECENT_SHOWN && (
+                    <button
+                      type="button"
+                      className="landing-link recent-toggle"
+                      onClick={() => setAllRecent(!allRecent)}
+                    >
+                      {allRecent
+                        ? 'Show fewer'
+                        : `Show all ${recentRows.length}`}
+                    </button>
                   )}
                 </>
+              ) : (
+                <div className="landing-empty">
+                  <Clock3 size={18} aria-hidden="true" />
+                  <strong>Nothing viewed yet</strong>
+                  <span>Open a dashboard or query and it will appear here.</span>
+                </div>
               )}
-              <Link className="home-more" href="/dashboards">
-                Browse dashboards <ArrowRight size={15} />
-              </Link>
-            </section>
-            <div className="home-side">
-              <section className="home-section">
-                <div className="home-section-head">
-                  <div>
-                    <h2>Recently viewed</h2>
-                    <p>Your latest dashboards and queries, on this browser.</p>
-                  </div>
-                </div>
-                {recentCards.length ? (
-                  <div className="home-cards">{recentCards}</div>
-                ) : (
-                  <div className="home-empty">
-                    <Clock3 size={20} />
-                    <strong>Nothing viewed yet</strong>
-                    <span>
-                      Open a dashboard or query and it will appear here.
-                    </span>
-                  </div>
-                )}
-              </section>
-              <section className="home-query-summary">
-                <div>
-                  <h2>Queries</h2>
-                  <p>
-                    {queryCount} saved {queryCount === 1 ? 'query' : 'queries'}{' '}
-                    available to explore.
-                  </p>
-                </div>
-                <Link className="studio-button" href="/queries">
-                  Browse queries <ArrowRight size={15} />
-                </Link>
-              </section>
-            </div>
+            </aside>
           </div>
         </>
       )}

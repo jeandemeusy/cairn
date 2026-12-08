@@ -88,7 +88,7 @@ function pages(editor: boolean): Item[] {
     page('/', 'Home', 'Every dashboard'),
     page('/queries', 'Queries', 'Every saved query'),
     ...(editor ? [page('/queries/new', 'New query')] : []),
-    page('/lineage', 'Lineage', 'What reads what'),
+    page('/settings/lineage', 'Lineage', 'What reads what'),
     page('/guide', 'Guide', 'How Cairn works, and questions'),
     page('/settings', 'Settings'),
     ...(editor

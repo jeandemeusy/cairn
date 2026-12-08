@@ -469,7 +469,7 @@ export default function GuidePage() {
               chart, fragment and table, plus these sections.
             </p>
             <p>
-              <Link href="/lineage">Lineage</Link> lays everything out in the
+              <Link href="/settings/lineage">Lineage</Link> lays everything out in the
               direction data flows: tables, fragments, queries, charts,
               dashboards. Pick an item to light up what it is made from and what
               would change with it, before you edit a fragment or retire a
@@ -600,7 +600,7 @@ export default function GuidePage() {
               <p>
                 Every query that uses it, directly or through another fragment,
                 and the charts drawn from them. Its About panel lists them, and{' '}
-                <Link href="/lineage">Lineage</Link> shows the whole chain.
+                <Link href="/settings/lineage">Lineage</Link> shows the whole chain.
               </p>
             </Question>
           </Section>
