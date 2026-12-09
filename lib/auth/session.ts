@@ -17,11 +17,19 @@ import { parseHash, verifyNothing, verifyPassword } from './password';
  * field, not reworking this module.
  */
 
+/** What an account may do: a viewer reads, an editor edits, an admin also manages accounts. */
+export type Role = 'viewer' | 'editor' | 'admin';
+
 export type Principal = {
   userId: string;
   username: string;
-  role: 'editor' | 'admin';
+  role: Role;
 };
+
+/** Whether the account may change stored state. A viewer may not. */
+export function canEdit(principal: Pick<Principal, 'role'>): boolean {
+  return principal.role !== 'viewer';
+}
 
 export type Credentials = { username?: string; password: string };
 

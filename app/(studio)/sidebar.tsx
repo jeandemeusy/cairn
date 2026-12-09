@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   Database,
@@ -17,16 +17,16 @@ import {
   Settings,
   X,
   type LucideIcon,
-} from "lucide-react";
+} from 'lucide-react';
 
-import { Logo } from "../logo";
-import { StyleSwitch, ThemeSwitch } from "../style";
-import { api } from "./api";
-import { SearchButton } from "./search";
-import { setFolded, useFolded, useNav } from "./nav";
-import { useSession } from "./session";
-import { LockedLink } from "./locked-link";
-import { SETTINGS_PAGES } from "./settings/settings-pages";
+import { Logo } from '../logo';
+import { StyleSwitch, ThemeSwitch } from '../style';
+import { api } from './api';
+import { SearchButton } from './search';
+import { setFolded, useFolded, useNav } from './nav';
+import { useSession } from './session';
+import { LockedLink } from './locked-link';
+import { SETTINGS_PAGES } from './settings/settings-pages';
 
 /**
  * The studio's navigation: home, every dashboard (with the sections of the
@@ -62,7 +62,7 @@ function NavLink({
   return (
     <LockedLink
       href={href}
-      className={`nav-link ${className ?? ""}`}
+      className={`nav-link ${className ?? ''}`}
       title={label}
       onClick={onNavigate}
       locked={locked}
@@ -77,11 +77,11 @@ function NavLink({
 /** The section of the dashboard currently in view, for the highlight. */
 function useActiveSection(ids: string[]): string | null {
   const [active, setActive] = useState<string | null>(null);
-  const key = ids.join("|");
+  const key = ids.join('|');
   useEffect(() => {
     if (!key) return;
     const targets = key
-      .split("|")
+      .split('|')
       .map((id) => document.getElementById(id))
       .filter((node): node is HTMLElement => node !== null);
     if (!targets.length) return;
@@ -97,7 +97,7 @@ function useActiveSection(ids: string[]): string | null {
         const first = [...visible.entries()].sort((a, b) => a[1] - b[1])[0];
         if (first) setActive(first[0]);
       },
-      { rootMargin: "0px 0px -55% 0px" },
+      { rootMargin: '0px 0px -55% 0px' },
     );
     for (const target of targets) observer.observe(target);
     return () => observer.disconnect();
@@ -108,7 +108,7 @@ function useActiveSection(ids: string[]): string | null {
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, signOut } = useSession();
+  const { user, member, signOut } = useSession();
   const { dashboard, dashboardsRevision } = useNav();
   const folded = useFolded();
   const [open, setOpen] = useState(false);
@@ -120,10 +120,10 @@ export function Sidebar() {
 
   useEffect(() => {
     let live = true;
-    api<{ dashboards: DashboardLink[] }>("/api/v1/dashboards")
+    api<{ dashboards: DashboardLink[] }>('/api/v1/dashboards')
       .then(({ dashboards: list }) => live && setDashboards(list))
       .catch(() => live && setDashboards([]));
-    api<{ folders: DashboardFolder[] }>("/api/v1/dashboard-folders")
+    api<{ folders: DashboardFolder[] }>('/api/v1/dashboard-folders')
       .then(({ folders: list }) => live && setFolders(list))
       .catch(() => live && setFolders([]));
     return () => {
@@ -134,17 +134,17 @@ export function Sidebar() {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === 'Escape') setOpen(false);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
   const close = () => setOpen(false);
   const within = (prefix: string) =>
     pathname === prefix || pathname.startsWith(`${prefix}/`);
-  const currentDashboard = pathname.startsWith("/dashboards/")
-    ? decodeURIComponent(pathname.split("/")[2] ?? "")
+  const currentDashboard = pathname.startsWith('/dashboards/')
+    ? decodeURIComponent(pathname.split('/')[2] ?? '')
     : null;
 
   const dashboardLink = (entry: DashboardLink) => {
@@ -167,7 +167,7 @@ export function Sidebar() {
                   href={`#${section.id}`}
                   className="nav-section"
                   aria-current={
-                    activeSection === section.id ? "location" : undefined
+                    activeSection === section.id ? 'location' : undefined
                   }
                   onClick={close}
                 >
@@ -202,7 +202,7 @@ export function Sidebar() {
 
       <aside
         id="studio-sidebar"
-        className={`sidebar ${folded ? "folded" : ""} ${open ? "open" : ""}`}
+        className={`sidebar ${folded ? 'folded' : ''} ${open ? 'open' : ''}`}
         aria-label="Navigation"
       >
         <div className="sidebar-head">
@@ -229,7 +229,7 @@ export function Sidebar() {
                 href="/"
                 icon={House}
                 label="Home"
-                active={pathname === "/"}
+                active={pathname === '/'}
                 onNavigate={close}
               />
             </li>
@@ -238,10 +238,10 @@ export function Sidebar() {
                 href="/dashboards"
                 icon={LayoutDashboard}
                 label="Dashboards"
-                active={pathname === "/dashboards"}
+                active={pathname === '/dashboards'}
                 onNavigate={close}
               />
-              {within("/dashboards") && (
+              {within('/dashboards') && (
                 <ul className="nav-children">
                   {folders.map((folder) => {
                     const entries =
@@ -285,7 +285,7 @@ export function Sidebar() {
                 href="/queries"
                 icon={Database}
                 label="Queries"
-                active={within("/queries")}
+                active={within('/queries')}
                 onNavigate={close}
               />
             </li>
@@ -294,10 +294,10 @@ export function Sidebar() {
                 href="/settings"
                 icon={Settings}
                 label="Settings"
-                active={pathname === "/settings"}
+                active={pathname === '/settings'}
                 onNavigate={close}
               />
-              {within("/settings") && (
+              {within('/settings') && (
                 <ul className="nav-children">
                   {SETTINGS_PAGES.map((page) => (
                     <li key={page.href}>
@@ -319,7 +319,7 @@ export function Sidebar() {
                 href="/guide"
                 icon={BookOpen}
                 label="Guide"
-                active={within("/guide")}
+                active={within('/guide')}
                 onNavigate={close}
               />
             </li>
@@ -331,7 +331,7 @@ export function Sidebar() {
             <StyleSwitch />
             <ThemeSwitch />
           </div>
-          {user === undefined ? null : user ? (
+          {member === undefined ? null : member ? (
             <button
               type="button"
               className="nav-link"
@@ -356,7 +356,7 @@ export function Sidebar() {
             type="button"
             className="nav-link sidebar-fold"
             aria-pressed={folded}
-            title={folded ? "Expand the sidebar" : "Fold the sidebar"}
+            title={folded ? 'Expand the sidebar' : 'Fold the sidebar'}
             onClick={() => setFolded(!folded)}
           >
             {folded ? (
@@ -364,7 +364,7 @@ export function Sidebar() {
             ) : (
               <PanelLeftClose size={16} aria-hidden="true" />
             )}
-            <span>{folded ? "Expand" : "Fold"}</span>
+            <span>{folded ? 'Expand' : 'Fold'}</span>
           </button>
         </div>
       </aside>

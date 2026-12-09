@@ -11,6 +11,12 @@ and ends every session. Underneath it is one `editor` account in a `users`
 table — sessions, authorship and rate limiting all key on a user — so more
 editors are more rows, not a redesign.
 
+An account has one of three roles. A **viewer** signs in and reads but cannot
+edit: every route that changes stored state or runs SQL refuses them with a
+403, and for now they see what a signed-out reader sees. An **editor** edits.
+An **admin** is an editor who also manages accounts. The account the
+environment variable manages is an admin.
+
 Sessions are `HttpOnly`, `SameSite=Strict` cookies (`__Host-` and `Secure` in
 production) backed by the database, so every replica honours them. Ten failed
 logins from one address, or two hundred from everywhere, in 15 minutes locks
