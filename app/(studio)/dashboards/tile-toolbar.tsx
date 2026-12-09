@@ -15,6 +15,8 @@ export function TileToolbar({
   onPointerEnd,
   onPointerCancel,
   onMove,
+  onCancelMove,
+  onMoveEnd,
   onSettings,
   onDuplicate,
   onCopy,
@@ -26,7 +28,9 @@ export function TileToolbar({
   onPointerMove: (event: React.PointerEvent<HTMLButtonElement>) => void;
   onPointerEnd: (event: React.PointerEvent<HTMLButtonElement>) => void;
   onPointerCancel: () => void;
-  onMove?: (direction: 'left' | 'right' | 'up' | 'down') => void;
+  onMove?: (direction: 'left' | 'right' | 'up' | 'down', resize: boolean) => void;
+  onCancelMove?: () => void;
+  onMoveEnd?: () => void;
   onSettings?: () => void;
   onDuplicate: () => void;
   onCopy: () => void;
@@ -37,13 +41,21 @@ export function TileToolbar({
       <button
         type="button"
         className="tile-tool grip"
-        aria-label={`Move ${label}: drag, or use the arrow keys`}
+        aria-label={`Move ${label}: drag, or use the arrow keys; shift and arrows resize, Escape cancels`}
         title="Drag to move"
         onPointerDown={onPointerStart}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerCancel}
+        onBlur={onMoveEnd}
         onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            if (onCancelMove) {
+              event.preventDefault();
+              onCancelMove();
+            }
+            return;
+          }
           if (!onMove) return;
           const direction = {
             ArrowLeft: 'left',
@@ -53,7 +65,7 @@ export function TileToolbar({
           }[event.key] as 'left' | 'right' | 'up' | 'down' | undefined;
           if (!direction) return;
           event.preventDefault();
-          onMove(direction);
+          onMove(direction, event.shiftKey);
         }}
       >
         <GripVertical size={14} aria-hidden="true" />

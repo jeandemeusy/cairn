@@ -32,6 +32,8 @@ import {
 import { asText } from '@/lib/viz/text';
 import { normalizeVariableValue } from '@/lib/viz/variable-value';
 import {
+  describeMove,
+  describeResize,
   gridRows,
   gridTileHeight,
   compactGridBoxes,
@@ -211,6 +213,8 @@ export function DashboardView({
   } | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const keyOrigin = useRef<{ id: string; draft: DraftWidget[] | null } | null>(null);
   // Dense grid rows need to reflect the tile's actual rendered chrome: legends,
   // notes and wrapped section text vary, so a height estimate can overlap them.
   const tileNodes = useRef(new Map<string, HTMLElement>());
@@ -907,6 +911,7 @@ export function DashboardView({
             : widget;
         }) ?? current,
     );
+    return compacted;
   };
   const beginSpatialDrag = (
     id: string,
@@ -961,7 +966,47 @@ export function DashboardView({
         : direction === 'down'
           ? gridSize.step
           : 0);
-    applyGrid(moveGridBox(snapshot.boxes, id, column, row));
+    const placed = applyGrid(moveGridBox(snapshot.boxes, id, column, row)).find(
+      (entry) => entry.id === id,
+    );
+    if (placed) setAnnouncement(describeMove(placed, gridSize.step));
+  };
+  // Keyboard editing from a tile's grip: arrows move, shift+arrows resize,
+  // Escape puts the tile back where it was when the first key was pressed.
+  const keyboardEdit = (
+    widget: DraftWidget,
+    direction: 'left' | 'right' | 'up' | 'down',
+    index: number,
+    resize: boolean,
+  ) => {
+    if (!keyOrigin.current || keyOrigin.current.id !== widget.id)
+      keyOrigin.current = { id: widget.id, draft };
+    if (!resize) return moveSpatial(widget.id, direction, index);
+    const snapshot = snapshotGrid(widget.id);
+    const box = snapshot?.boxes.find((entry) => entry.id === widget.id);
+    if (!snapshot || !box) return;
+    const dx = direction === 'left' ? -1 : direction === 'right' ? 1 : 0;
+    const dy = direction === 'up' ? -1 : direction === 'down' ? 1 : 0;
+    const width = Math.min(12, Math.max(1, widget.width + dx));
+    const rows = Math.max(1, Math.round(box.height / gridSize.step) + dy);
+    box.width = responsiveSpan(width, window.innerWidth);
+    box.height = rows * gridSize.step;
+    const resized = applyGrid(
+      moveGridBox(snapshot.boxes, widget.id, box.column, box.row),
+      {
+        id: widget.id,
+        width,
+        height: Math.min(1200, Math.max(80, widget.height + dy * gridSize.step)),
+      },
+    ).find((entry) => entry.id === widget.id);
+    if (resized) setAnnouncement(describeResize(resized, gridSize.step));
+  };
+  const cancelKeyboardEdit = () => {
+    const origin = keyOrigin.current;
+    if (!origin) return;
+    keyOrigin.current = null;
+    setDraft(origin.draft);
+    setAnnouncement('Cancelled, tile back where it was');
   };
   const resizeSpatial = (
     widget: DraftWidget,
@@ -1341,6 +1386,9 @@ export function DashboardView({
         onChange={(name, value) => setVar(name, value)}
       />
 
+      <output className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </output>
       <div
         className={`grid-frame${dragging ? ' dragging' : ''}`}
         style={{ '--grid-step': `${gridSize.step}px` } as React.CSSProperties}
@@ -1373,7 +1421,9 @@ export function DashboardView({
                 onPointerMove={updateSpatialDrag}
                 onPointerEnd={finishSpatialDrag}
                 onPointerCancel={endDrag}
-                onMove={(direction) => moveSpatial(widget.id, direction, index)}
+                onMove={(direction, resize) => keyboardEdit(widget, direction, index, resize)}
+                onCancelMove={cancelKeyboardEdit}
+                onMoveEnd={() => (keyOrigin.current = null)}
                 onSettings={
                   widget.kind === 'visualization'
                     ? () => {
