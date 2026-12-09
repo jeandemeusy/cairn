@@ -32,6 +32,22 @@ whoever deploys and develops it.
 
 ```bash
 npm ci
+npm run dev:demo   # database, demo index, .env.local and the example bundle
+npm run dev
+```
+
+`dev:demo` starts the local PostgreSQL (or reuses it), rebuilds a made-up
+Blokli index as the data source `piz-palu-prod`, writes `.env.local` with a
+random editor password it prints, and imports
+[`examples/bundles/gnosis-vpn.json`](./examples/bundles/gnosis-vpn.json). It
+never overwrites an existing `.env.local`: it prints the lines to add instead.
+Open <http://localhost:3000/> and sign in with the printed password. A database
+variable exported in your shell overrides `.env.local`; both `dev:demo` and
+the app warn about it, naming the variable.
+
+To set it up by hand instead:
+
+```bash
 npm run dev:db -- --blokli   # a local PostgreSQL, with a made-up Blokli index to query
 npm run hash-password        # choose the editor password; prints its hash
 ```
@@ -42,7 +58,7 @@ Put what `dev:db` prints, and the hash, in `.env.local`:
 APP_DATABASE_URL=postgresql://cairn:…@127.0.0.1:54329/cairn
 APP_CHARTS_DATABASE_URL=postgresql://cairn_charts:…@127.0.0.1:54329/cairn
 APP_FRAGMENTS_DATABASE_URL=postgresql://cairn_fragments:…@127.0.0.1:54329/cairn
-DATA_SOURCES='[{"id":"demo","label":"Demo","databaseUrl":"postgresql://blokli_reader:…@127.0.0.1:54329/blokli_demo"}]'
+DATA_SOURCES='[{"id":"piz-palu-prod","label":"Demo (piz-palu-prod)","databaseUrl":"postgresql://blokli_reader:…@127.0.0.1:54329/blokli_demo"}]'
 CAIRN_EDITOR_PASSWORD_HASH=scrypt:15:8:1:…
 ```
 
