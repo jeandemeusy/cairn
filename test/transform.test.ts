@@ -140,6 +140,20 @@ describe('dashboard variables', () => {
       /showLabel/,
     );
   });
+
+  it('keeps a hidden variable and rejects a non-boolean flag', () => {
+    const [hidden, shown] = parseVariables([
+      { name: 'secret', type: 'text', hidden: true, default: 'abc' },
+      { name: 'plain', type: 'text', hidden: false },
+    ]);
+    assert.equal(hidden.hidden, true);
+    assert.equal(hidden.default, 'abc');
+    assert.equal(shown.hidden, undefined);
+    assert.throws(
+      () => parseVariables([{ name: 'bad', type: 'text', hidden: 'yes' }]),
+      /hidden/,
+    );
+  });
   it('keeps labels only for options that exist', () => {
     const [range] = parseVariables([
       {
