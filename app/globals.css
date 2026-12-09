@@ -117,8 +117,8 @@
   /* Controls and cards, as the dashboard editor draws them: soft corners, a
      faint tint on hover, a ring on focus, and a lifted shadow for anything
      that floats over the page (menus, drawers, pickers). */
-  --radius-control: 9px;
-  --radius-card: 14px;
+  --radius-control: 6px;
+  --radius-card: 10px;
   --hover: color-mix(in srgb, var(--ink) 6%, transparent);
   --pressed: color-mix(in srgb, var(--ink) 8%, transparent);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--ink) 10%, transparent);
@@ -254,14 +254,14 @@ main {
   padding: 3px;
   min-inline-size: 0;
   border: var(--control-border) solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
 }
 
 .style-switch button {
   padding: 4px 11px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -290,7 +290,7 @@ main {
   padding: 3px;
   min-inline-size: 0;
   border: var(--control-border) solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
 }
 
@@ -301,7 +301,7 @@ main {
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: none;
   color: var(--muted);
   cursor: pointer;
@@ -402,14 +402,14 @@ main {
   padding: 3px;
   min-inline-size: 0;
   border: var(--control-border) solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 
 .network-switch button {
   padding: 5px 12px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: none;
   color: var(--muted);
   font: inherit;

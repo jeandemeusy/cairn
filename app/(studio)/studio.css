@@ -1102,7 +1102,7 @@ textarea.studio-input {
 .fragment-list .list-parts button {
   padding: 1px 6px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: max(var(--radius-control) - 2px, 0px);
   color: var(--muted);
   font-family: var(--font-sans);
   font-size: 10px;
@@ -1209,7 +1209,7 @@ textarea.studio-input {
   min-height: 28px;
   padding: 3px 10px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font-family: var(--font-sans);
@@ -1503,14 +1503,14 @@ button.chip {
   margin: 0;
   padding: 2px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
 }
 
 .segmented button {
   padding: 4px 12px;
   border: 0;
-  border-radius: 999px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -1908,7 +1908,7 @@ button.chip {
   max-width: 240px;
   padding: 7px 14px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -2956,7 +2956,7 @@ button.chip {
   min-height: 0;
   padding: 1px 2px 1px 8px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -3966,7 +3966,7 @@ a.settings-card {
   gap: 6px;
   padding: 3px 4px 3px 10px;
   border: var(--control-border) solid var(--ink);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--yellow);
   color: #171717;
   font-size: 12px;
@@ -5943,7 +5943,7 @@ a.settings-card {
   min-height: 28px;
   padding: 0 11px;
   border: var(--control-border) solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -6524,7 +6524,7 @@ a.settings-card {
 .plan-action {
   justify-self: start;
   padding: 1px 8px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
   color: var(--muted);
   font-size: 11px;
