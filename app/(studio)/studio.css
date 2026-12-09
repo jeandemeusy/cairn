@@ -7646,3 +7646,90 @@ a.settings-card {
   align-items: center;
   gap: 8px;
 }
+
+.account-add {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 18px 20px;
+}
+
+.account-add label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.account-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.account-links {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 18px 20px;
+}
+
+.account-links h2,
+.account-audit h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.account-links ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-links li {
+  display: grid;
+  grid-template-columns: minmax(0, 12em) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-list {
+  margin-bottom: 20px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.account-list .query-table {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.account-list .query-table td {
+  vertical-align: middle;
+}
+
+.account-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.account-audit {
+  padding: 16px 20px;
+}
+
+.account-audit ul {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.account-audit time {
+  color: var(--muted);
+}

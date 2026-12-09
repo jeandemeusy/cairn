@@ -307,7 +307,11 @@ export function Sidebar() {
                         label={page.title}
                         active={within(page.href)}
                         onNavigate={close}
-                        locked={page.editorOnly && user === null}
+                        locked={
+                          page.adminOnly
+                            ? member?.role !== 'admin'
+                            : page.editorOnly && user === null
+                        }
                       />
                     </li>
                   ))}

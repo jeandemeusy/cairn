@@ -7,9 +7,9 @@ export const dynamic = 'force-dynamic';
 /**
  * Signs in.
  *
- * `{ "password": "…" }` signs in as the single `editor` account. A `username`
- * is accepted too, so the form only has to grow a field once there are more
- * accounts.
+ * `{ "username": "<email>", "password": "…" }` signs in as that account.
+ * `{ "password": "…" }` alone signs in as the environment-managed `editor`
+ * account, the way in when no one else can be.
  */
 export const POST = route(async (request: Request) => {
   assertSameOrigin(request);

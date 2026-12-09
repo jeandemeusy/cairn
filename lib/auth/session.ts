@@ -2,6 +2,8 @@ import 'server-only';
 
 import { createHash, randomBytes } from 'node:crypto';
 
+import type { PoolClient } from 'pg';
+
 import { HttpError } from '../api/errors';
 import { appDb } from '../db/app';
 import { parseHash, verifyNothing, verifyPassword } from './password';
@@ -10,11 +12,10 @@ import { parseHash, verifyNothing, verifyPassword } from './password';
  * Who is editing, and how they proved it.
  *
  * Editing is gated by a session, and a session is opened by `authenticate`.
- * Today there is a single account, `editor`, whose password hash is
- * CAIRN_EDITOR_PASSWORD_HASH, and the login form asks only for a password.
- * The model is already per-user — sessions, authorship and the rate limit all
- * key on a user row — so admitting more people means adding rows and a username
- * field, not reworking this module.
+ * Accounts are rows an administrator manages (lib/auth/accounts.ts), who sign
+ * in with their email and a password they set from a link. One account,
+ * `editor`, stays managed by CAIRN_EDITOR_PASSWORD_HASH: signed into with the
+ * password alone, it is the way in when no one else can be.
  */
 
 /** What an account may do: a viewer reads, an editor edits, an admin also manages accounts. */
@@ -205,7 +206,7 @@ export async function authenticate(
     password_hash: string | null;
   }>(
     `SELECT id, username, role, password_hash FROM users
-     WHERE username = $1 AND disabled_at IS NULL`,
+     WHERE (username = $1 OR email = $1) AND disabled_at IS NULL`,
     [username],
   );
   const user = rows[0];
@@ -219,6 +220,21 @@ export async function authenticate(
   );
   if (!valid || !user) throw new HttpError(401, 'Invalid credentials.');
 
+  const opened = await openSession(user.id, request, ip);
+  return {
+    ...opened,
+    principal: { userId: user.id, username: user.username, role: user.role },
+  };
+}
+
+/** Starts a session for an account that has just proved who it is. */
+export async function openSession(
+  userId: string,
+  request: Request,
+  ip = clientIp(request),
+  client?: Pick<PoolClient, 'query'>,
+): Promise<{ token: string; expiresAt: Date }> {
+  const db = client ?? (await appDb());
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_HOURS * 3_600_000);
   await db.query(
@@ -226,17 +242,13 @@ export async function authenticate(
      VALUES ($1, $2, $3, $4, $5)`,
     [
       tokenHash(token),
-      user.id,
+      userId,
       expiresAt,
       ip,
       request.headers.get('user-agent')?.slice(0, 300) ?? null,
     ],
   );
-  return {
-    token,
-    expiresAt,
-    principal: { userId: user.id, username: user.username, role: user.role },
-  };
+  return { token, expiresAt };
 }
 
 function readCookie(request: Request, name: string): string | null {
@@ -299,9 +311,12 @@ export function clearedSessionCookie(): string {
   return `${sessionCookieName()}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`;
 }
 
-/** Drops expired sessions and old login attempts. Run by the scheduler. */
+/** Drops expired sessions, spent or expired links and old login attempts. Run by the scheduler. */
 export async function pruneAuthState(): Promise<void> {
   const db = await appDb();
+  await db.query(
+    "DELETE FROM user_links WHERE expires_at < now() - interval '7 days' OR used_at < now() - interval '7 days'",
+  );
   await db.query('DELETE FROM sessions WHERE expires_at < now()');
   await db.query(
     "DELETE FROM login_attempts WHERE attempted_at < now() - interval '1 day'",

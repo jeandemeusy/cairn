@@ -10,6 +10,7 @@ import { useSession } from '../session';
 export function LoginForm({ next }: { next: string }) {
   const router = useRouter();
   const { refresh } = useSession();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -19,7 +20,10 @@ export function LoginForm({ next }: { next: string }) {
     setBusy(true);
     setError(null);
     try {
-      await api('/api/v1/auth/login', { method: 'POST', body: { password } });
+      await api('/api/v1/auth/login', {
+        method: 'POST',
+        body: email.trim() ? { username: email, password } : { password },
+      });
       await refresh();
       router.push(next);
     } catch (failure) {
@@ -40,10 +44,22 @@ export function LoginForm({ next }: { next: string }) {
           <KeyRound size={18} aria-hidden="true" /> Sign in
         </h1>
         <p className="studio-muted">
-          Reading what is public needs nothing. Signing in with the editor
-          password lets you write and run queries, build dashboards, and see
-          what is private.
+          Reading what is public needs nothing. Signing in lets you see what is
+          private and, with the right role, write and run queries and build
+          dashboards.
         </p>
+        <label className="studio-field">
+          <span>Email</span>
+          <input
+            type="email"
+            autoComplete="username"
+            placeholder="Leave empty for the shared editor password"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the page's only purpose
+            autoFocus
+          />
+        </label>
         <label className="studio-field">
           <span>Password</span>
           <input
@@ -52,8 +68,6 @@ export function LoginForm({ next }: { next: string }) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             required
-            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the page's only purpose
-            autoFocus
           />
         </label>
         {error && (
