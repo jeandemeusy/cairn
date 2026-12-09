@@ -1,24 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { api, ApiError } from '../../api';
 import { ago, took } from '../../time';
-
-type Stored = {
-  id: string;
-  slug: string;
-  title: string;
-  kind: 'query' | 'fragment';
-  network: string;
-  status: 'ready' | 'pending' | 'failed';
-  rowCount: number | null;
-  builtAt: string | null;
-  refresh: 'full' | 'incremental' | null;
-  lastError: string | null;
-};
+import {
+  filterGroups,
+  groupStored,
+  newest,
+  sourceColumns,
+  type StoredEntry as Stored,
+} from './stored-matrix';
 
 const COUNT = new Intl.NumberFormat('en');
 
@@ -34,14 +28,23 @@ export function StoredData({ enabled }: { enabled: boolean }) {
   const [revision, setRevision] = useState(0);
   const [rebuilding, setRebuilding] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [configured, setConfigured] = useState<string[]>([]);
+  const [text, setText] = useState('');
+  const [failedOnly, setFailedOnly] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    api<{ stored: Stored[] }>('/api/v1/runs/stored')
-      .then((result) => {
+    Promise.all([
+      api<{ stored: Stored[] }>('/api/v1/runs/stored'),
+      api<{ networks: Array<{ id: string }> }>('/api/v1/networks').catch(
+        () => ({ networks: [] }),
+      ),
+    ])
+      .then(([result, sources]) => {
         if (!live) return;
         setStored(result.stored);
+        setConfigured(sources.networks.map((source) => source.id));
         setError('');
       })
       .catch((failure: ApiError) => live && setError(failure.message));
@@ -72,6 +75,17 @@ export function StoredData({ enabled }: { enabled: boolean }) {
     }
   };
 
+  const columns = useMemo(
+    () => sourceColumns(stored ?? [], configured),
+    [stored, configured],
+  );
+  const groups = useMemo(() => groupStored(stored ?? []), [stored]);
+  const shown = useMemo(
+    () => filterGroups(groups, { text, failedOnly }),
+    [groups, text, failedOnly],
+  );
+  const failing = groups.filter((group) => group.failed > 0).length;
+
   if (!enabled) return null;
   return (
     <section className="query-health">
@@ -88,62 +102,119 @@ export function StoredData({ enabled }: { enabled: boolean }) {
         (stored.length === 0 ? (
           <p className="studio-muted">Nothing is stored yet.</p>
         ) : (
-          <div className="studio-card runs-card">
-            <table className="query-table">
-              <thead>
-                <tr>
-                  <th scope="col">Query</th>
-                  <th scope="col">Source</th>
-                  <th scope="col">Last built</th>
-                  <th scope="col">Rows</th>
-                  <th scope="col">Last refresh</th>
-                  <th scope="col">
-                    <span className="sr-only">Rebuild</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {stored.map((entry) => (
-                  <tr key={entry.id}>
-                    <td>
-                      <Link href={`/queries/${entry.slug}`}>
-                        <strong>{entry.title}</strong>
-                      </Link>{' '}
-                      <span className="quiet-cell">{entry.kind}</span>
-                      {entry.lastError && (
-                        <div className="studio-error" title={entry.lastError}>
-                          Last run failed: {entry.lastError.slice(0, 120)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="quiet-cell">{entry.network}</td>
-                    <td className="nowrap" title={entry.builtAt ?? undefined}>
-                      {ago(entry.builtAt)}
-                    </td>
-                    <td className="nowrap">
-                      {entry.rowCount === null
-                        ? '—'
-                        : COUNT.format(entry.rowCount)}
-                    </td>
-                    <td className="quiet-cell">{entry.refresh ?? '—'}</td>
-                    <td className="row-actions">
-                      <button
-                        type="button"
-                        className="studio-button"
-                        disabled={rebuilding !== null}
-                        onClick={() => void rebuild(entry)}
+          <>
+            <div className="stored-filter">
+              <input
+                type="search"
+                className="studio-input"
+                placeholder="Filter by name"
+                aria-label="Filter stored data by name"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+              />
+              <label className="stored-failed">
+                <input
+                  type="checkbox"
+                  checked={failedOnly}
+                  onChange={(event) => setFailedOnly(event.target.checked)}
+                />
+                Failed only{failing > 0 ? ` (${failing})` : ''}
+              </label>
+              <span className="studio-muted">
+                {shown.length} of {groups.length}
+              </span>
+            </div>
+            <div className="studio-card runs-card">
+              <table className="query-table stored-grid">
+                <thead>
+                  <tr>
+                    <th scope="col">Query</th>
+                    {columns.map((column) => (
+                      <th
+                        key={column.id}
+                        scope="col"
+                        className={column.configured ? undefined : 'quiet-cell'}
+                        title={
+                          column.configured
+                            ? undefined
+                            : 'Not a configured data source any more'
+                        }
                       >
-                        <RefreshCw size={12} aria-hidden="true" />
-                        {rebuilding === entry.id
-                          ? 'Rebuilding…'
-                          : 'Rebuild now'}
-                      </button>
-                    </td>
+                        {column.id}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {shown.map((group) => (
+                    <tr key={group.slug}>
+                      <td>
+                        <Link href={`/queries/${group.slug}`}>
+                          <strong>{group.title}</strong>
+                        </Link>{' '}
+                        <span className="quiet-cell">{group.kind}</span>
+                      </td>
+                      {columns.map((column) => {
+                        const cell = group.cells.get(column.id);
+                        if (!cell) {
+                          return (
+                            <td key={column.id} className="quiet-cell">
+                              —
+                            </td>
+                          );
+                        }
+                        const entry = newest(cell);
+                        return (
+                          <td key={column.id} className="stored-cell">
+                            <div className="stored-cell-inner">
+                              <span
+                                className="stored-figures"
+                                title={
+                                  entry.builtAt
+                                    ? `Built ${entry.builtAt}, ${entry.refresh ?? 'not refreshed'}`
+                                    : undefined
+                                }
+                              >
+                                {entry.rowCount === null
+                                  ? '—'
+                                  : COUNT.format(entry.rowCount)}
+                                <span className="quiet-cell">
+                                  {' '}
+                                  {ago(entry.builtAt)}
+                                  {entry.refresh === 'incremental'
+                                    ? ' · incr.'
+                                    : ''}
+                                </span>
+                              </span>
+                              {entry.lastError && (
+                                <span
+                                  className="stored-failed-mark"
+                                  title={entry.lastError}
+                                >
+                                  <AlertTriangle size={12} aria-hidden="true" />
+                                  Failed
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                className="studio-button stored-rebuild"
+                                disabled={rebuilding !== null}
+                                aria-label={`Rebuild ${group.title} on ${column.id}`}
+                                title="Rebuild now: read everything again from the data source"
+                                onClick={() => void rebuild(entry)}
+                              >
+                                <RefreshCw size={12} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         ))}
     </section>
   );

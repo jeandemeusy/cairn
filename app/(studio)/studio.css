@@ -7570,3 +7570,54 @@ a.settings-card {
 [data-style='neubrutal'] .card-head {
   border-bottom: 3px solid var(--ink);
 }
+
+.stored-filter {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.stored-filter .studio-input {
+  max-width: 260px;
+}
+
+.stored-failed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.stored-grid th,
+.stored-grid td {
+  white-space: nowrap;
+}
+
+.stored-cell {
+  min-width: 170px;
+}
+
+.stored-cell-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stored-cell .stored-figures {
+  flex: 1;
+}
+
+.stored-failed-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--danger-ink);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.stored-rebuild {
+  padding: 2px 6px;
+  min-height: 0;
+}
