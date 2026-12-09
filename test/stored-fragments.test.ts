@@ -424,8 +424,27 @@ describe(
       const channelEvents = 'SELECT * FROM {{> channel-events}} AS e';
 
       it('reads only from a margin below the highest stored block, and matches a full read', async () => {
+        const watermark = Number((await result('channel-events')).watermark);
+        // The demo data is generated relative to the clock, so how far the
+        // newest event of the most common kind sits below the highest block
+        // changes with the hour, and can be more than the margin. Put one at
+        // the highest block, and read it into the stored rows, so there is
+        // always a stored row inside the margin to remove.
+        await onSource((client) =>
+          client.query(
+            `INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+             SELECT $1, tx_index, 1000000, address, topics, data FROM log
+             WHERE substring(topics from 1 for 4) = (
+                     SELECT substring(topics from 1 for 4) FROM log
+                     WHERE substring(topics from 33 for 1) IS NOT NULL
+                     GROUP BY 1 ORDER BY count(*) DESC LIMIT 1)
+             ORDER BY block_number DESC LIMIT 1`,
+            [watermark],
+          ),
+        );
+        await refresh('channel-events');
         const first = await result('channel-events');
-        const watermark = Number(first.watermark);
+        assert.equal(Number(first.watermark), watermark);
         await onSource(async (client) => {
           // A row inside the margin that a reorganization removed, a row far
           // below it that was removed too, and newer events.
