@@ -61,6 +61,11 @@ pin before committing:
 npm run nix:refresh-deps
 ```
 
+Renovate keeps dependencies up to date and lists pending updates in the
+"Dependency dashboard" issue. An npm update opens a PR only once its box is
+ticked there; a workflow then refreshes the Nix hash on that PR. GitHub Actions
+updates open on their own, pinned by commit.
+
 ## Build and run
 
 ```bash

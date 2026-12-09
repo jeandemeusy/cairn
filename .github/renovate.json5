@@ -1,0 +1,50 @@
+// Renovate proposes dependency updates as PRs. Nothing merges on its own.
+// An npm update changes package-lock.json and so the Nix hash in flake.nix:
+// it opens only once ticked on the Dependency Dashboard, and the
+// renovate-nix-hash workflow then refreshes the hash on the PR.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: [
+    'config:recommended',
+    'helpers:pinGitHubActionDigests',
+  ],
+  timezone: 'Europe/Zurich',
+  schedule: ['before 6am on monday'],
+  prConcurrentLimit: 5,
+  prHourlyLimit: 2,
+  automerge: false,
+  labels: ['dependencies'],
+  semanticCommits: 'enabled',
+  semanticCommitType: 'chore',
+  semanticCommitScope: 'deps',
+
+  // Only what this repo uses. The nix manager is left out: flake.lock is
+  // updated by hand with the nixpkgs pin.
+  enabledManagers: ['npm', 'github-actions'],
+
+  packageRules: [
+    {
+      description: 'Major bumps: always their own PR, clearly labelled',
+      matchUpdateTypes: ['major'],
+      addLabels: ['major'],
+    },
+    {
+      description: 'npm: listed on the Dependency Dashboard, PR only on approval (each one needs the Nix hash refreshed)',
+      matchManagers: ['npm'],
+      groupName: 'npm dependencies',
+      dependencyDashboardApproval: true,
+    },
+    {
+      description: 'GitHub Actions: pinned by digest, one PR for non-major updates',
+      matchManagers: ['github-actions'],
+      groupName: 'GitHub Actions',
+      semanticCommitType: 'ci',
+      semanticCommitScope: 'actions',
+    },
+  ],
+
+  // Security fixes are not held back by the dashboard approval.
+  vulnerabilityAlerts: {
+    dependencyDashboardApproval: false,
+  },
+}
