@@ -243,6 +243,11 @@ export type DashboardVariable = {
   networks?: string[];
   /** Show the variable label in the dashboard controls (default: true). */
   showLabel?: boolean;
+  /**
+   * Leave the variable out of the dashboard controls. It keeps its default,
+   * and a value from the URL or a click still applies.
+   */
+  hidden?: boolean;
   lowercase?: boolean;
   /** Text variable: suggest values from a column of a query's stored result. */
   source?: { query: string; value: string; label?: string };

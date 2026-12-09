@@ -116,11 +116,22 @@ export function VariablesEditor({
             <input
               type="checkbox"
               checked={variable.showLabel !== false}
+              disabled={variable.hidden === true}
               onChange={(event) =>
                 set(at, { showLabel: event.target.checked ? undefined : false })
               }
             />
             Show label on dashboard
+          </label>
+          <label className="variable-label-option">
+            <input
+              type="checkbox"
+              checked={variable.hidden === true}
+              onChange={(event) =>
+                set(at, { hidden: event.target.checked ? true : undefined })
+              }
+            />
+            Hide on dashboard (keeps its default or URL value)
           </label>
           {variable.type === 'text' && (
             <label className="variable-label-option">

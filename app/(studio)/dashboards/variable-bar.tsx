@@ -148,6 +148,7 @@ export function VariableBar({
   return (
     <div className="dashboard-vars">
       {variables.map((variable) => {
+        if (variable.hidden) return null;
         if (variable.type === 'network' && variable.fixed) return null;
         const allowedNetworks =
           variable.type === 'network' && variable.networks
