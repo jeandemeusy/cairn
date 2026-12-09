@@ -505,6 +505,9 @@ export function DashboardView({
       setEditing(false);
       setDraft(null);
       setSettings(null);
+      setPanel(null);
+      setSelected(null);
+      setPicking(false);
       setRevision((value) => value + 1);
       dashboardsChanged();
     } catch (error) {
@@ -1083,7 +1086,7 @@ export function DashboardView({
 
   return (
     <main
-      className={`studio-page dashboard-page${editing ? ' is-editing' : ''}${panel ? ' with-drawer' : ''}`}
+      className={`studio-page dashboard-page${editing ? ' is-editing' : ''}${editing && settings && panel ? ' with-drawer' : ''}`}
     >
       {editing && settings && (
         <div className="edit-bar" role="toolbar" aria-label="Dashboard editor">

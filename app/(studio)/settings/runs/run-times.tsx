@@ -48,7 +48,10 @@ export type Run = {
 
 /** Runs drawn for one query: the newest this many, in its window. */
 const RUNS_DRAWN = 500;
+const inUnit = (ms: number | null, divide: number) =>
+  ms === null ? null : ms / divide;
 const LIMIT_SERIES = 'Time limit';
+const MEDIAN_SERIES = 'Median';
 /**
  * The limit is drawn only once a run reaches this share of it. Below, it
  * would set the scale and flatten the runs into a line along the bottom;
@@ -57,7 +60,7 @@ const LIMIT_SERIES = 'Time limit';
 const LIMIT_SHOWN_FROM = 0.5;
 const FAILED_COLOR = '#c2410c';
 
-const seconds = (ms: number | null) => (ms === null ? null : ms / 1000);
+
 
 /**
  * How long stored runs take: every query's median and 95th percentile over a
@@ -157,10 +160,24 @@ export function RunTimes() {
   );
 }
 
+type Sort = 'slowest' | 'runs' | 'failures';
+const SORTS: Record<Sort, { label: string; order: (a: RunTime, b: RunTime) => number }> = {
+  slowest: { label: 'Slowest', order: (a, b) => (b.p95Ms ?? 0) - (a.p95Ms ?? 0) },
+  runs: { label: 'Most runs', order: (a, b) => b.runs - a.runs },
+  failures: {
+    label: 'Most failures',
+    order: (a, b) => b.failures - a.failures || (b.p95Ms ?? 0) - (a.p95Ms ?? 0),
+  },
+};
+/** Rows drawn before the rest fold behind a button. */
+const BARS_SHOWN = 10;
+
 /**
- * Every query as a labelled row, slowest first: its median and 95th
- * percentile as two bars on one scale. A list rather than a chart with the
+ * Every query as one labelled row: a solid bar to its median, a pale
+ * extension to its 95th percentile, on a scale with a few gridlines so the
+ * lengths can be read, not just compared. A list rather than a chart with the
  * queries along an axis, where names stop fitting long before queries run out.
+ * A query nearing its time limit says how near, in the colour of a warning.
  */
 function RunTimeBars({
   queries,
@@ -172,54 +189,115 @@ function RunTimeBars({
   onPick: (slug: string) => void;
 }) {
   const palette = usePalette();
+  const [sort, setSort] = useState<Sort>('slowest');
+  const [all, setAll] = useState(false);
+  const ordered = useMemo(
+    () => [...queries].sort(SORTS[sort].order),
+    [queries, sort],
+  );
+  const shown = all ? ordered : ordered.slice(0, BARS_SHOWN);
   const longest = Math.max(1, ...queries.map((query) => query.p95Ms ?? 0));
-  const width = (ms: number | null) =>
-    `${Math.max(0.5, ((ms ?? 0) / longest) * 100)}%`;
-  const bar = (color: string) => ({
-    background: color,
+  const at = (ms: number | null) => `${Math.min(100, ((ms ?? 0) / longest) * 100)}%`;
+  const solid = {
+    background: palette.accent,
     border: palette.barStroke
       ? `${palette.barStrokeWidth}px solid ${palette.barStroke}`
       : undefined,
-  });
+  };
+  const range = {
+    background: `color-mix(in srgb, ${palette.accent2} 38%, transparent)`,
+    borderRight: `2px solid ${palette.accent2}`,
+  };
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((share) => share * longest);
   return (
     <>
-      <p className="run-bars-legend">
-        <span>
-          <i style={bar(palette.accent)} /> Median
-        </span>
-        <span>
-          <i style={bar(palette.accent2)} /> 95th percentile
-        </span>
-      </p>
-      <ol className="run-bars">
-        {queries.map((query) => (
-          <li key={query.slug}>
+      <div className="run-bars-head">
+        <p className="run-bars-legend">
+          <span>
+            <i style={solid} /> Median
+          </span>
+          <span>
+            <i style={range} /> Up to the 95th percentile
+          </span>
+        </p>
+        <fieldset className="segmented">
+          <legend className="sr-only">Sort</legend>
+          {(Object.keys(SORTS) as Sort[]).map((key) => (
             <button
+              key={key}
               type="button"
-              className="run-bar"
-              aria-pressed={query.slug === selected}
-              onClick={() => onPick(query.slug)}
+              aria-pressed={key === sort}
+              onClick={() => setSort(key)}
             >
-              <span className="run-bar-name" title={query.slug}>
-                {query.title}
-              </span>
-              <span className="run-bar-track" aria-hidden="true">
-                <i style={{ width: width(query.medianMs), ...bar(palette.accent) }} />
-                <i style={{ width: width(query.p95Ms), ...bar(palette.accent2) }} />
-              </span>
-              <span className="run-bar-value">
-                {took(query.medianMs)} · {took(query.p95Ms)}
-                {query.failures > 0 && (
-                  <small className="run-bar-failed">
-                    {' '}
-                    · {query.failures} failed
-                  </small>
-                )}
-              </span>
+              {SORTS[key].label}
             </button>
-          </li>
-        ))}
+          ))}
+        </fieldset>
+      </div>
+      <ol className="run-bars">
+        {shown.map((query) => {
+          const share = (query.p95Ms ?? 0) / query.limitMs;
+          return (
+            <li key={query.slug}>
+              <button
+                type="button"
+                className="run-bar"
+                aria-pressed={query.slug === selected}
+                onClick={() => onPick(query.slug)}
+              >
+                <span className="run-bar-name" title={query.slug}>
+                  {query.title}
+                  <small>
+                    {query.runs} run{query.runs === 1 ? '' : 's'}
+                  </small>
+                </span>
+                <span className="run-bar-track" aria-hidden="true">
+                  <i
+                    className="run-bar-range"
+                    style={{ width: at(query.p95Ms), ...range }}
+                  />
+                  <i
+                    className="run-bar-median"
+                    style={{ width: at(query.medianMs), ...solid }}
+                  />
+                </span>
+                <span className="run-bar-value">
+                  <strong>{took(query.medianMs)}</strong>
+                  <small>95th {took(query.p95Ms)}</small>
+                  {share >= 0.25 && (
+                    <small className="run-bar-limit">
+                      {Math.round(share * 100)}% of limit
+                    </small>
+                  )}
+                  {query.failures > 0 && (
+                    <small className="run-bar-failed">
+                      {query.failures} failed
+                    </small>
+                  )}
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ol>
+      <div className="run-bars-axis" aria-hidden="true">
+        <span />
+        <span className="run-bars-ticks">
+          {ticks.map((ms, index) => (
+            <span key={index}>{index === 0 ? '0' : took(ms)}</span>
+          ))}
+        </span>
+        <span />
+      </div>
+      {ordered.length > BARS_SHOWN && (
+        <button
+          type="button"
+          className="health-more"
+          onClick={() => setAll(!all)}
+        >
+          {all ? 'Show fewer' : `Show all ${ordered.length} queries`}
+        </button>
+      )}
     </>
   );
 }
@@ -262,6 +340,19 @@ function QueryRuns({
     };
   }, [query.slug, window]);
 
+  // Sub-second runs are drawn in milliseconds: on a seconds axis they are
+  // 0.1, 0.1, 0 ticks. The time limit joins the scale only when it is drawn.
+  const unit = useMemo(() => {
+    const slowest = Math.max(0, ...(runs ?? []).map((run) => run.durationMs ?? 0));
+    const reach = (runs ?? []).some(
+      (run) => (run.durationMs ?? 0) >= run.limitMs * LIMIT_SHOWN_FROM,
+    )
+      ? Math.max(slowest, query.limitMs)
+      : slowest;
+    return reach < 1000
+      ? { divide: 1, title: 'Milliseconds' }
+      : { divide: 1000, title: 'Seconds' };
+  }, [runs, query.limitMs]);
   const sources = useMemo(
     () => [...new Set((runs ?? []).map((run) => run.network))].sort(),
     [runs],
@@ -281,32 +372,47 @@ function QueryRuns({
         : several
           ? run.network
           : 'Run';
-    return [...(runs ?? [])]
-      .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
-      .flatMap((run) => [
-        [run.startedAt, label(run), seconds(run.durationMs)],
+    const ordered = [...(runs ?? [])].sort((a, b) =>
+      a.startedAt.localeCompare(b.startedAt),
+    );
+    // The median as a level across the whole window, so a run can be read as
+    // faster or slower than usual without doing the sum.
+    const level =
+      ordered.length > 1 && query.medianMs !== null
+        ? [ordered[0], ordered[ordered.length - 1]].map((run) => [
+            run.startedAt,
+            MEDIAN_SERIES,
+            inUnit(query.medianMs, unit.divide),
+          ])
+        : [];
+    return [
+      ...level,
+      ...ordered.flatMap((run) => [
+        [run.startedAt, label(run), inUnit(run.durationMs, unit.divide)],
         ...(nearLimit
-          ? [[run.startedAt, LIMIT_SERIES, seconds(run.limitMs)]]
+          ? [[run.startedAt, LIMIT_SERIES, inUnit(run.limitMs, unit.divide)]]
           : []),
-      ]);
-  }, [runs, several]);
+      ]),
+    ].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  }, [runs, several, query.medianMs, unit.divide]);
   const options = useMemo<Options>(() => {
     const failed = several
       ? sources.map((source) => `${source} · failed`)
       : ['Failed'];
     return {
       format: 'decimal',
-      legend: true,
+      legend: several || (runs ?? []).length > 1,
       seriesOrder: 'rows',
-      yAxis: { title: 'Seconds' },
+      yAxis: { title: unit.title },
       series: {
         [LIMIT_SERIES]: { mark: 'line' },
+        [MEDIAN_SERIES]: { mark: 'line' },
         ...Object.fromEntries(
           failed.map((key) => [key, { color: FAILED_COLOR, mark: 'bar' }]),
         ),
       },
     };
-  }, [several, sources]);
+  }, [several, sources, runs, unit.title]);
 
   return (
     <div className="studio-card run-times-card">
@@ -327,14 +433,38 @@ function QueryRuns({
         </label>
         <Link href={`/queries/${query.slug}`}>Open query</Link>
       </div>
-      <p className="run-times-figures studio-muted">
-        {query.runs} run{query.runs === 1 ? '' : 's'}
-        {query.failures > 0 &&
-          `, ${query.failures} failed`}{' '}
-        · median {took(query.medianMs)} · 95th percentile {took(query.p95Ms)}
-        {' '}· slowest {took(query.maxMs)} · limit {took(query.limitMs)}
-        {more && ` · the newest ${RUNS_DRAWN} drawn`}
-      </p>
+      <dl className="run-figures">
+        <div>
+          <dt>Runs</dt>
+          <dd>
+            {query.runs}
+            {query.failures > 0 && (
+              <small className="run-bar-failed"> {query.failures} failed</small>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Median</dt>
+          <dd>{took(query.medianMs) || '—'}</dd>
+        </div>
+        <div>
+          <dt>95th percentile</dt>
+          <dd>{took(query.p95Ms) || '—'}</dd>
+        </div>
+        <div>
+          <dt>Slowest</dt>
+          <dd>{took(query.maxMs) || '—'}</dd>
+        </div>
+        <div>
+          <dt>Time limit</dt>
+          <dd>{took(query.limitMs)}</dd>
+        </div>
+      </dl>
+      {more && (
+        <p className="studio-muted run-times-note">
+          The newest {RUNS_DRAWN} runs are drawn.
+        </p>
+      )}
       {error && <p className="studio-error">{error}</p>}
       {!runs && !error && <p className="studio-muted">Loading runs…</p>}
       {runs && (

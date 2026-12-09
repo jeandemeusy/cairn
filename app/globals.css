@@ -110,15 +110,15 @@
   --tile-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
   --tile-radius: 3px;
   --control-border: 1px;
-  --radius: 8px;
+  --radius: var(--radius-control);
   --radius-pill: 999px;
   --shadow-sm: none;
 
   /* Controls and cards, as the dashboard editor draws them: soft corners, a
      faint tint on hover, a ring on focus, and a lifted shadow for anything
      that floats over the page (menus, drawers, pickers). */
-  --radius-control: 9px;
-  --radius-card: 14px;
+  --radius-control: 6px;
+  --radius-card: 10px;
   --hover: color-mix(in srgb, var(--ink) 6%, transparent);
   --pressed: color-mix(in srgb, var(--ink) 8%, transparent);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--ink) 10%, transparent);
@@ -254,14 +254,14 @@ main {
   padding: 3px;
   min-inline-size: 0;
   border: var(--control-border) solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
 }
 
 .style-switch button {
   padding: 4px 11px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -290,7 +290,7 @@ main {
   padding: 3px;
   min-inline-size: 0;
   border: var(--control-border) solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
 }
 
@@ -301,7 +301,7 @@ main {
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: none;
   color: var(--muted);
   cursor: pointer;
@@ -402,14 +402,14 @@ main {
   padding: 3px;
   min-inline-size: 0;
   border: var(--control-border) solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 
 .network-switch button {
   padding: 5px 12px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -1077,7 +1077,7 @@ main {
   padding: 10px;
   background: var(--surface);
   border: var(--control-border) solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--tile-radius);
   font-size: 12px;
   line-height: 1.5;
   color: var(--ink);
@@ -1490,6 +1490,16 @@ main {
   align-items: center;
 }
 
+/* Where a tile says how it stands: its state, then how fresh it is. It lives
+   in the foot, so a title never wraps around a badge. */
+.tile-status {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .tile-expand {
   display: grid;
   width: 28px;
@@ -1570,7 +1580,7 @@ main {
   min-width: 190px;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: 0 10px 28px rgb(0 0 0 / 0.14);
 }

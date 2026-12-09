@@ -583,7 +583,14 @@ export function Tile({
   );
   const meta = (
     <div className="tile-meta">
-      {freshness ? <FreshnessPill freshness={freshness} /> : <span />}
+      {flag || freshness ? (
+        <div className="tile-status">
+          {flag}
+          {freshness && <FreshnessPill freshness={freshness} />}
+        </div>
+      ) : (
+        <span />
+      )}
       <div className="tile-meta-actions">
         {className?.includes('table-card') && (
           <button type="button" className="tile-expand" aria-label={`Enlarge ${title}`} title="Enlarge table" onClick={() => onExpand(id)}>
@@ -638,7 +645,7 @@ export function Tile({
           <span>
             {heading}
             {sub}
-            {flag}
+            {!menu && flag}
           </span>
           <strong>{figureView ?? (details ? <button type="button" className="metric-value-detail" title="Why this value?" aria-label={`Why is ${title} ${figure}?`} onClick={() => detailsDialog.current?.showModal()}>{figure}</button> : figure)}</strong>
           {broken ? (
@@ -660,7 +667,7 @@ export function Tile({
                 {sub}
               </h3>
             </div>
-            {flag}
+            {!menu && flag}
             {badge}
           </div>
           {body}

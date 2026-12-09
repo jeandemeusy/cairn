@@ -33,16 +33,29 @@ export function SchemaPanel({
         ),
     );
   }, [schema, schemaFilter]);
+  const filtering = Boolean(schemaFilter.trim());
+  const visibleFragments = useMemo(() => {
+    const needle = schemaFilter.trim().toLowerCase();
+    if (!needle) return fragments;
+    return fragments.filter((fragment) =>
+      `${fragment.slug} ${fragment.title}`.toLowerCase().includes(needle),
+    );
+  }, [fragments, schemaFilter]);
+  const visibleLists = useMemo(() => {
+    const needle = schemaFilter.trim().toLowerCase();
+    if (!needle) return lists;
+    return lists.filter((list) => list.name.toLowerCase().includes(needle));
+  }, [lists, schemaFilter]);
   return (
     <aside className="workbench-side" aria-label="Schema">
       <h2>Schema</h2>
       <input
         className="studio-input"
         type="search"
-        placeholder="Filter tables and columns"
+        placeholder="Filter tables, columns, fragments"
         value={schemaFilter}
         onChange={(event) => setSchemaFilter(event.target.value)}
-        aria-label="Filter tables and columns"
+        aria-label="Filter tables, columns and fragments"
       />
       <div className="schema-list">
         {visibleTables.map((table) => (
@@ -84,74 +97,97 @@ export function SchemaPanel({
         {status === 'error' && <p className="studio-muted">Could not load the schema for this data source.</p>}
         {status === 'ready' && !visibleTables.length && <p className="studio-muted">{schemaFilter ? 'No matching tables or columns.' : 'No readable tables or views.'}</p>}
       </div>
-      <h2>
-        Fragments <HelpTip topic="fragments" />
-      </h2>
-      <ul className="fragment-list">
-        {fragments.map((fragment) => {
-          const call = fragment.arguments?.length
-            ? `{{> ${fragment.slug}(${fragment.arguments.join(', ')})}}`
-            : `{{> ${fragment.slug}}}`;
-          return (
-            <li key={fragment.slug}>
-              <button
-                type="button"
-                onClick={() => onInsert(call)}
-                title={`${fragment.title}${fragment.expression ? ' — a value: use it where an expression goes' : ' — a table: use it after FROM or JOIN'}`}
-              >
-                {call}
-              </button>
-              {fragment.expression && <small>value</small>}
+      <details
+        className="side-section"
+        open={filtering || fragments.length <= 8}
+      >
+        <summary>
+          <h2>Fragments</h2>
+          <span className="count">{visibleFragments.length}</span>
+          <HelpTip topic="fragments" />
+        </summary>
+        <ul className="fragment-list">
+          {visibleFragments.map((fragment) => {
+            const call = fragment.arguments?.length
+              ? `{{> ${fragment.slug}(${fragment.arguments.join(', ')})}}`
+              : `{{> ${fragment.slug}}}`;
+            return (
+              <li key={fragment.slug}>
+                <button
+                  type="button"
+                  onClick={() => onInsert(call)}
+                  title={`${call}\n${fragment.title}${fragment.expression ? ' — a value: use it where an expression goes' : ' — a table: use it after FROM or JOIN'}`}
+                >
+                  {fragment.expression && (
+                    <span className="fragment-kind" aria-label="A value">
+                      ƒ
+                    </span>
+                  )}
+                  <span className="fragment-name">{fragment.slug}</span>
+                  {fragment.arguments?.length ? (
+                    <span className="fragment-args">
+                      ({fragment.arguments.join(', ')})
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
+          {!fragments.length && (
+            <li className="studio-muted">
+              None yet. Save a query as a fragment to reuse it.
             </li>
-          );
-        })}
-        {!fragments.length && (
-          <li className="studio-muted">
-            None yet. Save a query as a fragment to reuse it.
+          )}
+          {Boolean(fragments.length) && !visibleFragments.length && (
+            <li className="studio-muted">No matching fragments.</li>
+          )}
+        </ul>
+      </details>
+      <details className="side-section" open={filtering}>
+        <summary>
+          <h2>Built in and lists</h2>
+          <span className="count">{lists.length + 1}</span>
+        </summary>
+        <ul className="fragment-list">
+          <li>
+            <button
+              type="button"
+              title="The id of the data source the run reads"
+              onClick={() => onInsert('{{source}}')}
+            >
+              {'{{source}}'}
+            </button>
           </li>
-        )}
-      </ul>
-      <h2>Built in</h2>
-      <ul className="fragment-list">
-        <li>
-          <button
-            type="button"
-            title="The id of the data source the run reads"
-            onClick={() => onInsert('{{source}}')}
-          >
-            {'{{source}}'}
-          </button>
-        </li>
-      </ul>
-      <h2>Lists</h2>
-      <ul className="fragment-list">
-        {lists.map((list) => (
-          <li key={list.name}>
-            <div className="list-placeholders">
-              <button
-                type="button"
-                title={`An array of ${list.type}, as kept under Settings → Lists`}
-                onClick={() => onInsert(`{{list:${list.name}:values}}`)}
-              >
-                {`{{list:${list.name}:values}}`}
-              </button>
-              <button
-                type="button"
-                title="The labels of the list entries, aligned with the values array"
-                onClick={() => onInsert(`{{list:${list.name}:names}}`)}
-              >
-                {`{{list:${list.name}:names}}`}
-              </button>
-            </div>
-            <small>{list.type}</small>
-          </li>
-        ))}
-        {!lists.length && (
-          <li className="studio-muted">
-            None yet. Keep values a query reads under Settings → Lists.
-          </li>
-        )}
-      </ul>
+          {visibleLists.map((list) => (
+            <li key={list.name}>
+              <span className="list-name" title={`A list of ${list.type}, kept under Settings → Lists`}>
+                {list.name}
+              </span>
+              <span className="list-parts">
+                <button
+                  type="button"
+                  title={`{{list:${list.name}:values}}: an array of ${list.type}`}
+                  onClick={() => onInsert(`{{list:${list.name}:values}}`)}
+                >
+                  values
+                </button>
+                <button
+                  type="button"
+                  title={`{{list:${list.name}:names}}: the labels of the entries, aligned with the values`}
+                  onClick={() => onInsert(`{{list:${list.name}:names}}`)}
+                >
+                  names
+                </button>
+              </span>
+            </li>
+          ))}
+          {!lists.length && (
+            <li className="studio-muted">
+              No lists yet. Keep values a query reads under Settings → Lists.
+            </li>
+          )}
+        </ul>
+      </details>
     </aside>
   );
 }
