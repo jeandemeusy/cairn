@@ -1595,7 +1595,7 @@ button.chip {
   min-width: 22px;
   padding: 1px 7px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--muted);
   font-size: 11px;
   font-weight: 500;
@@ -2648,7 +2648,7 @@ button.chip {
   height: 22px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
   cursor: pointer;
 }
 
@@ -2677,7 +2677,7 @@ button.chip {
   aspect-ratio: 1;
   padding: 0;
   border: 1px solid rgb(0 0 0 / 0.1);
-  border-radius: 4px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
   cursor: pointer;
 }
 
@@ -2699,7 +2699,7 @@ button.chip {
   height: 24px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: none;
 }
 
@@ -4661,7 +4661,7 @@ a.settings-card {
   height: 20px;
   border-right: 3px solid var(--ink);
   border-bottom: 3px solid var(--ink);
-  border-radius: 0 0 4px;
+  border-radius: 0 0 var(--tile-radius);
   cursor: nwse-resize;
 }
 
@@ -4686,7 +4686,7 @@ a.settings-card {
   right: 18px;
   bottom: 18px;
   padding: 4px 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ink);
   color: var(--surface);
   font-size: 12px;
@@ -4808,7 +4808,7 @@ a.settings-card {
 .edit-count {
   min-width: 20px;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--muted);
   font-size: 11px;
@@ -5079,7 +5079,7 @@ a.settings-card {
   content: '';
   position: absolute;
   z-index: 8;
-  border-radius: 4px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: var(--accent-2);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 20%, transparent);
 }
@@ -5651,7 +5651,7 @@ a.settings-card {
 .search-palette kbd {
   padding: 1px 5px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: max(var(--radius-control) - 1px, 0px);
   background: var(--surface-alt);
   color: var(--muted);
   font-family: var(--font-sans);
@@ -6229,7 +6229,7 @@ a.settings-card {
 .guide-section code,
 .guide-page kbd {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: max(var(--radius-control) - 1px, 0px);
   background: var(--surface-alt);
   font-family: var(--font-mono);
   font-size: 0.86em;
