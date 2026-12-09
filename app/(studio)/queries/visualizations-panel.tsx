@@ -738,6 +738,7 @@ export function VisualizationsPanel({
   editor,
   network,
   chart,
+  initial = null,
   hosts,
   onSaved,
   onDeleted,
@@ -747,6 +748,8 @@ export function VisualizationsPanel({
   network: string;
   /** The chart to open, or null to start a new one from a template. */
   chart: Saved | null;
+  /** A new chart's starting point, instead of choosing a template. */
+  initial?: Template | null;
   /** The dashboards showing this query's charts, whose variables it borrows. */
   hosts: ChartHost[];
   onSaved: (chart: Saved) => void;
@@ -754,7 +757,7 @@ export function VisualizationsPanel({
 }) {
   // Each chart is its own tab, mounted afresh: the draft starts from it.
   const [draft, setDraft] = useState<Draft | null>(() =>
-    chart ? draftOf(chart) : null,
+    chart ? draftOf(chart) : initial ? draftFromTemplate(initial) : null,
   );
   const choosing = !draft;
   const [base, setBase] = useState<ScopeColumn[]>([]);
@@ -767,7 +770,7 @@ export function VisualizationsPanel({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [switching, setSwitching] = useState<Mode | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(!chart && initial !== null);
   const palette = usePalette();
 
   // The stored result's own columns: the starting point every chart sees.
