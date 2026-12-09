@@ -7167,3 +7167,31 @@ a.settings-card {
   color: var(--danger);
   font-size: 12px;
 }
+
+/* A chart suggested under a result table. */
+.chart-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.chart-suggestion > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+/* What a query usually costs, beside Run. */
+.run-cost {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.run-cost.warn {
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  background: var(--warn-halo);
+  color: var(--ink);
+}
