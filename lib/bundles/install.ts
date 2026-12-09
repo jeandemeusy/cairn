@@ -21,6 +21,20 @@ import {
 } from '../viz/store';
 import type { Bundle } from './format';
 import { planRetirement, retire, type Kept } from './retire';
+import {
+  changesBetween,
+  chartKey,
+  chartState,
+  dashboardState,
+  hashState,
+  queryState,
+  sameState,
+  storedChartState,
+  storedDashboardState,
+  storedQueryState,
+  type Change,
+  type State,
+} from './state';
 import { storeImage } from '../viz/images';
 
 /**
@@ -51,6 +65,7 @@ export type Action =
   | 'update'
   | 'replace'
   | 'restore'
+  | 'unchanged'
   | 'archive'
   | 'keep';
 
@@ -69,6 +84,13 @@ export type PlanItem = {
   refreshSeconds?: number | null;
   /** A chart that runs hand-written SQL of its own over its result. */
   runsSql?: boolean;
+  /** For an update: the fields that differ, besides the SQL. */
+  changes?: Change[];
+  /**
+   * An update that would overwrite what an editor here changed after the
+   * bundle installed it. `keep` in the import leaves such an item as it is.
+   */
+  localEdit?: boolean;
 };
 
 export type Plan = {
@@ -106,6 +128,45 @@ function keptBy(bundle: Bundle): Kept {
   };
 }
 
+/**
+ * What importing does to an item that may already be here: nothing when it
+ * already is what the bundle says, otherwise an update, a replacement or a
+ * restore. An update that finds the item no longer as the bundle left it (or,
+ * for an item installed before that was recorded, merely different) would
+ * overwrite a local edit.
+ */
+function classify(
+  existing:
+    | { bundle: string | null; archived: boolean; installed: string | null }
+    | undefined,
+  bundle: Bundle,
+  stored: State | null,
+  incoming: State,
+  skip: string[],
+): Pick<PlanItem, 'action' | 'from' | 'changes' | 'localEdit'> {
+  if (!existing) return { action: 'create' };
+  const other = existing.bundle !== bundle.name;
+  const same = stored !== null && sameState(stored, incoming);
+  const action: Action = other
+    ? 'replace'
+    : existing.archived
+      ? 'restore'
+      : same
+        ? 'unchanged'
+        : 'update';
+  const changes = same ? [] : changesBetween(stored, incoming, skip);
+  return {
+    action,
+    ...(other ? { from: existing.bundle } : {}),
+    ...(changes.length ? { changes } : {}),
+    ...(action === 'update' &&
+    stored &&
+    (existing.installed === null || hashState(stored) !== existing.installed)
+      ? { localEdit: true }
+      : {}),
+  };
+}
+
 /** What importing the bundle would do, item by item; changes nothing. */
 export async function planInstall(bundle: Bundle): Promise<Plan> {
   const db = await appDb();
@@ -134,42 +195,61 @@ export async function planInstall(bundle: Bundle): Promise<Plan> {
       bundle: string | null;
       archived: boolean;
       sql: string | null;
+      installed: string | null;
     }>(
-      `SELECT q.bundle, q.archived_at IS NOT NULL AS archived, v.sql
+      `SELECT q.bundle, q.archived_at IS NOT NULL AS archived, v.sql,
+              q.installed_hash AS installed
        FROM queries q LEFT JOIN query_versions v ON v.id = q.current_version_id
        WHERE q.slug = $1`,
       [query.slug],
     );
     const existing = rows[0];
+    const incoming = queryState(query);
+    const stored = existing ? await storedQueryState(query.slug) : null;
+    const { action, ...extra } = classify(
+      existing,
+      bundle,
+      stored,
+      incoming,
+      ['sql'],
+    );
     items.push({
       kind: query.kind,
       name: query.slug,
       title: query.title,
-      action: !existing
-        ? 'create'
-        : existing.bundle !== bundle.name
-          ? 'replace'
-          : existing.archived
-            ? 'restore'
-            : 'update',
-      ...(existing && existing.bundle !== bundle.name
-        ? { from: existing.bundle }
-        : {}),
+      action,
+      ...extra,
       sql: { before: existing?.sql ?? null, after: query.sql },
       refreshSeconds: query.refreshSeconds ?? null,
     });
   }
   for (const chart of bundle.charts) {
-    const { rows } = await db.query<{ config: { sql?: string } | null }>(
-      'SELECT config FROM visualizations WHERE seed_key = $1 AND archived_at IS NULL',
+    const { rows } = await db.query<{
+      id: string;
+      config: { sql?: string } | null;
+      installed: string | null;
+    }>(
+      `SELECT id, config, installed_hash AS installed FROM visualizations
+       WHERE seed_key = $1 AND archived_at IS NULL`,
       [chartKey(bundle, chart.key)],
     );
     const sql = (chart.config as { sql?: unknown }).sql;
+    const incoming = chartState(chart);
+    const stored = rows[0] ? await storedChartState(rows[0].id) : null;
+    // A chart found by its key is this bundle's, whoever archived what else.
+    const { action, ...extra } = classify(
+      rows[0] ? { bundle: bundle.name, archived: false, installed: rows[0].installed } : undefined,
+      bundle,
+      stored,
+      incoming,
+      [],
+    );
     items.push({
       kind: 'chart',
       name: chart.key,
       title: chart.title,
-      action: rows.length ? 'update' : 'create',
+      action,
+      ...extra,
       ...(typeof sql === 'string' && sql
         ? {
             runsSql: true,
@@ -182,25 +262,28 @@ export async function planInstall(bundle: Bundle): Promise<Plan> {
     const { rows } = await db.query<{
       bundle: string | null;
       archived: boolean;
+      installed: string | null;
     }>(
-      'SELECT bundle, archived_at IS NOT NULL AS archived FROM dashboards WHERE slug = $1',
+      `SELECT bundle, archived_at IS NOT NULL AS archived,
+              installed_hash AS installed
+       FROM dashboards WHERE slug = $1`,
       [dashboard.slug],
     );
     const existing = rows[0];
+    const stored = existing ? await storedDashboardState(dashboard.slug) : null;
+    const { action, ...extra } = classify(
+      existing,
+      bundle,
+      stored,
+      dashboardState(bundle, dashboard),
+      [],
+    );
     items.push({
       kind: 'dashboard',
       name: dashboard.slug,
       title: dashboard.title,
-      action: !existing
-        ? 'create'
-        : existing.bundle !== bundle.name
-          ? 'replace'
-          : existing.archived
-            ? 'restore'
-            : 'update',
-      ...(existing && existing.bundle !== bundle.name
-        ? { from: existing.bundle }
-        : {}),
+      action,
+      ...extra,
     });
   }
   // What an earlier file of this bundle created and this one dropped.
@@ -232,11 +315,6 @@ export async function planInstall(bundle: Bundle): Promise<Plan> {
   };
 }
 
-/** A chart's key, made unique to its bundle unless it already names one. */
-function chartKey(bundle: Bundle, key: string): string {
-  return key.includes('/') ? key : `${bundle.name}/${key}`;
-}
-
 export async function installBundle(
   bundle: Bundle,
   principal: Principal,
@@ -250,6 +328,11 @@ export async function installBundle(
     publish?: boolean;
     /** The previewed plan's digest; when given, the bundle must match it. */
     digest?: string;
+    /**
+     * Items (`kind:name`, as the plan lists them) to leave as they are here:
+     * only those the plan flags as local edits.
+     */
+    keep?: string[];
   } = {},
 ): Promise<InstallReport> {
   const plan = await planInstall(bundle);
@@ -272,6 +355,17 @@ export async function installBundle(
     );
   }
   const publish = options.publish === true;
+  const keeping = new Set(options.keep ?? []);
+  for (const key of keeping) {
+    if (
+      !plan.items.some(
+        (item) => item.localEdit && `${item.kind}:${item.name}` === key,
+      )
+    )
+      throw badRequest(
+        `"${key}" is not a local edit this import would overwrite, so there is nothing to keep`,
+      );
+  }
 
   const report: InstallReport = {
     bundle: bundle.name,
@@ -298,6 +392,10 @@ export async function installBundle(
   // Fragments come first in the list, so every query finds what it inlines.
   for (const query of bundle.queries) {
     const label = `${query.kind} ${query.slug}`;
+    if (keeping.has(`${query.kind}:${query.slug}`)) {
+      report.unchanged.push(`${label} (kept)`);
+      continue;
+    }
     const metadata = {
       title: query.title,
       description: query.description,
@@ -342,10 +440,14 @@ export async function installBundle(
       ).push(label);
     }
     await updateQuery(query.slug, { official: true });
-    await db.query('UPDATE queries SET bundle = $2 WHERE slug = $1', [
-      query.slug,
-      bundle.name,
-    ]);
+    await db.query(
+      'UPDATE queries SET bundle = $2, installed_hash = $3 WHERE slug = $1',
+      [
+        query.slug,
+        bundle.name,
+        hashState((await storedQueryState(query.slug)) ?? {}),
+      ],
+    );
   }
 
   const ids = new Map<string, string>();
@@ -364,6 +466,11 @@ export async function installBundle(
       [key],
     );
     const label = `chart ${chart.title}`;
+    if (rows[0] && keeping.has(`chart:${chart.key}`)) {
+      ids.set(chart.key, rows[0].id);
+      report.unchanged.push(`${label} (kept)`);
+      continue;
+    }
     const input = {
       title: chart.title,
       description: chart.description,
@@ -373,8 +480,13 @@ export async function installBundle(
     if (!rows[0]) {
       const created = await createVisualization(chart.query, input, principal);
       await db.query(
-        'UPDATE visualizations SET seed_key = $2, bundle = $3 WHERE id = $1',
-        [created.id, key, bundle.name],
+        'UPDATE visualizations SET seed_key = $2, bundle = $3, installed_hash = $4 WHERE id = $1',
+        [
+          created.id,
+          key,
+          bundle.name,
+          hashState((await storedChartState(created.id)) ?? {}),
+        ],
       );
       ids.set(chart.key, created.id);
       report.created.push(label);
@@ -391,6 +503,10 @@ export async function installBundle(
         [rows[0].id, target.id],
       );
     }
+    await db.query(
+      'UPDATE visualizations SET installed_hash = $2 WHERE id = $1',
+      [rows[0].id, hashState((await storedChartState(rows[0].id)) ?? {})],
+    );
     const same =
       rows[0].query === chart.query &&
       rows[0].title === updated.title &&
@@ -401,6 +517,10 @@ export async function installBundle(
 
   for (const dashboard of bundle.dashboards) {
     const label = `dashboard ${dashboard.slug}`;
+    if (keeping.has(`dashboard:${dashboard.slug}`)) {
+      report.unchanged.push(`${label} (kept)`);
+      continue;
+    }
     const input = {
       slug: dashboard.slug,
       title: dashboard.title,
@@ -465,8 +585,12 @@ export async function installBundle(
       ),
     );
     await db.query(
-      'UPDATE dashboards SET official = TRUE, bundle = $2 WHERE slug = $1',
-      [dashboard.slug, bundle.name],
+      'UPDATE dashboards SET official = TRUE, bundle = $2, installed_hash = $3 WHERE slug = $1',
+      [
+        dashboard.slug,
+        bundle.name,
+        hashState((await storedDashboardState(dashboard.slug)) ?? {}),
+      ],
     );
     (existing ? report.updated : report.created).push(label);
   }

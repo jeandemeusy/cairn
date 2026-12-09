@@ -745,7 +745,7 @@ export async function archiveDashboard(slug: string): Promise<void> {
   if (!rowCount) throw notFound(`No dashboard "${slug}"`);
 }
 
-function parseWidgetOptions(input: unknown, where: string): WidgetOptions {
+export function parseWidgetOptions(input: unknown, where: string): WidgetOptions {
   if (input === undefined || input === null) return {};
   if (typeof input !== 'object' || Array.isArray(input)) {
     throw badRequest(`${where}.options must be an object`);
