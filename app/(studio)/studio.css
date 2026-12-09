@@ -3454,6 +3454,15 @@ a.landing-stat:hover > svg {
   background: var(--hover);
 }
 
+/* Inside a menu or the edit bar the ring sits within the control, where a
+   neighbour or the edge of the panel would otherwise clip it. */
+.folder-menu-list button:focus-visible,
+.edit-bar-button:focus-visible,
+.tile-tool:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
 .item-card.no-kind.has-actions h3 {
   padding-right: 96px;
 }
