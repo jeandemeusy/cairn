@@ -1,5 +1,6 @@
 /**
- * Starts the query scheduler with the server.
+ * Starts the query scheduler with the server, after warning about database
+ * variables the shell overrides from `.env.local`.
  *
  * Only in the Node.js runtime, and only when an application database is
  * configured; without one the dashboard runs exactly as before.
@@ -11,6 +12,8 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const { warnShadowedEnv } = await import('./lib/env-warning');
+    await warnShadowedEnv();
     const { startScheduler } = await import('./lib/query/scheduler');
     if (
       process.env.APP_DATABASE_URL?.trim() &&
