@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
 
 import { parseBundle } from '../lib/bundles/format';
@@ -124,5 +125,20 @@ describe('bundles with query-backed variables', () => {
       () => parseBundle({ ...base, dashboards: [dashboard({ query: 'other', value: 'node' })] }),
       /does not contain/,
     );
+  });
+
+  it('keeps the example bundle valid, with its sources', async () => {
+    const bundle = parseBundle(
+      JSON.parse(await readFile(new URL('../examples/bundles/gnosis-vpn.json', import.meta.url), 'utf8')),
+    );
+    const sourced = bundle.dashboards.flatMap((entry) =>
+      entry.variables.filter((variable) => (variable as { source?: unknown }).source),
+    );
+    assert.equal(sourced.length, 3);
+    for (const variable of sourced)
+      assert.deepEqual(
+        parseVariables([variable])[0].source,
+        (variable as { source: unknown }).source,
+      );
   });
 });
