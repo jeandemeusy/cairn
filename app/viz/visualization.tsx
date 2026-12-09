@@ -34,6 +34,7 @@ import {
   formatValue,
   toNumber,
 } from './format';
+import { axisMax, niceTicks, paddedDomain } from './axis';
 import { pivot, shareSeries, type DrawnSeries } from './series';
 import { sortTableRows } from './table-sort';
 import './viz.css';
@@ -339,8 +340,43 @@ const Cartesian = memo(function Cartesian({
     left: options.yAxis?.title ? 8 : 0,
     bottom: options.xAxis?.title ? 14 : 0,
   };
+  const bars = drawn.some((entry) => entry.mark === 'bar');
+  // Round ticks for an automatic axis that starts at zero; otherwise the
+  // chart library picks its own.
+  const ticksFor = (side: 'left' | 'right') => {
+    const axis = side === 'left' ? options.yAxis : options.rightAxis;
+    if (
+      (percent && side === 'left') ||
+      log(side) ||
+      axis?.min !== undefined ||
+      axis?.max !== undefined ||
+      axis?.zero === false
+    )
+      return null;
+    const keys = drawn
+      .filter((entry) => entry.axis === side)
+      .map((entry) => entry.dataKey);
+    const max = axisMax(
+      data,
+      keys,
+      stacked &&
+        drawn.some((entry) => entry.axis === side && entry.mark !== 'line'),
+    );
+    return max === null
+      ? null
+      : niceTicks(max, { volume: tickFormat(side) === 'gigabytes' });
+  };
+  const xDomain =
+    linear && bars
+      ? paddedDomain(
+          data.map((point) => Number(point.x)),
+          timeType,
+          xType === 'date',
+        )
+      : null;
   const yAxis = (side: 'left' | 'right') => {
     const axis = side === 'left' ? options.yAxis : options.rightAxis;
+    const ticks = ticksFor(side);
     return (
       <YAxis
         yAxisId={side}
@@ -350,7 +386,12 @@ const Cartesian = memo(function Cartesian({
         tick={palette.axis}
         width={axis?.title ? 76 : 64}
         scale={log(side) ? 'log' : 'auto'}
-        domain={domainOf(axis, percent && side === 'left')}
+        domain={
+          ticks
+            ? [0, ticks[ticks.length - 1]]
+            : domainOf(axis, percent && side === 'left')
+        }
+        ticks={ticks ?? undefined}
         allowDataOverflow={axis?.min !== undefined || axis?.max !== undefined}
         label={axisLabel(axis?.title, side, palette)}
         tickFormatter={(value: number) => formatValue(value, tickFormat(side))}
@@ -392,7 +433,7 @@ const Cartesian = memo(function Cartesian({
           dataKey="x"
           type={linear ? 'number' : 'category'}
           scale={linear && timeType ? 'time' : undefined}
-          domain={linear ? ['dataMin', 'dataMax'] : undefined}
+          domain={linear ? (xDomain ?? ['dataMin', 'dataMax']) : undefined}
           axisLine={false}
           tickLine={false}
           tick={palette.axis}
@@ -432,6 +473,9 @@ const Cartesian = memo(function Cartesian({
                 stroke={palette.barStroke}
                 strokeWidth={palette.barStrokeWidth}
                 radius={stacked ? 0 : palette.barRadius}
+                // On a time axis a bar is as wide as the gap between points,
+                // which a few distant days make huge.
+                maxBarSize={linear ? 56 : undefined}
                 cursor={select ? 'pointer' : undefined}
                 onClick={select ? (point) => select(point as never) : undefined}
               >
