@@ -1125,64 +1125,83 @@ main {
  * ---------------------------------------------------------------------------
  * Neubrutalism.
  *
- * The convention in one line: nothing is soft. Flat saturated fills, a hard
- * black rule around every box, a solid offset shadow instead of a blur, square
- * corners, and a heavy sans doing the work the serif does in the editorial
- * style. A press moves the box into its own shadow, because the only feedback a
- * style with no gradients has left is position.
+ * The concept: a printed poster, not a softened editorial page. Six rules, and
+ * every rule below this comment is one of them.
  *
- * Most of this block is token values — the page already reads its appearance
- * from those. The rules that follow are only for the places where the shape,
- * not the colour, differs: the tiles that cast, the buttons that move, and the
- * handful of panels the editorial style drew with a hairline and this one draws
- * with a slab. The chart colours live in `PALETTES.neubrutal` in
+ *  1. Ink. One black at one of two weights: 3px round anything that holds
+ *     content (tiles, panels, menus, the dialog at 4px), 2px round anything
+ *     you act on (buttons, inputs, chips, tabs).
+ *  2. Offset, never blur. Depth is a solid shadow of the same ink, in four
+ *     sizes (--shadow-sm .. --shadow-xl). A control lifts one pixel towards the
+ *     light on hover and is pressed flat into its shadow on :active, so the
+ *     feedback is position, which reads in black and white.
+ *  3. Flat fills from a small palette: cream paper, white surface, ink, one
+ *     primary (electric blue, the main action), yellow (highlight, hover,
+ *     the sidebar), pink and mint as accents, and red, orange, mint for
+ *     danger, warning and ok. No greys for surfaces, no tints, no gradients.
+ *  4. Square. Every radius is 0; only status dots are circles.
+ *  5. Type with weight. Titles are Arial Black, set oversized and tight;
+ *     reading text drops back to a plain sans; data (cells, code, times) is
+ *     mono. Field labels are small bold capitals.
+ *  6. States that survive greyscale. Hover is a yellow fill and a lift,
+ *     selected is inverted (ink fill, light text), disabled is hatched with a
+ *     dashed edge, focus is a thick two-colour ring offset from the box.
+ *
+ * Most of this block is token values: the page already reads its appearance
+ * from those. The rules after it are only for the places where the shape, not
+ * the colour, differs. The chart colours live in `PALETTES.neubrutal` in
  * `app/chart-theme.ts`; recharts takes no cascade, so the two are kept in step
- * by hand.
+ * by hand. The chart series are deeper than the UI accents on purpose: a
+ * yellow line on white is 1.4:1, and a series needs 3:1 against the plot.
  * ---------------------------------------------------------------------------
  */
 [data-style='neubrutal'] {
-  --paper: #ffeedb;
+  --paper: #f6efe0;
   --surface: #fff;
-  --surface-alt: #ffd800;
+  --surface-alt: #fff0a8;
   --surface-veil: rgb(255 255 255 / 0.88);
   --on-ink: #fff;
 
-  /* Text: one black, and a grey only where a second level is unavoidable. */
-  --ink: #000;
-  --ink-soft: #000;
+  /* The one primary: the main action and the selected state's accent. */
+  --primary: #2447f5;
+  --on-primary: #fff;
+
+  /* Text: one black, and a dark warm grey only where a second level is needed. */
+  --ink: #0a0a0a;
+  --ink-soft: #0a0a0a;
   --muted: #3d3a36;
-  --muted-2: #000;
+  --muted-2: #0a0a0a;
   --muted-3: #3d3a36;
   --footer-muted: #d5d0c8;
 
-  /* Accents. Mirrored in `PALETTES.neubrutal`. */
+  /* Accents: highlight yellow, then pink and mint. */
   --yellow: #ffd800;
   --accent-2: #ff4d6d;
   --accent-3: #00d4aa;
 
-  /* Every rule is the same black at the same weight. */
-  --line: #000;
-  --line-soft: #000;
-  --line-strong: #000;
+  /* Every rule is the same black. */
+  --line: #0a0a0a;
+  --line-soft: #0a0a0a;
+  --line-strong: #0a0a0a;
   --swatch-unknown: #fff;
 
   /* Rules over the accent band, which here are the same black as the rest. */
-  --rule-strong: #000;
-  --rule: #000;
-  --rule-soft: #000;
-  --rule-text: rgb(0 0 0 / 0.45);
+  --rule-strong: #0a0a0a;
+  --rule: #0a0a0a;
+  --rule-soft: #0a0a0a;
+  --rule-text: rgb(10 10 10 / 0.45);
 
   /* States. */
   --ok: #00d4aa;
   --ok-halo: rgb(0 212 170 / 0.25);
   --warn: #ff8a00;
   --warn-halo: rgb(255 138 0 / 0.25);
-  --warn-ink: #000;
+  --warn-ink: #0a0a0a;
   --danger: #ff4d6d;
   --danger-ink: #b0102e;
-  --overlay: rgb(0 0 0 / 0.55);
+  --overlay: rgb(10 10 10 / 0.55);
 
-  /* Faces: one heavy sans for everything large. */
+  /* Faces: one heavy sans for everything large, mono for data. */
   --font-sans: 'Arial Black', 'Helvetica Neue', 'Arial', sans-serif;
   --font-display: 'Arial Black', 'Helvetica Neue', 'Arial', sans-serif;
   --display-weight: 900;
@@ -1190,19 +1209,38 @@ main {
 
   /* Shape: outlined, square, and casting a solid shadow. */
   --tile-border: 3px;
-  --tile-border-color: #000;
-  --tile-shadow: 6px 6px 0 #000;
+  --tile-border-color: var(--ink);
   --tile-radius: 0px;
   --control-border: 2px;
   --radius: 0px;
   --radius-pill: 0px;
-  --shadow-sm: 3px 3px 0 #000;
   --radius-control: 0px;
   --radius-card: 0px;
+
+  /* The offset shadows, small to large, and the two moves a control makes:
+     toward the light on hover, into its own shadow on press (the press is
+     the sm offset, so the box lands exactly where the shadow was). */
+  --shadow-sm: 3px 3px 0 var(--ink);
+  --shadow-md: 4px 4px 0 var(--ink);
+  --shadow-lg: 6px 6px 0 var(--ink);
+  --shadow-xl: 10px 10px 0 var(--ink);
+  --tile-shadow: var(--shadow-lg);
+  --shadow-pop: var(--shadow-lg);
+  --lift: translate(-1px, -1px);
+  --press: translate(3px, 3px);
+
+  /* Hover and selected rows are a flat yellow; focus is a paper gap then a
+     blue band, drawn with two solid shadows so it has no blur at all. */
   --hover: var(--yellow);
   --pressed: var(--yellow);
-  --focus-ring: 3px 3px 0 #000;
-  --shadow-pop: 6px 6px 0 #000;
+  --focus-ring: 0 0 0 2px var(--paper), 0 0 0 5px var(--primary);
+
+  /* Disabled: a hatch over the fill, readable with no colour at all. */
+  --hatch: repeating-linear-gradient(
+    -45deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--ink) 22%, transparent) 5px 7px
+  );
 
   /* Room for the shadow a tile now casts; at 4px it fell on its neighbour. */
   --grid-gap: 18px;
