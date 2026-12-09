@@ -744,6 +744,51 @@ describe(
       });
     });
 
+    describe('fragment sources', () => {
+      it('stores a fragment only where the queries reading it run', async () => {
+        const original = process.env.DATA_SOURCES;
+        const sources = JSON.parse(original!) as Array<Record<string, string>>;
+        // A second source, so that a query can be limited to one of them.
+        process.env.DATA_SOURCES = JSON.stringify([
+          ...sources,
+          { ...sources[0], id: 'other', label: 'Other' },
+        ]);
+        try {
+          const fragment = await post(routes.queries, '/api/v1/queries', {
+            slug: 'only-on-jura',
+            title: 'Only on Jura',
+            kind: 'fragment',
+            sql: 'SELECT 1 AS n',
+          });
+          assert.equal(
+            fragment.status,
+            201,
+            JSON.stringify(await fragment.clone().json()),
+          );
+          const reader = await post(routes.queries, '/api/v1/queries', {
+            slug: 'reads-only-on-jura',
+            title: 'Reads it',
+            kind: 'query',
+            networks: ['jura'],
+            sql: 'SELECT n FROM {{> only-on-jura}} AS f',
+          });
+          assert.equal(
+            reader.status,
+            201,
+            JSON.stringify(await reader.clone().json()),
+          );
+          const { fragmentSources } =
+            await import('../lib/query/fragment-readers');
+          const map = await fragmentSources();
+          assert.deepEqual(map.get('only-on-jura'), ['jura']);
+          // A fragment nothing reads keeps every source.
+          assert.equal(map.has('never-read'), false);
+        } finally {
+          process.env.DATA_SOURCES = original;
+        }
+      });
+    });
+
     describe('editing', () => {
       it('refuses to schedule a fragment that takes arguments or is an expression', async () => {
         const created = await post(routes.queries, '/api/v1/queries', {

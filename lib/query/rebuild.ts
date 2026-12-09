@@ -8,6 +8,8 @@ import {
 } from './networks';
 import { sourcesOffered } from '../viz/dashboard-data';
 import { dashboardsShowing } from '../viz/store';
+import { fragmentSources } from './fragment-readers';
+import { storedOn } from './fragment-sources';
 import { refreshFragment } from './fragments';
 import { materialize } from './results';
 import { getQuery } from './store';
@@ -82,8 +84,13 @@ export async function listStored(): Promise<StoredEntry[]> {
   // stopped offering it, or an editor limited it) is not part of what is stored.
   const configured = configuredSources().map((entry) => entry.id);
   const offered = new Map<string, string[]>();
+  const readOn = rows.some((row) => row.kind === 'fragment')
+    ? await fragmentSources()
+    : new Map<string, string[]>();
   const kept: typeof rows = [];
   for (const row of rows) {
+    if (row.kind === 'fragment' && !storedOn(readOn, row.slug, row.network))
+      continue;
     if (row.kind === 'query') {
       let sources = offered.get(row.slug);
       if (!sources) {

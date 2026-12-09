@@ -16,6 +16,8 @@ import { fragmentResolver, listQueries, type QueryRecord } from './store';
 import { planFor } from './stored';
 import { listResolver } from './lists';
 import { sourcesOffered } from '../viz/dashboard-data';
+import { fragmentSources } from './fragment-readers';
+import { storedOn } from './fragment-sources';
 import { dashboardsShowing } from '../viz/store';
 
 /**
@@ -158,7 +160,8 @@ async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
 /**
  * Scheduled fragments that are due on a data source: never stored, past their
  * interval, or built from inputs that changed since. A fragment is only stored
- * when the connection queries over it will run on is configured.
+ * when the connection queries over it will run on is configured, and only on
+ * the sources where a query that reads it runs.
  */
 async function dueFragments(networks: NetworkConfig[]): Promise<FragmentJob[]> {
   if (!fragmentsConfigured()) return [];
@@ -167,6 +170,7 @@ async function dueFragments(networks: NetworkConfig[]): Promise<FragmentJob[]> {
   ).filter((query) => query.refreshSeconds !== null && query.current);
   if (!fragments.length) return [];
   const db = await appDb();
+  const readOn = await fragmentSources();
   const jobs: FragmentJob[] = [];
   for (const query of fragments) {
     const version = query.current;
@@ -197,6 +201,7 @@ async function dueFragments(networks: NetworkConfig[]): Promise<FragmentJob[]> {
     );
     const byNetwork = new Map(rows.map((row) => [row.network, row]));
     for (const network of networks) {
+      if (!storedOn(readOn, query.slug, network.id)) continue;
       const row = byNetwork.get(network.id);
       const started = row?.attempt_started_at?.getTime() ?? 0;
       if (
