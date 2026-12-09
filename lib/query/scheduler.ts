@@ -87,9 +87,9 @@ async function holdLeadership(): Promise<boolean> {
 type Job = { query: QueryRecord; network: NetworkConfig };
 
 async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
-  const queries = (await listQueries({ editor: true, kind: 'query' })).filter(
-    (query) => query.refreshSeconds !== null && query.current,
-  );
+  const queries = (
+    await listQueries({ audience: 'editor', kind: 'query' })
+  ).filter((query) => query.refreshSeconds !== null && query.current);
   if (!queries.length) return [];
   const db = await appDb();
   const jobs: Array<Job & { overdue: number }> = [];
@@ -125,7 +125,7 @@ async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
     );
     const byNetwork = new Map(rows.map((row) => [row.network, row]));
     const offered = sourcesOffered(
-      await dashboardsShowing(query.slug, true),
+      await dashboardsShowing(query.slug, 'editor'),
       networks.map((network) => network.id),
       query.networks,
     );
@@ -166,7 +166,7 @@ async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
 async function dueFragments(networks: NetworkConfig[]): Promise<FragmentJob[]> {
   if (!fragmentsConfigured()) return [];
   const fragments = (
-    await listQueries({ editor: true, kind: 'fragment' })
+    await listQueries({ audience: 'editor', kind: 'fragment' })
   ).filter((query) => query.refreshSeconds !== null && query.current);
   if (!fragments.length) return [];
   const db = await appDb();

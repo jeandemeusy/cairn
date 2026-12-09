@@ -26,7 +26,7 @@ type Context = { params: Promise<{ slug: string }> };
 export const POST = route(async (request: Request, context: Context) => {
   const principal = await requireEditor(request);
   const { slug } = await context.params;
-  const query = await requireQuery(slug, true);
+  const query = await requireQuery(slug, 'editor');
   if (query.archivedAt) throw badRequest(`Query "${slug}" is archived`);
   if (!query.current) throw badRequest(`Query "${slug}" has no version`);
   const body = await readBody(request);

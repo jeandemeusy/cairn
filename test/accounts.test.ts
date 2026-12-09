@@ -1,0 +1,452 @@
+/**
+ * Accounts an administrator manages, through the route handlers against a real
+ * PostgreSQL database. Skipped without TEST_ADMIN_DATABASE_URL.
+ */
+
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+
+import {
+  adminUrl,
+  context,
+  cookieFrom,
+  createTestDatabases,
+  request,
+  type TestDatabases,
+} from './support';
+
+const ENV_PASSWORD = 'correct horse battery staple';
+
+type Json = Record<string, any>; // oxlint-disable-line typescript/no-explicit-any -- test responses
+
+describe(
+  'accounts',
+  { skip: !adminUrl && 'TEST_ADMIN_DATABASE_URL not set' },
+  () => {
+    let databases: TestDatabases;
+    let lib: {
+      app: typeof import('../lib/db/app');
+      runner: typeof import('../lib/query/runner');
+      scheduler: typeof import('../lib/query/scheduler');
+      password: typeof import('../lib/auth/password');
+    };
+    let routes: {
+      login: typeof import('../app/api/v1/auth/login/route');
+      session: typeof import('../app/api/v1/auth/session/route');
+      accept: typeof import('../app/api/v1/auth/accept/route');
+      users: typeof import('../app/api/v1/admin/users/route');
+      user: typeof import('../app/api/v1/admin/users/[id]/route');
+      link: typeof import('../app/api/v1/admin/users/[id]/link/route');
+      audit: typeof import('../app/api/v1/admin/audit/route');
+      queries: typeof import('../app/api/v1/queries/route');
+    };
+    let admin = '';
+    let ip = 0;
+    const next = () => `198.51.100.${(ip += 1)}`;
+
+    const json = async (response: Response): Promise<Json> =>
+      (await response.json()) as Json;
+
+    const signIn = async (username: string | undefined, password: string) =>
+      routes.login.POST(
+        request('POST', '/api/v1/auth/login', {
+          ip: next(),
+          body: username ? { username, password } : { password },
+        }),
+        undefined,
+      );
+
+    const invite = async (
+      users: Array<{ email: unknown; role: unknown }>,
+      cookie = admin,
+    ) =>
+      routes.users.POST(
+        request('POST', '/api/v1/admin/users', { cookie, body: { users } }),
+        undefined,
+      );
+
+    const tokenOf = (link: { path: string }) =>
+      new URL(link.path, 'https://cairn.test').searchParams.get('token');
+
+    const accept = (token: string | null, password: string) =>
+      routes.accept.POST(
+        request('POST', '/api/v1/auth/accept', {
+          ip: next(),
+          body: { token, password },
+        }),
+        undefined,
+      );
+
+    /** Invites one address and accepts the link; returns its cookie and id. */
+    const join = async (email: string, role: string, password: string) => {
+      const [result] = (await json(await invite([{ email, role }]))).results;
+      assert.equal(result.ok, true);
+      const response = await accept(tokenOf(result.link), password);
+      assert.equal(response.status, 200);
+      return { cookie: cookieFrom(response), id: result.account.id as string };
+    };
+
+    const patch = (id: string, body: unknown, cookie = admin) =>
+      routes.user.PATCH(
+        request('PATCH', `/api/v1/admin/users/${id}`, { cookie, body }),
+        context({ id }),
+      );
+
+    const create = (cookie: string, slug: string) =>
+      routes.queries.POST(
+        request('POST', '/api/v1/queries', {
+          cookie,
+          body: { slug, title: slug, sql: 'SELECT 1 AS one' },
+        }),
+        undefined,
+      );
+
+    before(async () => {
+      databases = await createTestDatabases('cairn_acc');
+      lib = {
+        app: await import('../lib/db/app'),
+        runner: await import('../lib/query/runner'),
+        scheduler: await import('../lib/query/scheduler'),
+        password: await import('../lib/auth/password'),
+      };
+      process.env.APP_DATABASE_URL = databases.appUrl;
+      process.env.APP_CHARTS_DATABASE_URL = databases.chartsUrl;
+      process.env.DATA_SOURCES = JSON.stringify([
+        { id: 'jura', label: 'Jura', databaseUrl: databases.readOnly.jura },
+      ]);
+      process.env.CAIRN_EDITOR_PASSWORD_HASH =
+        await lib.password.hashPassword(ENV_PASSWORD);
+      delete process.env.EXITS;
+      routes = {
+        login: await import('../app/api/v1/auth/login/route'),
+        session: await import('../app/api/v1/auth/session/route'),
+        accept: await import('../app/api/v1/auth/accept/route'),
+        users: await import('../app/api/v1/admin/users/route'),
+        user: await import('../app/api/v1/admin/users/[id]/route'),
+        link: await import('../app/api/v1/admin/users/[id]/link/route'),
+        audit: await import('../app/api/v1/admin/audit/route'),
+        queries: await import('../app/api/v1/queries/route'),
+      };
+      admin = cookieFrom(await signIn(undefined, ENV_PASSWORD));
+    });
+
+    after(async () => {
+      await lib?.scheduler.releaseLeadership();
+      await lib?.runner.closeQueryPools();
+      await lib?.app.closeAppDb();
+    });
+
+    it('keeps account management to administrators', async () => {
+      const editor = await join(
+        'lead@example.org',
+        'editor',
+        'twelve chars ok',
+      );
+      const anonymous = await routes.users.GET(
+        request('GET', '/api/v1/admin/users'),
+        undefined,
+      );
+      assert.equal(anonymous.status, 401);
+      for (const cookie of [editor.cookie]) {
+        assert.equal(
+          (
+            await routes.users.GET(
+              request('GET', '/api/v1/admin/users', { cookie }),
+              undefined,
+            )
+          ).status,
+          403,
+        );
+        assert.equal(
+          (await invite([{ email: 'x@example.org', role: 'viewer' }], cookie))
+            .status,
+          403,
+        );
+        assert.equal(
+          (
+            await routes.audit.GET(
+              request('GET', '/api/v1/admin/audit', { cookie }),
+              undefined,
+            )
+          ).status,
+          403,
+        );
+      }
+    });
+
+    it('invites a list of addresses, each answering for itself', async () => {
+      const { results } = await json(
+        await invite([
+          { email: ' Reader@Example.org ', role: 'viewer' },
+          { email: 'not an email', role: 'viewer' },
+          { email: 'reader@example.org', role: 'editor' },
+          { email: 'other@example.org', role: 'owner' },
+        ]),
+      );
+      assert.equal(results[0].ok, true);
+      assert.equal(results[0].account.email, 'reader@example.org');
+      assert.equal(results[0].account.role, 'viewer');
+      assert.equal(results[0].account.status, 'invited');
+      assert.match(results[0].link.path, /^\/accept\?token=[\w-]{40,}$/);
+      assert.equal(results[1].ok, false);
+      assert.equal(results[2].ok, false);
+      assert.match(results[2].error, /twice/);
+      assert.equal(results[3].ok, false);
+      const again = (
+        await json(
+          await invite([{ email: 'reader@example.org', role: 'viewer' }]),
+        )
+      ).results[0];
+      assert.match(again.error, /exists/);
+    });
+
+    it('lets the owner choose a password from the link, once', async () => {
+      const [result] = (
+        await json(await invite([{ email: 'new@example.org', role: 'viewer' }]))
+      ).results;
+      const token = tokenOf(result.link);
+
+      const preview = await routes.accept.GET(
+        request('GET', `/api/v1/auth/accept?token=${token}`),
+        undefined,
+      );
+      assert.deepEqual(await json(preview), {
+        kind: 'invite',
+        email: 'new@example.org',
+      });
+
+      assert.equal((await accept(token, 'short')).status, 400);
+      assert.equal(
+        (await signIn('new@example.org', 'long enough password')).status,
+        401,
+        'no password yet',
+      );
+
+      const accepted = await accept(token, 'long enough password');
+      assert.equal(accepted.status, 200);
+      const session = await routes.session.GET(
+        request('GET', '/api/v1/auth/session', {
+          cookie: cookieFrom(accepted),
+        }),
+        undefined,
+      );
+      assert.equal((await json(session)).user.role, 'viewer');
+
+      assert.equal((await accept(token, 'another long password')).status, 404);
+      assert.equal(
+        (
+          await routes.accept.GET(
+            request('GET', `/api/v1/auth/accept?token=${token}`),
+            undefined,
+          )
+        ).status,
+        404,
+      );
+      assert.equal(
+        (await signIn('new@example.org', 'long enough password')).status,
+        200,
+      );
+      assert.equal(
+        (await signIn('NEW@example.org ', 'wrong password!!')).status,
+        401,
+      );
+    });
+
+    it('rejects a token that was never issued', async () => {
+      assert.equal((await accept('nope', 'long enough password')).status, 404);
+      assert.equal((await accept(null, 'long enough password')).status, 404);
+    });
+
+    it('refuses an expired link', async () => {
+      const [result] = (
+        await json(
+          await invite([{ email: 'late@example.org', role: 'viewer' }]),
+        )
+      ).results;
+      await (
+        await lib.app.appDb()
+      ).query("UPDATE user_links SET expires_at = now() - interval '1 minute'");
+      assert.equal(
+        (await accept(tokenOf(result.link), 'long enough password')).status,
+        404,
+      );
+    });
+
+    it('applies a role change at once', async () => {
+      const member = await join(
+        'promote@example.org',
+        'viewer',
+        'long enough password',
+      );
+      assert.equal((await create(member.cookie, 'by-promoted')).status, 403);
+      assert.equal((await patch(member.id, { role: 'editor' })).status, 200);
+      assert.equal((await create(member.cookie, 'by-promoted')).status, 201);
+      assert.equal((await patch(member.id, { role: 'viewer' })).status, 200);
+      assert.equal((await create(member.cookie, 'by-promoted-2')).status, 403);
+      assert.equal((await patch(member.id, { role: 'owner' })).status, 400);
+      assert.equal((await patch(member.id, {})).status, 400);
+    });
+
+    it('disabling ends sessions and blocks sign-in until enabled', async () => {
+      const member = await join(
+        'leaver@example.org',
+        'viewer',
+        'long enough password',
+      );
+      assert.equal((await patch(member.id, { disabled: true })).status, 200);
+      const session = await routes.session.GET(
+        request('GET', '/api/v1/auth/session', { cookie: member.cookie }),
+        undefined,
+      );
+      assert.equal((await json(session)).user, null);
+      assert.equal(
+        (await signIn('leaver@example.org', 'long enough password')).status,
+        401,
+      );
+      assert.equal((await patch(member.id, { disabled: false })).status, 200);
+      assert.equal(
+        (await signIn('leaver@example.org', 'long enough password')).status,
+        200,
+      );
+    });
+
+    it('resets a password with a link, ending the old password and sessions', async () => {
+      const member = await join(
+        'forgot@example.org',
+        'editor',
+        'first long password',
+      );
+      const issued = await routes.link.POST(
+        request('POST', `/api/v1/admin/users/${member.id}/link`, {
+          cookie: admin,
+        }),
+        context({ id: member.id }),
+      );
+      assert.equal(issued.status, 201);
+      const { link } = await json(issued);
+      assert.equal(link.kind, 'reset');
+      const accepted = await accept(tokenOf(link), 'second long password');
+      assert.equal(accepted.status, 200);
+      assert.equal(
+        (await signIn('forgot@example.org', 'first long password')).status,
+        401,
+      );
+      assert.equal(
+        (await signIn('forgot@example.org', 'second long password')).status,
+        200,
+      );
+      const old = await routes.session.GET(
+        request('GET', '/api/v1/auth/session', { cookie: member.cookie }),
+        undefined,
+      );
+      assert.equal((await json(old)).user, null);
+    });
+
+    it('invalidates the earlier link when a new one is issued', async () => {
+      const [result] = (
+        await json(
+          await invite([{ email: 'twice@example.org', role: 'viewer' }]),
+        )
+      ).results;
+      const id = result.account.id as string;
+      const fresh = await json(
+        await routes.link.POST(
+          request('POST', `/api/v1/admin/users/${id}/link`, { cookie: admin }),
+          context({ id }),
+        ),
+      );
+      assert.equal(
+        (await accept(tokenOf(result.link), 'long enough password')).status,
+        404,
+      );
+      assert.equal(
+        (await accept(tokenOf(fresh.link), 'long enough password')).status,
+        200,
+      );
+    });
+
+    it('leaves the environment account to the environment', async () => {
+      const { accounts } = await json(
+        await routes.users.GET(
+          request('GET', '/api/v1/admin/users', { cookie: admin }),
+          undefined,
+        ),
+      );
+      const env = accounts.find((account: Json) => account.managedByEnv);
+      assert.equal(env.role, 'admin');
+      assert.equal((await patch(env.id, { role: 'viewer' })).status, 409);
+      assert.equal((await patch(env.id, { disabled: true })).status, 409);
+      assert.equal(
+        (
+          await routes.link.POST(
+            request('POST', `/api/v1/admin/users/${env.id}/link`, {
+              cookie: admin,
+            }),
+            context({ id: env.id }),
+          )
+        ).status,
+        409,
+      );
+    });
+
+    it('never removes the last administrator', async () => {
+      const db = await lib.app.appDb();
+      const boss = await join(
+        'boss@example.org',
+        'admin',
+        'long enough password',
+      );
+      // Take the environment account out of the picture.
+      await db.query(
+        'UPDATE users SET disabled_at = now() WHERE managed_by_env',
+      );
+      try {
+        const demote = await patch(boss.id, { role: 'editor' }, boss.cookie);
+        assert.equal(demote.status, 409);
+        assert.match((await json(demote)).error, /last administrator/);
+        assert.equal(
+          (await patch(boss.id, { disabled: true }, boss.cookie)).status,
+          409,
+        );
+      } finally {
+        await db.query(
+          'UPDATE users SET disabled_at = NULL WHERE managed_by_env',
+        );
+      }
+      // With another administrator around, stepping down is fine.
+      assert.equal(
+        (await patch(boss.id, { role: 'editor' }, admin)).status,
+        200,
+      );
+    });
+
+    it('records who changed what', async () => {
+      const { entries } = await json(
+        await routes.audit.GET(
+          request('GET', '/api/v1/admin/audit', { cookie: admin }),
+          undefined,
+        ),
+      );
+      const actions = new Set(entries.map((entry: Json) => entry.action));
+      for (const action of [
+        'account.invite',
+        'account.invite_link',
+        'account.accept',
+        'account.role',
+        'account.disable',
+        'account.enable',
+        'account.reset_link',
+        'account.password_reset',
+      ]) {
+        assert.ok(actions.has(action), action);
+      }
+      const role = entries.find(
+        (entry: Json) => entry.action === 'account.role',
+      );
+      assert.equal(role.actor, 'editor');
+      assert.deepEqual(Object.keys(role.detail).sort(), ['from', 'to']);
+      const links = JSON.stringify(entries);
+      assert.ok(!links.includes('token='), 'no link is written to the log');
+    });
+  },
+);

@@ -1,6 +1,7 @@
+import { seesEverything } from '@/lib/auth/audience';
 import {
   noStore,
-  optionalEditor,
+  audienceFor,
   readBody,
   requireEditor,
   route,
@@ -16,8 +17,9 @@ type Context = { params: Promise<{ slug: string }> };
 /** One query with its current SQL. Public and unlisted queries are readable by anyone. */
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const editor = Boolean(await optionalEditor(request));
-  const query = await requireQuery(slug, editor);
+  const audience = await audienceFor(request);
+  const editor = seesEverything(audience);
+  const query = await requireQuery(slug, audience);
   // Where its stored rows stand: for editors, who can fix a failed refresh.
   return noStore(request, {
     query,

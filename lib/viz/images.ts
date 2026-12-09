@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { seesEverything, seesPrivate, type Audience } from '../auth/audience';
 import { notFound } from '../api/errors';
 import type { Principal } from '../auth/session';
 import { appDb } from '../db/app';
@@ -38,7 +39,7 @@ export type StoredImage = { contentType: ImageType; data: Buffer };
  */
 export async function readImage(
   id: string,
-  editor: boolean,
+  audience: Audience,
 ): Promise<StoredImage> {
   if (!isImageId(id)) throw notFound('No such image');
   const db = await appDb();
@@ -52,13 +53,14 @@ export async function readImage(
               SELECT 1 FROM dashboard_widgets w
               JOIN dashboards d ON d.id = w.dashboard_id
               WHERE w.kind = 'image' AND w.text = i.id::text
-                AND d.archived_at IS NULL AND d.visibility <> 'private'
+                AND d.archived_at IS NULL AND ($2 OR d.visibility <> 'private')
             ) AS shown
      FROM images i WHERE i.id = $1`,
-    [id],
+    [id, seesPrivate(audience)],
   );
   const row = rows[0];
-  if (!row || (!row.shown && !editor)) throw notFound('No such image');
+  if (!row || (!row.shown && !seesEverything(audience)))
+    throw notFound('No such image');
   return { contentType: row.content_type, data: row.data };
 }
 

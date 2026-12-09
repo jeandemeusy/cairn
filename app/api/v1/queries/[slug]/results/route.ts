@@ -1,8 +1,9 @@
+import { seesEverything } from '@/lib/auth/audience';
 import { limitReader } from '@/lib/api/rate-limit';
 import { badRequest, notFound } from '@/lib/api/errors';
 import {
   integerParam,
-  optionalEditor,
+  audienceFor,
   route,
   suppliedFromSearch,
 } from '@/lib/api/handler';
@@ -27,9 +28,10 @@ type Context = { params: Promise<{ slug: string }> };
  */
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const editor = Boolean(await optionalEditor(request));
-  if (!editor) limitReader(request);
-  const query = await requireQuery(slug, editor);
+  const audience = await audienceFor(request);
+  const editor = seesEverything(audience);
+  if (audience === 'public') limitReader(request);
+  const query = await requireQuery(slug, audience);
   const url = new URL(request.url);
 
   let version = query.current ?? undefined;

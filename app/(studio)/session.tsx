@@ -15,15 +15,23 @@ import { api, ApiError } from './api';
  * Who is looking at the studio.
  *
  * `undefined` while the first check is in flight, `null` for a reader, a user
- * for an editor. `unavailable` carries the reason the query store cannot be
+ * for an editor. A viewer is signed in but is not an editor: they are `member`
+ * and, for everything that gates on `user`, still a reader. `unavailable` carries the reason the query store cannot be
  * reached at all — usually that APP_DATABASE_URL is not set — so every page can
  * say so instead of failing piecemeal.
  */
 
-export type SessionUser = { username: string; role: 'editor' | 'admin' };
+export type SessionUser = {
+  username: string;
+  email?: string | null;
+  role: 'viewer' | 'editor' | 'admin';
+};
 
 type SessionState = {
+  /** The signed-in editor or admin: what edit controls gate on. */
   user: SessionUser | null | undefined;
+  /** Whoever is signed in, of any role. */
+  member: SessionUser | null | undefined;
   unavailable: string | null;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -31,13 +39,16 @@ type SessionState = {
 
 const SessionContext = createContext<SessionState>({
   user: undefined,
+  member: undefined,
   unavailable: null,
   refresh: async () => undefined,
   signOut: async () => undefined,
 });
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<SessionUser | null | undefined>(undefined);
+  const [member, setMember] = useState<SessionUser | null | undefined>(
+    undefined,
+  );
   const [unavailable, setUnavailable] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -45,13 +56,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const session = await api<{ user: SessionUser | null }>(
         '/api/v1/auth/session',
       );
-      setUser(session.user);
+      setMember(session.user);
       // The session route never fails for a missing app database, so ask a
       // route that does, once, to learn whether the store is usable at all.
       await api('/api/v1/queries?kind=fragment');
       setUnavailable(null);
     } catch (error) {
-      setUser((current) => current ?? null);
+      setMember((current) => current ?? null);
       if (error instanceof ApiError && error.status === 503) {
         setUnavailable(error.message);
       }
@@ -60,14 +71,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     await api('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
-    setUser(null);
+    setMember(null);
   }, []);
 
   useEffect(() => {
     let live = true;
     api<{ user: SessionUser | null }>('/api/v1/auth/session')
-      .then((session) => live && setUser(session.user))
-      .catch(() => live && setUser(null));
+      .then((session) => live && setMember(session.user))
+      .catch(() => live && setMember(null));
     // The session route never fails for a missing app database, so ask a
     // route that does, once, to learn whether the store is usable at all.
     api('/api/v1/queries?kind=fragment').catch((error: unknown) => {
@@ -80,9 +91,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const user =
+    member === undefined
+      ? undefined
+      : member?.role !== 'viewer'
+        ? member
+        : null;
   const value = useMemo(
-    () => ({ user, unavailable, refresh, signOut }),
-    [user, unavailable, refresh, signOut],
+    () => ({ user, member, unavailable, refresh, signOut }),
+    [user, member, unavailable, refresh, signOut],
   );
   return (
     <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

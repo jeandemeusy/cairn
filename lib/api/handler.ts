@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { currentPrincipal, type Principal } from '../auth/session';
+import { audienceOf, type Audience } from '../auth/audience';
+import { canEdit, currentPrincipal, type Principal } from '../auth/session';
 import { json } from '../http';
 import { HttpError, badRequest } from './errors';
 
@@ -146,20 +147,56 @@ export function assertSameOrigin(request: Request): void {
 
 /**
  * The editor guard: every route that runs SQL ad hoc or changes stored state
- * goes through here, and nothing else decides who may edit.
+ * goes through here, and nothing else decides who may edit. A viewer is signed
+ * in but may not.
  */
 export async function requireEditor(request: Request): Promise<Principal> {
   assertSameOrigin(request);
   const principal = await currentPrincipal(request);
   if (!principal) throw new HttpError(401, 'Sign in to edit.');
+  if (!canEdit(principal)) {
+    throw new HttpError(403, 'This account can read but not edit.');
+  }
   return principal;
 }
 
-/** The editor, if one is signed in; public routes use it to widen what they show. */
-export async function optionalEditor(
+/** The administrator guard: whoever manages the accounts. */
+export async function requireAdmin(request: Request): Promise<Principal> {
+  const principal = await requireEditor(request);
+  if (principal.role !== 'admin') {
+    throw new HttpError(403, 'Only an administrator can do this.');
+  }
+  return principal;
+}
+
+/**
+ * The signed-in account, of any role, or null. For who is looking, not for
+ * what they may do: a viewer is a member here and a reader to `optionalEditor`.
+ */
+export async function optionalMember(
   request: Request,
 ): Promise<Principal | null> {
   return currentPrincipal(request).catch(() => null);
+}
+
+/**
+ * The editor, if one is signed in; public routes use it to widen what they
+ * show. A viewer is not an editor: they see what a reader sees until the
+ * routes are taught the difference.
+ */
+export async function optionalEditor(
+  request: Request,
+): Promise<Principal | null> {
+  const principal = await optionalMember(request);
+  return principal && canEdit(principal) ? principal : null;
+}
+
+/**
+ * Who a read is for: the public, a signed-in viewer, or an editor. Routes pass
+ * it on to decide what they may show.
+ */
+export async function audienceFor(request: Request): Promise<Audience> {
+  return audienceOf((await optionalMember(request))?.role);
 }
 
 /** Parameter values from a query string: `?p.start=2026-01-01&p.client=0x…`. */

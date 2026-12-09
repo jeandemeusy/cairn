@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { Audience } from '../auth/audience';
 import { readResult } from '../query/results';
 import { canRead, getQuery } from '../query/store';
 import type { NetworkConfig } from '../networks';
@@ -64,11 +65,11 @@ export function optionsFromRows(
 export async function variableOptions(
   source: VariableSource,
   targets: NetworkConfig[],
-  editor: boolean,
+  audience: Audience,
 ): Promise<VariableOptions> {
   const empty = { options: [], truncated: false, max: MAX_VARIABLE_OPTIONS };
   const query = await getQuery(source.query);
-  if (!query || !canRead(query, editor) || !targets.length) return empty;
+  if (!query || !canRead(query, audience) || !targets.length) return empty;
   // One more row than offered tells whether the list was cut; repeated values
   // can make the stored rows more than the choices, so read a margin.
   const page = await readResult({

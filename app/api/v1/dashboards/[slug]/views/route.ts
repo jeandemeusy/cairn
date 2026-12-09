@@ -1,7 +1,7 @@
 import { badRequest, HttpError, notFound } from '@/lib/api/errors';
 import {
   noStore,
-  optionalEditor,
+  audienceFor,
   readBody,
   requireEditor,
   route,
@@ -28,10 +28,7 @@ function readVariables(input: unknown, names: Set<string>): Record<string, strin
 
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const dashboard = await requireDashboard(
-    slug,
-    Boolean(await optionalEditor(request)),
-  );
+  const dashboard = await requireDashboard(slug, await audienceFor(request));
   const db = await appDb();
   const { rows } = await db.query(
     'SELECT id, name, variables FROM dashboard_views WHERE dashboard_id = $1 ORDER BY lower(name)',
@@ -43,7 +40,7 @@ export const GET = route(async (request: Request, context: Context) => {
 export const POST = route(async (request: Request, context: Context) => {
   await requireEditor(request);
   const { slug } = await context.params;
-  const dashboard = await requireDashboard(slug, true);
+  const dashboard = await requireDashboard(slug, 'editor');
   const input = await readBody(request);
   if (
     typeof input.name !== 'string' ||
@@ -70,7 +67,7 @@ export const POST = route(async (request: Request, context: Context) => {
 export const PATCH = route(async (request: Request, context: Context) => {
   await requireEditor(request);
   const { slug } = await context.params;
-  const dashboard = await requireDashboard(slug, true);
+  const dashboard = await requireDashboard(slug, 'editor');
   const id = new URL(request.url).searchParams.get('id');
   if (!viewId(id)) throw badRequest('Invalid view ID');
   const input = await readBody(request);
@@ -87,7 +84,7 @@ export const PATCH = route(async (request: Request, context: Context) => {
 export const DELETE = route(async (request: Request, context: Context) => {
   await requireEditor(request);
   const { slug } = await context.params;
-  const dashboard = await requireDashboard(slug, true);
+  const dashboard = await requireDashboard(slug, 'editor');
   const id = new URL(request.url).searchParams.get('id');
   if (!viewId(id)) throw badRequest('Invalid view ID');
   const db = await appDb();

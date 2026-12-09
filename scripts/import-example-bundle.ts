@@ -35,6 +35,7 @@ const { rows } = await db.query<{ id: string }>(
 const principal: Principal = {
   userId: rows[0].id,
   username: DEFAULT_USERNAME,
+  email: null,
   role: 'admin',
 };
 

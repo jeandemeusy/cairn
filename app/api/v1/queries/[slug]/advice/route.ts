@@ -30,7 +30,7 @@ const PLAN_TIMEOUT_SECONDS = 10;
 export const POST = route(async (request: Request, context: Context) => {
   await requireEditor(request);
   const { slug } = await context.params;
-  const query = await requireQuery(slug, true);
+  const query = await requireQuery(slug, 'editor');
   if (!query.current) throw badRequest(`Query "${slug}" has no version`);
   const body = await readBody(request);
   const network = typeof body.network === 'string' ? body.network : null;

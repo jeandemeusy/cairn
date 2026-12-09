@@ -7,7 +7,7 @@ type Context = { params: Promise<{ slug: string }> };
 async function fragment(request: Request, context: Context) {
   await requireEditor(request);
   const { slug } = await context.params;
-  const query = await requireQuery(slug, true);
+  const query = await requireQuery(slug, 'editor');
   if (query.kind !== 'fragment' || query.archivedAt)
     throw notFound('Fragment not found');
   return query;

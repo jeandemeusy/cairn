@@ -1,6 +1,6 @@
 import { limitReader } from '@/lib/api/rate-limit';
 import { badRequest, notFound } from '@/lib/api/errors';
-import { optionalEditor, route, varsFromSearch } from '@/lib/api/handler';
+import { audienceFor, route, varsFromSearch } from '@/lib/api/handler';
 import { json } from '@/lib/http';
 import { dashboardTargets, resolveVariables } from '@/lib/viz/dashboard-data';
 import { requireDashboard } from '@/lib/viz/store';
@@ -19,9 +19,9 @@ type Context = { params: Promise<{ slug: string }> };
  */
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const editor = Boolean(await optionalEditor(request));
-  if (!editor) limitReader(request);
-  const dashboard = await requireDashboard(slug, editor);
+  const audience = await audienceFor(request);
+  if (audience === 'public') limitReader(request);
+  const dashboard = await requireDashboard(slug, audience);
   const url = new URL(request.url);
   const name = url.searchParams.get('name');
   if (!name) throw badRequest('name is required');
@@ -32,7 +32,7 @@ export const GET = route(async (request: Request, context: Context) => {
   const result = await variableOptions(
     variable.source,
     dashboardTargets(dashboard.variables, vars),
-    editor,
+    audience,
   );
   return json(request, result, {
     headers: {

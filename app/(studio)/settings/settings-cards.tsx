@@ -7,11 +7,13 @@ import { useSession } from '../session';
 import { SETTINGS_PAGES } from './settings-pages';
 
 export function SettingsCards() {
-  const { user } = useSession();
+  const { user, member } = useSession();
   return (
     <div className="settings-cards">
       {SETTINGS_PAGES.map((page) => {
-        const locked = page.editorOnly && user === null;
+        const locked = page.adminOnly
+          ? member?.role !== 'admin'
+          : page.editorOnly && user === null;
         return (
           <LockedLink
             key={page.href}
@@ -23,7 +25,11 @@ export function SettingsCards() {
             <span className="item-card-head">
               <page.icon size={16} aria-hidden="true" />
               <span className="item-card-kind">
-                {page.editorOnly ? 'Editors' : 'Everyone'}
+                {page.adminOnly
+                  ? 'Admins'
+                  : page.editorOnly
+                    ? 'Editors'
+                    : 'Everyone'}
               </span>
             </span>
             <strong className="settings-card-title">{page.title}</strong>

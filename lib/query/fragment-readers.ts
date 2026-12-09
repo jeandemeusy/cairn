@@ -15,9 +15,9 @@ import { fragmentResolver, listQueries } from './store';
  */
 export async function fragmentSources(): Promise<Map<string, string[]>> {
   const configured = networks().map((entry) => entry.id);
-  const queries = (await listQueries({ editor: true, kind: 'query' })).filter(
-    (query) => query.current,
-  );
+  const queries = (
+    await listQueries({ audience: 'editor', kind: 'query' })
+  ).filter((query) => query.current);
   const readers: FragmentReader[] = [];
   for (const query of queries) {
     const version = query.current;
@@ -33,7 +33,7 @@ export async function fragmentSources(): Promise<Map<string, string[]>> {
       readers.push({
         fragments: compiled.fragments.map((fragment) => fragment.slug),
         sources: sourcesOffered(
-          await dashboardsShowing(query.slug, true),
+          await dashboardsShowing(query.slug, 'editor'),
           configured,
           query.networks,
         ),

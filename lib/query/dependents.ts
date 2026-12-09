@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { seesPrivate, type Audience } from '../auth/audience';
 import { appDb } from '../db/app';
 import { compile } from './compile';
 import { fragmentResolver, listQueries } from './store';
@@ -24,9 +25,9 @@ export type Dependent = {
 
 export async function dependents(
   slug: string,
-  editor: boolean,
+  audience: Audience,
 ): Promise<Dependent[]> {
-  const queries = await listQueries({ editor });
+  const queries = await listQueries({ audience });
   const resolve = fragmentResolver();
   const db = await appDb();
   const { rows } = await db.query<{ slug: string; charts: number }>(
@@ -41,7 +42,7 @@ export async function dependents(
      FROM queries q JOIN visualizations v ON v.query_id = q.id
      JOIN dashboard_widgets w ON w.visualization_id = v.id
      JOIN dashboards d ON d.id = w.dashboard_id
-     WHERE v.archived_at IS NULL AND d.archived_at IS NULL ${editor ? '' : "AND d.visibility = 'public'"}
+     WHERE v.archived_at IS NULL AND d.archived_at IS NULL ${seesPrivate(audience) ? '' : "AND d.visibility = 'public'"}
      ORDER BY d.title`,
   );
   const named = new RegExp(

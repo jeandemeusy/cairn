@@ -1,6 +1,7 @@
 import {
   Activity,
   ListChecks,
+  Users,
   PackageOpen,
   Workflow,
   type LucideIcon,
@@ -13,6 +14,8 @@ export type SettingsPage = {
   title: string;
   text: string;
   editorOnly: boolean;
+  /** Only administrators; everyone else sees it locked. */
+  adminOnly?: boolean;
 };
 
 export const SETTINGS_PAGES: SettingsPage[] = [
@@ -36,6 +39,14 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     title: 'Query health',
     text: 'What is running now, how long each query takes to run, stale results and the dashboards they affect.',
     editorOnly: true,
+  },
+  {
+    href: '/settings/users',
+    icon: Users,
+    title: 'Users',
+    text: 'Who may sign in and with which role: viewers read, editors edit, admins manage accounts. Add people by email and hand them a link to choose a password.',
+    editorOnly: true,
+    adminOnly: true,
   },
   {
     href: '/settings/lineage',

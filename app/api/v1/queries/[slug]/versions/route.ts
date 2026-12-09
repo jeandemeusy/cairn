@@ -1,6 +1,6 @@
 import {
   noStore,
-  optionalEditor,
+  audienceFor,
   readBody,
   requireEditor,
   route,
@@ -15,8 +15,8 @@ type Context = { params: Promise<{ slug: string }> };
 /** Every version of the query, newest first. */
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const editor = Boolean(await optionalEditor(request));
-  await requireQuery(slug, editor);
+  const audience = await audienceFor(request);
+  await requireQuery(slug, audience);
   return noStore(request, { versions: await listVersions(slug) });
 });
 

@@ -18,7 +18,7 @@ export const POST = route(async (request: Request) => {
   await requireEditor(request);
   const body = await readBody(request);
   if (typeof body.query !== 'string') throw badRequest('query is required');
-  const query = await requireQuery(body.query, true);
+  const query = await requireQuery(body.query, 'editor');
   const vars =
     typeof body.vars === 'object' && body.vars !== null && !Array.isArray(body.vars)
       ? Object.fromEntries(

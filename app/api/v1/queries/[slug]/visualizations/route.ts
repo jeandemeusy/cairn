@@ -1,6 +1,6 @@
 import {
   noStore,
-  optionalEditor,
+  audienceFor,
   readBody,
   requireEditor,
   route,
@@ -15,10 +15,10 @@ type Context = { params: Promise<{ slug: string }> };
 /** The visualizations built on this query's result. */
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const editor = Boolean(await optionalEditor(request));
-  await requireQuery(slug, editor);
+  const audience = await audienceFor(request);
+  await requireQuery(slug, audience);
   return noStore(request, {
-    visualizations: await listVisualizations({ query: slug, editor }),
+    visualizations: await listVisualizations({ query: slug, audience }),
   });
 });
 

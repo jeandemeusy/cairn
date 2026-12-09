@@ -651,5 +651,10 @@ export async function installerPrincipal(): Promise<Principal> {
      ON CONFLICT (username) DO UPDATE SET updated_at = now()
      RETURNING id`,
   );
-  return { userId: rows[0].id, username: 'arrakis-installer', role: 'admin' };
+  return {
+    userId: rows[0].id,
+    username: 'arrakis-installer',
+    email: null,
+    role: 'admin',
+  };
 }

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { seesEverything, type Audience } from '../auth/audience';
 import { appDb } from '../db/app';
 import { listDashboards, listVisualizations } from '../viz/store';
 import { networks } from './networks';
@@ -68,12 +69,14 @@ async function tableNames(): Promise<Map<string, string>> {
   return out;
 }
 
-export async function lineage(editor: boolean): Promise<Lineage> {
+export async function lineage(audience: Audience): Promise<Lineage> {
   const [queries, charts, dashboards, tables] = await Promise.all([
-    listQueries({ editor }),
-    listVisualizations({ editor }),
-    listDashboards(editor),
-    editor ? tableNames() : Promise.resolve(new Map<string, string>()),
+    listQueries({ audience }),
+    listVisualizations({ audience }),
+    listDashboards(audience),
+    seesEverything(audience)
+      ? tableNames()
+      : Promise.resolve(new Map<string, string>()),
   ]);
   const nodes: LineageNode[] = [];
   const edges: LineageEdge[] = [];

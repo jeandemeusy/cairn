@@ -314,8 +314,58 @@
 .sidebar.folded .nav-link span,
 .sidebar.folded .nav-heading,
 .sidebar.folded .nav-children,
-.sidebar.folded .appearance {
+.sidebar.folded .appearance,
+.sidebar.folded .sidebar-who-text {
   display: none;
+}
+
+.sidebar-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 4px;
+  padding: 6px 8px;
+}
+
+.sidebar-who-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent-2) 14%, var(--surface-alt));
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.sidebar-who-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.sidebar-who-text strong {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-who-text small {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: capitalize;
+}
+
+.sidebar.folded .sidebar-who {
+  justify-content: center;
+  padding-right: 0;
+  padding-left: 0;
 }
 
 .sidebar.folded .nav-link,
@@ -7645,4 +7695,254 @@ a.settings-card {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.account-add {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding: 20px 22px;
+}
+
+.account-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.account-field small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.account-failures {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 14px;
+  list-style: none;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  color: var(--danger-ink);
+  font-size: 13px;
+}
+
+.account-roles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.account-roles legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.account-roles label {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 14px 12px 38px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.account-roles label:hover {
+  border-color: var(--line-strong);
+}
+
+.account-roles label.selected {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 4%, var(--surface));
+}
+
+.account-roles input {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  margin: 0;
+}
+
+.account-roles span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.account-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.account-section {
+  margin-bottom: 28px;
+}
+
+.account-section h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+.account-section h2 .studio-muted {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.account-table th {
+  white-space: nowrap;
+}
+
+.account-table td {
+  vertical-align: middle;
+}
+
+.account-table tr.off td {
+  opacity: 0.6;
+}
+
+.account-th-actions {
+  text-align: right;
+}
+
+.account-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.account-person > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.account-person strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-person small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.account-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent-2) 14%, var(--surface-alt));
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.account-role {
+  width: 8.5em;
+  min-height: 32px;
+}
+
+.account-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.account-btn {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.account-table tr.account-link-row td {
+  padding: 0 16px 14px;
+  background: color-mix(in srgb, var(--accent-2) 5%, var(--surface));
+}
+
+.account-table tr.account-link-row:hover td {
+  background: color-mix(in srgb, var(--accent-2) 5%, var(--surface));
+}
+
+.account-link {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.account-link p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.account-link-copy {
+  display: flex;
+  gap: 6px;
+}
+
+.account-link-copy input {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  font-size: 12px;
+}
+
+.account-audit {
+  display: grid;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  border: var(--tile-border) solid var(--tile-border-color);
+  border-radius: var(--tile-radius);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.account-audit li {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.account-audit li:last-child {
+  border-bottom: 0;
+}
+
+.account-audit time {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+@media (width <= 720px) {
+  .account-roles {
+    grid-template-columns: 1fr;
+  }
+
+  .account-audit li {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
 }

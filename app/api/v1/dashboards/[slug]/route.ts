@@ -1,6 +1,7 @@
+import { seesEverything } from '@/lib/auth/audience';
 import {
   noStore,
-  optionalEditor,
+  audienceFor,
   readBody,
   requireEditor,
   route,
@@ -18,9 +19,12 @@ type Context = { params: Promise<{ slug: string }> };
 
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const editor = Boolean(await optionalEditor(request));
-  const dashboard = await requireDashboard(slug, editor);
-  return noStore(request, { dashboard: editor ? dashboard : forReader(dashboard) });
+  const audience = await audienceFor(request);
+  const editor = seesEverything(audience);
+  const dashboard = await requireDashboard(slug, audience);
+  return noStore(request, {
+    dashboard: editor ? dashboard : forReader(dashboard, audience),
+  });
 });
 
 /** Title, description, visibility and variables. Widgets go through /widgets. */
