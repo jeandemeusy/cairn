@@ -7255,3 +7255,7 @@ a.settings-card {
   background: var(--warn-halo);
   color: var(--ink);
 }
+
+.dashboard-refresh {
+  flex: none;
+}

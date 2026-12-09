@@ -1713,3 +1713,20 @@ main {
     font-size: 10px;
   }
 }
+
+.confirm-modal {
+  width: min(460px, 92vw);
+}
+
+.confirm-modal .modal-body > p {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}

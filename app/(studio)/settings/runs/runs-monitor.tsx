@@ -8,6 +8,7 @@ import { api, ApiError } from '../../api';
 import { useSession } from '../../session';
 import { took } from '../../time';
 import { QueryHealth } from './query-health';
+import { StoredData } from './stored-data';
 
 type ActiveRun = {
   id: string;
@@ -177,6 +178,7 @@ export function RunsMonitor() {
           </div>
         )}
       </section>
+      <StoredData enabled={Boolean(user)} />
       <QueryHealth enabled={Boolean(user)} />
     </main>
   );

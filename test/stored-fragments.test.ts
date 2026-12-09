@@ -823,6 +823,67 @@ describe(
           120,
         );
       });
+
+      it('rebuilds a fragment in full on request, ignoring its watermark', async () => {
+        const listed = async () => {
+          const response = await (
+            await import('../app/api/v1/runs/stored/route')
+          ).GET(request('GET', '/api/v1/runs/stored', { cookie }), undefined);
+          assert.equal(response.status, 200);
+          const { stored } = (await response.json()) as {
+            stored: Array<{
+              id: string;
+              slug: string;
+              kind: string;
+              rowCount: number | null;
+              builtAt: string | null;
+              refresh: string | null;
+            }>;
+          };
+          const entry = stored.find((item) => item.slug === 'channel-events');
+          assert.ok(entry, 'the stored fragment is listed');
+          return entry;
+        };
+        const rebuild = (body: Json, signedIn = true) =>
+          import('../app/api/v1/runs/rebuild/route').then((handler) =>
+            handler.POST(
+              request('POST', '/api/v1/runs/rebuild', {
+                cookie: signedIn ? cookie : undefined,
+                body,
+              }),
+              undefined,
+            ),
+          );
+
+        const channelEvents = 'SELECT * FROM {{> channel-events}} AS e';
+        const incremental = await refresh('channel-events');
+        assert.equal(incremental.incremental, true);
+        const before = await result('channel-events');
+        const entry = await listed();
+        assert.equal(entry.kind, 'fragment');
+        assert.equal(entry.refresh, 'incremental');
+        assert.equal(entry.rowCount, Number(before.row_count));
+
+        assert.equal((await rebuild({ id: entry.id }, false)).status, 401);
+        assert.equal((await rebuild({ id: 'nope' })).status, 400);
+
+        const done = await rebuild({ id: entry.id });
+        assert.equal(done.status, 200, await done.clone().text());
+        const after = await result('channel-events');
+        assert.notEqual(
+          after.table_name,
+          before.table_name,
+          'a new table, not a merge into the stored one',
+        );
+        assert.ok(after.built_at && before.built_at);
+        assert.ok(after.built_at > before.built_at);
+        assert.equal(Number(after.row_count), Number(before.row_count));
+        assert.equal((await listed()).refresh, 'full');
+        assert.deepEqual(
+          await rowsOf(channelEvents),
+          await rowsOf(channelEvents, { inline: true }),
+        );
+      });
     });
   },
 );

@@ -127,6 +127,8 @@ export async function refreshFragment(options: {
   network: NetworkConfig;
   trigger: RunTrigger;
   startedBy?: string;
+  /** Rebuild the whole table, ignoring the watermark and the stored rows. */
+  full?: boolean;
 }): Promise<StoredRun> {
   const { query, network, trigger } = options;
   const version = query.current;
@@ -179,14 +181,17 @@ export async function refreshFragment(options: {
     );
     const current = rows[0];
     const usesSinceBlock = compiled.system.includes('since_block');
-    const bound = incrementalBound({
-      usesSinceBlock,
-      watermark: current.watermark === null ? null : Number(current.watermark),
-      stored: Boolean(current.table_name && current.columns),
-      inputsChanged: current.inputs_hash !== inputsHash,
-      builtAt: current.built_at,
-      now: Date.now(),
-    });
+    const bound = options.full
+      ? null
+      : incrementalBound({
+          usesSinceBlock,
+          watermark:
+            current.watermark === null ? null : Number(current.watermark),
+          stored: Boolean(current.table_name && current.columns),
+          inputsChanged: current.inputs_hash !== inputsHash,
+          builtAt: current.built_at,
+          now: Date.now(),
+        });
 
     const read = async (
       since: number | null,

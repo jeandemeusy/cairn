@@ -128,6 +128,7 @@ export function VariableBar({
   vars,
   networks,
   freshnessSummary,
+  freshnessAction,
   actions,
   onChange,
 }: {
@@ -136,6 +137,8 @@ export function VariableBar({
   vars: Record<string, string | undefined>;
   networks: Network[];
   freshnessSummary?: string;
+  /** Sits after the freshness text: a way to refresh what it describes. */
+  freshnessAction?: ReactNode;
   actions?: ReactNode;
   onChange: (name: string, value: string | undefined) => void;
 }) {
@@ -270,6 +273,7 @@ export function VariableBar({
           {freshnessSummary}
         </span>
       )}
+      {freshnessSummary && freshnessAction}
     </div>
   );
 }

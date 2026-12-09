@@ -56,6 +56,8 @@ import {
 } from '../api';
 import { sectionIds, useDashboardSections, useNav } from '../nav';
 import { useSession } from '../session';
+import { refreshPlan } from './refresh-plan';
+import { RefreshAll } from './refresh-all';
 import { ResizeHandles } from './resize-handles';
 import {
   type DataResponse,
@@ -1388,6 +1390,20 @@ export function DashboardView({
                 .join(' · ')
             : undefined;
         })()}
+        freshnessAction={
+          user && !editing && data
+            ? (() => {
+                const plan = refreshPlan(widgets, data.widgets);
+                return (
+                  <RefreshAll
+                    tiles={plan.tiles}
+                    runs={plan.runs}
+                    onDone={() => setPoke((value) => value + 1)}
+                  />
+                );
+              })()
+            : undefined
+        }
         onChange={(name, value) => setVar(name, value)}
       />
 
