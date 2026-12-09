@@ -6581,6 +6581,77 @@ a.settings-card {
   color: var(--warn-ink);
 }
 
+.plan-action.update {
+  background: var(--surface-alt);
+  color: inherit;
+}
+
+.bundle-plan li.local-edit {
+  padding-inline: 8px;
+  border-radius: var(--tile-radius);
+  background: var(--warn-halo);
+}
+
+.plan-choice {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+}
+
+/* The legend names the item for assistive technology; the row already shows it. */
+.plan-choice legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.plan-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.plan-changes {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.plan-changes div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.plan-changes dt {
+  color: var(--muted);
+}
+
+.plan-changes dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.plan-changes dd span {
+  padding: 1px 6px;
+  border-radius: var(--radius-control);
+}
+
+.plan-unchanged ul {
+  margin-top: 6px;
+}
+
 .plan-flag {
   margin-left: 6px;
   padding: 0 6px;

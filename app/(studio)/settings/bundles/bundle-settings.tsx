@@ -21,12 +21,21 @@ type PlanItem = {
   kind: 'list' | 'query' | 'fragment' | 'chart' | 'dashboard';
   name: string;
   title: string;
-  action: 'create' | 'update' | 'replace' | 'restore' | 'archive' | 'keep';
+  action:
+    | 'create'
+    | 'update'
+    | 'replace'
+    | 'restore'
+    | 'unchanged'
+    | 'archive'
+    | 'keep';
   from?: string | null;
   reason?: string;
   sql?: { before: string | null; after: string };
   refreshSeconds?: number | null;
   runsSql?: boolean;
+  changes?: Array<{ field: string; before: string; after: string }>;
+  localEdit?: boolean;
 };
 
 type RetireItem = {
@@ -49,10 +58,11 @@ type Plan = {
 
 const ACTION_LABEL = {
   create: 'New',
-  update: 'Update',
+  update: 'Changed',
   replace: 'Replaces yours',
   restore: 'Restores archived',
-  archive: 'Archived',
+  unchanged: 'Unchanged',
+  archive: 'Removed',
   keep: 'Kept',
 } as const;
 
@@ -96,6 +106,30 @@ function PlanSql({ sql }: { sql: { before: string | null; after: string } }) {
   );
 }
 
+const itemKey = (item: PlanItem) => `${item.kind}:${item.name}`;
+
+/** The fields of a changed item that differ, besides its SQL. */
+function PlanChanges({ changes }: { changes: NonNullable<PlanItem['changes']> }) {
+  return (
+    <details className="plan-detail">
+      <summary>
+        {changes.length} field{changes.length === 1 ? '' : 's'} change
+      </summary>
+      <dl className="plan-changes">
+        {changes.map((change) => (
+          <div key={change.field}>
+            <dt>{change.field}</dt>
+            <dd>
+              <span className="diff-removed">{change.before}</span>
+              <span className="diff-added">{change.after}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
 /**
  * Bundles: dashboards with their charts and queries, as one file another
  * Cairn made. Importing one, from a file or a URL, first shows what it would
@@ -116,6 +150,8 @@ export function BundleSettings() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [replace, setReplace] = useState(false);
   const [publish, setPublish] = useState(false);
+  /** Local edits the editor keeps instead of taking the bundle's version. */
+  const [keep, setKeep] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<'reading' | 'importing' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -180,6 +216,7 @@ export function BundleSettings() {
     setPlan(null);
     setReplace(false);
     setPublish(false);
+    setKeep(new Set());
     try {
       const answer = await api<{ plan: Plan; bundle: unknown }>(
         '/api/v1/bundles/preview',
@@ -225,7 +262,7 @@ export function BundleSettings() {
         };
       }>('/api/v1/bundles', {
         method: 'POST',
-        body: { bundle, replace, publish, digest: plan.digest },
+        body: { bundle, replace, publish, digest: plan.digest, keep: [...keep] },
       });
       setMessage(
         `${plan.title}: ${report.created.length} created, ${report.updated.length} updated, ${report.unchanged.length} unchanged${report.archived.length ? `, ${report.archived.length} archived` : ''}. Its queries are running now; charts fill in as their results are stored.${publish ? '' : ' What it created is private: only editors see it until you change its visibility.'}`,
@@ -243,27 +280,90 @@ export function BundleSettings() {
     }
   };
 
-  const PLURAL = {
-    list: 'lists',
-    query: 'queries',
-    fragment: 'fragments',
-    chart: 'charts',
-    dashboard: 'dashboards',
-  } as const;
-  const counts = plan
-    ? (['list', 'query', 'fragment', 'chart', 'dashboard'] as const)
-        .map((kind) => {
-          const n = plan.items.filter(
-            (item) =>
-              item.kind === kind &&
-              item.action !== 'archive' &&
-              item.action !== 'keep',
-          ).length;
-          return n ? `${n} ${n === 1 ? kind : PLURAL[kind]}` : null;
-        })
-        .filter(Boolean)
-        .join(', ')
-    : '';
+  const inPlan = plan ? plan.items : [];
+  const total = (action: PlanItem['action'][]) =>
+    inPlan.filter((item) => action.includes(item.action)).length;
+  const created = total(['create']);
+  const changed = total(['update', 'replace', 'restore']);
+  const unchanged = total(['unchanged']);
+  const removed = total(['archive']);
+  const edits = inPlan.filter((item) => item.localEdit);
+  const kept = edits.filter((item) => keep.has(itemKey(item))).length;
+  const overwritten = edits.length - kept;
+  // What the import writes: everything that is not unchanged or kept.
+  const writes = created + changed + removed - kept;
+  const first = plan !== null && created > 0 && changed === 0 && removed === 0;
+  const confirm =
+    writes === 0
+      ? 'Nothing to update'
+      : `${first ? 'Import' : 'Update'} ${writes} item${writes === 1 ? '' : 's'}${
+          overwritten ? `, overwrite ${overwritten} local edit${overwritten === 1 ? '' : 's'}` : ''
+        }${kept ? `, keep ${kept} local edit${kept === 1 ? '' : 's'}` : ''}`;
+  const shown = inPlan.filter((item) => item.action !== 'unchanged');
+  const same = inPlan.filter((item) => item.action === 'unchanged');
+  const choose = (item: PlanItem, mine: boolean) =>
+    setKeep((previous) => {
+      const next = new Set(previous);
+      if (mine) next.add(itemKey(item));
+      else next.delete(itemKey(item));
+      return next;
+    });
+  const renderItem = (item: PlanItem) => (
+    <li
+      key={itemKey(item)}
+      className={item.localEdit ? 'local-edit' : undefined}
+    >
+      <span className={`plan-action ${item.action}`}>
+        {ACTION_LABEL[item.action]}
+      </span>
+      <span className="plan-kind">{item.kind}</span>
+      <span className="plan-title" title={item.name}>
+        {item.title}
+        {item.kind === 'query' &&
+          item.action !== 'archive' &&
+          item.action !== 'keep' && (
+            <small className="studio-muted"> · {every(item.refreshSeconds)}</small>
+          )}
+        {item.runsSql && <small className="plan-flag"> Runs its own SQL</small>}
+        {item.localEdit && (
+          <small className="plan-flag"> Edited here since it was installed</small>
+        )}
+        {item.reason && <small className="studio-muted"> · {item.reason}</small>}
+      </span>
+      {item.localEdit && (
+        <fieldset className="plan-choice">
+          <legend>
+            {item.title}: your edit and the bundle&apos;s version differ
+          </legend>
+          <label>
+            <input
+              type="radio"
+              name={`choice-${itemKey(item)}`}
+              checked={!keep.has(itemKey(item))}
+              onChange={() => choose(item, false)}
+            />
+            Take the bundle&apos;s
+          </label>
+          <label>
+            <input
+              type="radio"
+              name={`choice-${itemKey(item)}`}
+              checked={keep.has(itemKey(item))}
+              onChange={() => choose(item, true)}
+            />
+            Keep mine
+          </label>
+        </fieldset>
+      )}
+      {item.changes && item.action !== 'archive' && item.action !== 'keep' && (
+        <PlanChanges changes={item.changes} />
+      )}
+      {item.sql &&
+        item.action !== 'archive' &&
+        item.action !== 'keep' &&
+        item.action !== 'unchanged' && <PlanSql sql={item.sql} />}
+    </li>
+  );
   const queries = plan
     ? plan.items.filter(
         (item) => item.kind === 'query' && item.action !== 'archive' && item.action !== 'keep',
@@ -350,7 +450,25 @@ export function BundleSettings() {
               {plan.description && (
                 <p className="studio-muted">{plan.description}</p>
               )}
-              <p>{counts}.</p>
+              <p>
+                {[
+                  created && `${created} new`,
+                  changed && `${changed} changed`,
+                  unchanged && `${unchanged} unchanged`,
+                  removed && `${removed} removed by the update`,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+                .
+              </p>
+              {edits.length > 0 && (
+                <p className="bundle-warning">
+                  {edits.length} item{edits.length === 1 ? ' was' : 's were'}{' '}
+                  edited here after the bundle installed {edits.length === 1 ? 'it' : 'them'}.
+                  Importing overwrites {edits.length === 1 ? 'it' : 'them'}
+                  unless you choose to keep yours below.
+                </p>
+              )}
               <p className="bundle-warning">
                 Its {queries.length} quer{queries.length === 1 ? 'y runs' : 'ies run'}{' '}
                 on your data sources
@@ -373,31 +491,15 @@ export function BundleSettings() {
                   count what you mean.
                 </p>
               )}
-              <ul>
-                {plan.items.map((item) => (
-                  <li key={`${item.kind}:${item.name}`}>
-                    <span className={`plan-action ${item.action}`}>
-                      {ACTION_LABEL[item.action]}
-                    </span>
-                    <span className="plan-kind">{item.kind}</span>
-                    <span className="plan-title" title={item.name}>
-                      {item.title}
-                      {item.kind === 'query' && item.action !== 'archive' && item.action !== 'keep' && (
-                        <small className="studio-muted"> · {every(item.refreshSeconds)}</small>
-                      )}
-                      {item.runsSql && (
-                        <small className="plan-flag"> Runs its own SQL</small>
-                      )}
-                      {item.reason && (
-                        <small className="studio-muted"> · {item.reason}</small>
-                      )}
-                    </span>
-                    {item.sql && item.action !== 'archive' && item.action !== 'keep' && (
-                      <PlanSql sql={item.sql} />
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <ul>{shown.map(renderItem)}</ul>
+              {same.length > 0 && (
+                <details className="plan-detail plan-unchanged">
+                  <summary>
+                    {same.length} unchanged item{same.length === 1 ? '' : 's'}
+                  </summary>
+                  <ul>{same.map(renderItem)}</ul>
+                </details>
+              )}
               {plan.conflicts > 0 && (
                 <label className="bundle-replace">
                   <input
@@ -431,10 +533,14 @@ export function BundleSettings() {
                 <button
                   type="button"
                   className="studio-button primary"
-                  disabled={busy !== null || (plan.conflicts > 0 && !replace)}
+                  disabled={
+                    busy !== null ||
+                    (plan.conflicts > 0 && !replace) ||
+                    writes === 0
+                  }
                   onClick={() => void install()}
                 >
-                  {busy === 'importing' ? 'Importing…' : 'Import'}
+                  {busy === 'importing' ? 'Importing…' : confirm}
                 </button>
                 <button
                   type="button"
