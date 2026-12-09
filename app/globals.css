@@ -1249,28 +1249,35 @@ main {
 /*
  * The body copy is set in the same heavy sans as the headings, which at running
  * sizes is unreadable. So the face is heavy only where it is large — headings,
- * figures, labels — and everything that is read as a sentence or a table cell
- * drops back to a normal sans at a normal weight.
+ * figures, labels — and everything that is read as a sentence drops back to a
+ * normal sans at a normal weight. Data is mono: cells, code, times, and the
+ * small facts that sit under a title.
  */
 [data-style='neubrutal'] body,
 [data-style='neubrutal'] p,
-[data-style='neubrutal'] td,
-[data-style='neubrutal'] code,
-[data-style='neubrutal'] input,
-[data-style='neubrutal'] time {
+[data-style='neubrutal'] input {
   font-family: Arial, Helvetica, sans-serif;
   font-weight: 400;
 }
 
-/* A heavy face needs far less negative tracking than a serif to read as set. */
+[data-style='neubrutal'] td,
+[data-style='neubrutal'] code,
+[data-style='neubrutal'] time,
+[data-style='neubrutal'] .tile-subtitle,
+[data-style='neubrutal'] .tile-fresh {
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
 
+/* Titles: oversized, heavy and set tight, so they read as a poster's headline. */
 [data-style='neubrutal'] .metric > strong,
 [data-style='neubrutal'] .metric strong,
 [data-style='neubrutal'] .modal-number strong,
 [data-style='neubrutal'] .section h2,
 [data-style='neubrutal'] .chart-title h3,
 [data-style='neubrutal'] .modal-head h2 {
-  letter-spacing: -0.02em;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
 }
 
 [data-style='neubrutal'] .section h2,
@@ -1279,34 +1286,84 @@ main {
 }
 
 /*
- * Every control is a box that casts, and a press drops it into its own shadow:
- * the same translation as the offset, so the box lands exactly where the shadow
- * was. With no blur, no glow and no transition to lean on, movement is the only
- * feedback left.
+ * Every control is a box that casts. Hover lifts it a pixel into a longer
+ * shadow and fills it yellow; a press drops it into its own shadow. The
+ * selectors are the studio's boxed controls; the ones that live inside a bar
+ * or a menu (tools, tabs, segments) are styled where they are defined.
  */
 [data-style='neubrutal'] .style-switch button,
 [data-style='neubrutal'] .network-switch button,
 [data-style='neubrutal'] .chart-actions button,
 [data-style='neubrutal'] .modal-head button,
 [data-style='neubrutal'] .tile-search,
-[data-style='neubrutal'] .tile-flag {
-  border-color: var(--ink);
+[data-style='neubrutal'] .tile-flag,
+[data-style='neubrutal'] .chart-actions .tile-source,
+[data-style='neubrutal'] .studio-button {
+  border: var(--control-border) solid var(--ink);
   border-radius: 0;
   box-shadow: var(--shadow-sm);
-  font-weight: 700;
+  font-weight: 800;
+  transition:
+    transform 80ms linear,
+    box-shadow 80ms linear;
 }
 
-[data-style='neubrutal'] .style-switch button:active,
-[data-style='neubrutal'] .network-switch button:active,
-[data-style='neubrutal'] .chart-actions button:active,
-[data-style='neubrutal'] .modal-head button:active {
+[data-style='neubrutal'] .style-switch button:hover:not(:disabled),
+[data-style='neubrutal'] .network-switch button:hover:not(:disabled),
+[data-style='neubrutal'] .chart-actions button:hover:not(:disabled),
+[data-style='neubrutal'] .modal-head button:hover:not(:disabled),
+[data-style='neubrutal'] .chart-actions .tile-source:hover:not(:disabled),
+[data-style='neubrutal'] .studio-button:hover:not(:disabled) {
+  background: var(--yellow);
+  box-shadow: var(--shadow-md);
+  transform: var(--lift);
+}
+
+[data-style='neubrutal'] .style-switch button:active:not(:disabled),
+[data-style='neubrutal'] .network-switch button:active:not(:disabled),
+[data-style='neubrutal'] .chart-actions button:active:not(:disabled),
+[data-style='neubrutal'] .modal-head button:active:not(:disabled),
+[data-style='neubrutal'] .chart-actions .tile-source:active:not(:disabled),
+[data-style='neubrutal'] .studio-button:active:not(:disabled) {
   box-shadow: none;
-  transform: translate(3px, 3px);
+  transform: var(--press);
+}
+
+/* The one primary action is the blue box (ink on hover); a destructive one is the pink. */
+[data-style='neubrutal'] .studio-button.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+[data-style='neubrutal'] .studio-button.primary:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+[data-style='neubrutal'] .studio-button.danger,
+[data-style='neubrutal'] .studio-button.cancel-run {
+  background: var(--danger);
+  color: var(--ink);
+}
+
+[data-style='neubrutal'] .studio-button.danger:hover:not(:disabled),
+[data-style='neubrutal'] .studio-button.cancel-run:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+/* Disabled: hatched with a dashed edge and no shadow, so it reads with no colour. */
+[data-style='neubrutal'] :is(button, .studio-button, .studio-input, input, select, textarea):disabled {
+  border-style: dashed;
+  background: var(--hatch), var(--surface);
+  color: var(--muted);
+  box-shadow: none;
+  opacity: 1;
+  transform: none;
 }
 
 /* The pair overlap by a whole rule, so the shared edge stays one line thick. */
 [data-style='neubrutal'] .style-switch button + button {
-  margin-left: -2px;
+  margin-left: calc(var(--control-border) * -1);
 }
 
 /*
@@ -1366,7 +1423,7 @@ main {
 [data-style='neubrutal'] .modal {
   border: 4px solid var(--ink);
   border-radius: 0;
-  box-shadow: 10px 10px 0 var(--ink);
+  box-shadow: var(--shadow-xl);
 }
 
 /* Bands: the two full-width blocks are ruled off rather than blending out. */
@@ -1385,9 +1442,13 @@ main {
   box-shadow: var(--shadow-sm);
 }
 
-/* The focus ring is the one place a second accent earns its keep. */
+/*
+ * Focus is the loudest thing on the page: a 3px blue band standing 3px off the
+ * box, which holds against the yellow sidebar as well as the cream page. Fields
+ * draw the same band with --focus-ring, a paper gap and then the blue.
+ */
 [data-style='neubrutal'] :where(a, button, [tabindex]):focus-visible {
-  outline: 3px solid var(--accent-2);
+  outline: 3px solid var(--primary);
   outline-offset: 3px;
   border-radius: 0;
 }
@@ -1649,13 +1710,13 @@ main {
 }
 
 [data-style='neubrutal'] .tile-menu-list {
-  border: 3px solid #000;
+  border: 3px solid var(--ink);
   border-radius: 0;
-  box-shadow: 5px 5px 0 #000;
+  box-shadow: var(--shadow-md);
 }
 
 [data-style='neubrutal'] .tile-fresh {
-  border: 2px solid #000;
+  border: 2px solid var(--ink);
   border-radius: 0;
   font-weight: 700;
 }

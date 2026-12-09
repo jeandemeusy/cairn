@@ -347,9 +347,10 @@
   background: var(--surface);
 }
 
+/* The current page is inverted: ink fill, yellow text. */
 [data-style='neubrutal'] .nav-link[aria-current='page'] {
-  box-shadow: var(--shadow-sm);
-  outline: var(--control-border) solid var(--ink);
+  background: var(--ink);
+  color: var(--yellow);
 }
 
 [data-style='neubrutal'] .nav-sections,
@@ -2409,7 +2410,7 @@ button.chip {
 [data-style='neubrutal'] .chart-types button[aria-pressed='true'],
 [data-style='neubrutal'] .viz-mode button[aria-pressed='true'] {
   box-shadow: none;
-  outline: 2px solid #000;
+  outline: 2px solid var(--ink);
 }
 
 .viz-switch {
@@ -4575,9 +4576,9 @@ a.settings-card {
 
 [data-style='neubrutal'] .menu,
 [data-style='neubrutal'] .color-pop {
-  border: 3px solid #000;
+  border: 3px solid var(--ink);
   border-radius: 0;
-  box-shadow: 5px 5px 0 #000;
+  box-shadow: var(--shadow-md);
 }
 
 [data-style='neubrutal'] .chip,
@@ -4589,7 +4590,7 @@ a.settings-card {
 }
 
 [data-style='neubrutal'] .opt-panel {
-  border: 3px solid #000;
+  border: 3px solid var(--ink);
   border-radius: 0;
 }
 
@@ -5470,17 +5471,17 @@ a.settings-card {
 [data-style='neubrutal'] .edit-bar,
 [data-style='neubrutal'] .chart-picker,
 [data-style='neubrutal'] .edit-drawer {
-  border: 3px solid #000;
+  border: 3px solid var(--ink);
   border-radius: 0;
   background: var(--surface);
-  box-shadow: 6px 6px 0 #000;
+  box-shadow: var(--shadow-lg);
   backdrop-filter: none;
 }
 
 [data-style='neubrutal'] .tile-toolbar {
-  border: 2px solid #000;
+  border: 2px solid var(--ink);
   border-radius: 0;
-  box-shadow: 3px 3px 0 #000;
+  box-shadow: var(--shadow-sm);
 }
 
 [data-style='neubrutal'] .edit-bar-button,
@@ -5490,16 +5491,16 @@ a.settings-card {
 }
 
 [data-style='neubrutal'] .edit-bar-save {
-  background: #000;
+  background: var(--ink);
   color: var(--yellow);
 }
 
 [data-style='neubrutal'] .add-tile {
-  border: 3px dashed #000;
+  border: 3px dashed var(--ink);
 }
 
 [data-style='neubrutal'] .dashboard-cell.editing.selected {
-  outline: 3px solid #000;
+  outline: 3px solid var(--ink);
 }
 
 /* A narrow page: the bar keeps its icons and drops their words. Eleven
@@ -5581,10 +5582,6 @@ a.settings-card {
   color: var(--muted);
 }
 
-[data-style='neubrutal'] .badge {
-  border: 2px solid #000;
-  font-weight: 700;
-}
 
 /* Stopping a run: the button a run turns into while it goes. */
 .studio-button.cancel-run {
@@ -7258,4 +7255,198 @@ a.settings-card {
 
 .dashboard-refresh {
   flex: none;
+}
+
+/*
+ * The neubrutal style, continued. The concept is stated above the token block
+ * in `app/globals.css`; what follows draws it on the studio's own pieces.
+ * Last in the file so that these win over the editorial rules of equal weight.
+ */
+
+/* Fields: a ruled box with a small shadow; focus swaps it for the blue band. */
+[data-style='neubrutal'] .studio-field input,
+[data-style='neubrutal'] .studio-field select,
+[data-style='neubrutal'] .studio-field textarea,
+[data-style='neubrutal'] .studio-input {
+  border-color: var(--ink);
+  box-shadow: var(--shadow-sm);
+  transition: none;
+}
+
+[data-style='neubrutal'] .studio-field input:hover:not(:disabled, :focus),
+[data-style='neubrutal'] .studio-field select:hover:not(:disabled, :focus),
+[data-style='neubrutal'] .studio-input:hover:not(:disabled, :focus) {
+  background: var(--surface-alt);
+}
+
+[data-style='neubrutal'] .studio-field input:focus,
+[data-style='neubrutal'] .studio-field select:focus,
+[data-style='neubrutal'] .studio-field textarea:focus,
+[data-style='neubrutal'] .studio-input:focus {
+  border-color: var(--ink);
+  box-shadow: var(--focus-ring);
+}
+
+/* A field's label is a small bold capital, like a stamp on a form. */
+[data-style='neubrutal'] .studio-field {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-style='neubrutal'] .studio input[type='checkbox'],
+[data-style='neubrutal'] .studio input[type='radio'] {
+  accent-color: var(--primary);
+}
+
+/* Page titles: the oversized, tight headline. */
+[data-style='neubrutal'] .studio h1 {
+  font-size: 40px;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+[data-style='neubrutal'] .studio h2,
+[data-style='neubrutal'] .item-card h3,
+[data-style='neubrutal'] .settings-card-title {
+  letter-spacing: -0.03em;
+}
+
+[data-style='neubrutal'] .nav-link[aria-current='page'] svg {
+  color: var(--yellow);
+}
+
+[data-style='neubrutal'] .nav-link:hover:not([aria-current='page']) {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Cards in a list move like a control when they are links to something. */
+[data-style='neubrutal'] .item-card {
+  transition:
+    transform 80ms linear,
+    box-shadow 80ms linear;
+}
+
+[data-style='neubrutal'] .item-card:hover,
+[data-style='neubrutal'] .item-card:focus-within {
+  box-shadow: var(--shadow-xl);
+  transform: translate(-2px, -2px);
+}
+
+/* Segments, tabs and chips: the selected one is inverted, the hovered one yellow. */
+[data-style='neubrutal'] .segmented {
+  padding: 0;
+  border: var(--control-border) solid var(--ink);
+  background: var(--surface);
+}
+
+[data-style='neubrutal'] .segmented button,
+[data-style='neubrutal'] .result-tabs button,
+[data-style='neubrutal'] .chart-types button,
+[data-style='neubrutal'] .viz-mode button {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+[data-style='neubrutal'] .segmented button:hover,
+[data-style='neubrutal'] .result-tabs button:hover,
+[data-style='neubrutal'] .chart-types button:hover,
+[data-style='neubrutal'] .viz-mode button:hover,
+[data-style='neubrutal'] .edit-bar-button:hover,
+[data-style='neubrutal'] .tile-tool:hover,
+[data-style='neubrutal'] .studio-icon-button:hover:not(:disabled),
+[data-style='neubrutal'] button.chip:hover {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+[data-style='neubrutal'] .segmented button[aria-pressed='true'],
+[data-style='neubrutal'] .result-tabs button[aria-selected='true'],
+[data-style='neubrutal'] .chart-types button[aria-pressed='true'],
+[data-style='neubrutal'] .viz-mode button[aria-pressed='true'],
+[data-style='neubrutal'] .studio-icon-button[aria-pressed='true'],
+[data-style='neubrutal'] .tile-tool[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: none;
+  outline: 0;
+}
+
+[data-style='neubrutal'] .chip,
+[data-style='neubrutal'] .result-tabs button[aria-selected='true'] {
+  border: var(--control-border) solid var(--ink);
+}
+
+[data-style='neubrutal'] .chip.ghost {
+  border-style: dashed;
+}
+
+/* Status: a flat fill and an ink edge, so a state is readable without colour. */
+[data-style='neubrutal'] .badge {
+  border: var(--control-border) solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+[data-style='neubrutal'] .badge.ready,
+[data-style='neubrutal'] .badge.public {
+  background: var(--ok);
+  color: var(--ink);
+}
+
+[data-style='neubrutal'] .badge.pending,
+[data-style='neubrutal'] .badge.unlisted {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+[data-style='neubrutal'] .badge.failed,
+[data-style='neubrutal'] .badge.warn {
+  background: var(--warn);
+  color: var(--ink);
+}
+
+[data-style='neubrutal'] .studio-error,
+[data-style='neubrutal'] .studio-warning {
+  border: 3px solid var(--ink);
+  box-shadow: var(--shadow-md);
+  color: var(--ink);
+}
+
+[data-style='neubrutal'] .studio-error {
+  background: var(--danger);
+}
+
+[data-style='neubrutal'] .studio-warning {
+  background: var(--yellow);
+}
+
+/* A table is ruled in ink: a heavy rule under the header, hairlines (2px here)
+   between rows, and the hovered row in flat yellow. */
+[data-style='neubrutal'] .results-table th {
+  border-bottom: 3px solid var(--ink);
+  background: var(--yellow);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+[data-style='neubrutal'] .results-table td {
+  border-bottom-width: 1px;
+}
+
+[data-style='neubrutal'] .results-table tbody tr:hover td {
+  background: var(--surface-alt);
+}
+
+/* Card heads are a ruled band, not a hairline. */
+[data-style='neubrutal'] .card-head {
+  border-bottom: 3px solid var(--ink);
 }
