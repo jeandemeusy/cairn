@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Database } from 'lucide-react';
 
 import { api, ApiError } from '../../../api';
 import { useSession } from '../../../session';
@@ -121,6 +121,9 @@ export function RunHistory({ initial }: { initial: Filter }) {
             not recorded.
           </p>
         </div>
+        <Link className="studio-button" href="/settings/runs/stored">
+          <Database size={14} aria-hidden="true" /> All stored data
+        </Link>
       </header>
       {user === null && (
         <p className="studio-muted">
