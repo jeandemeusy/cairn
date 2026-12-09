@@ -1490,6 +1490,16 @@ main {
   align-items: center;
 }
 
+/* Where a tile says how it stands: its state, then how fresh it is. It lives
+   in the foot, so a title never wraps around a badge. */
+.tile-status {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .tile-expand {
   display: grid;
   width: 28px;
