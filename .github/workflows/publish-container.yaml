@@ -43,10 +43,11 @@ jobs:
       - name: Verify Nix npm dependency hash
         run: sh scripts/check-npm-deps-hash.sh
 
-      - name: Type check and lint
-        run: |
-          nix develop --command npx tsc --noEmit
-          nix develop --command npm run lint
+      # Type check, lint, the Nix formatting and the whole test suite, the
+      # last against a PostgreSQL the check starts itself. The same command
+      # runs on a laptop.
+      - name: Flake checks
+        run: nix flake check --print-build-logs
 
       # Known advisories in what the image ships. Development-only tools are
       # left out: they never run in production.
