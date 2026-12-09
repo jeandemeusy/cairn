@@ -110,7 +110,7 @@
   --tile-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
   --tile-radius: 3px;
   --control-border: 1px;
-  --radius: 8px;
+  --radius: var(--radius-control);
   --radius-pill: 999px;
   --shadow-sm: none;
 
@@ -1077,7 +1077,7 @@ main {
   padding: 10px;
   background: var(--surface);
   border: var(--control-border) solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--tile-radius);
   font-size: 12px;
   line-height: 1.5;
   color: var(--ink);
@@ -1570,7 +1570,7 @@ main {
   min-width: 190px;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: 0 10px 28px rgb(0 0 0 / 0.14);
 }

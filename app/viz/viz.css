@@ -464,7 +464,7 @@
   max-width: 320px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   box-shadow: 0 4px 18px rgb(0 0 0 / 0.18);
   font-size: 13px;
   line-height: 1.4;

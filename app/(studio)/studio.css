@@ -530,7 +530,7 @@
 .studio-card {
   padding: 24px;
   border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   box-shadow: var(--tile-shadow);
 }
@@ -736,7 +736,7 @@ textarea.studio-input {
   margin: 12px 0;
   padding: 11px 14px;
   border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
-  border-radius: var(--radius-control);
+  border-radius: var(--tile-radius);
   background: color-mix(in srgb, var(--danger) 6%, var(--surface));
   color: var(--ink);
   font-size: 13px;
@@ -840,7 +840,7 @@ textarea.studio-input {
   border: var(--tile-border) solid var(--tile-border-color);
   border-collapse: separate;
   border-spacing: 0;
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   box-shadow: var(--tile-shadow);
   font-size: 13px;
@@ -978,7 +978,7 @@ textarea.studio-input {
 .schema-list summary,
 .schema-list li,
 .fragment-list li {
-  border-radius: 6px;
+  border-radius: var(--tile-radius);
 }
 
 .schema-list summary:hover {
@@ -1246,7 +1246,7 @@ button.chip {
   min-width: 260px;
   padding: 10px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.14);
 }
@@ -1307,7 +1307,7 @@ button.chip {
 .card {
   min-width: 0;
   border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   box-shadow: var(--tile-shadow);
 }
@@ -1341,7 +1341,7 @@ button.chip {
   justify-content: center;
   padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
   color: var(--ink);
   font: inherit;
@@ -1447,7 +1447,7 @@ button.chip {
   overflow: auto;
   padding: 16px 18px;
   border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   box-shadow: var(--tile-shadow);
   font-size: 13px;
@@ -1602,7 +1602,7 @@ button.chip {
   overflow: hidden;
   resize: vertical;
   border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   box-shadow: var(--tile-shadow);
   font-family: var(--font-mono);
@@ -1889,7 +1889,7 @@ button.chip {
   min-width: 0;
   overflow: hidden;
   border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   box-shadow: var(--tile-shadow);
 }
@@ -2198,7 +2198,7 @@ button.chip {
   gap: 6px;
   padding: 16px;
   border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
@@ -2367,7 +2367,7 @@ button.chip {
 .opt-panel {
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface-alt);
   overflow: hidden;
 }
@@ -2758,7 +2758,7 @@ button.chip {
   gap: 10px;
   padding: 10px 12px;
   border: var(--control-border) solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   font-size: 12px;
 }
@@ -2808,7 +2808,7 @@ button.chip {
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-left: 3px solid var(--accent-3);
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   background: var(--surface);
 }
 
@@ -2942,7 +2942,7 @@ button.chip {
 .viz-preview {
   padding: 18px;
   border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   box-shadow: var(--tile-shadow);
 }
@@ -3881,7 +3881,7 @@ a.settings-card {
   position: absolute;
   z-index: 4;
   border: 2px dashed var(--accent-2);
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   background: color-mix(in srgb, var(--accent-2) 12%, transparent);
   pointer-events: none;
 }
@@ -3953,7 +3953,7 @@ a.settings-card {
 
 .dashboard-text-tile.is-card {
   border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   box-shadow: var(--tile-shadow);
 }
@@ -4143,7 +4143,7 @@ a.settings-card {
   margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   color: var(--muted);
   font-size: 12px;
 }
@@ -4173,7 +4173,7 @@ a.settings-card {
   gap: 8px;
   padding: 12px 40px 12px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   background: var(--surface-alt);
 }
 
@@ -4322,7 +4322,7 @@ a.settings-card {
   gap: 14px;
   padding: 18px 20px;
   border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   box-shadow: var(--tile-shadow);
 }
@@ -4583,7 +4583,7 @@ a.settings-card {
   margin: 0 0 18px;
   padding: 6px 6px 6px 14px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   box-shadow:
     0 12px 32px rgb(0 0 0 / 0.08),
@@ -4643,7 +4643,7 @@ a.settings-card {
   height: 34px;
   padding: 0 12px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -4693,7 +4693,7 @@ a.settings-card {
   margin-left: 4px;
   padding: 0 16px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   background: var(--ink);
   color: var(--surface);
   font: inherit;
@@ -4719,7 +4719,7 @@ a.settings-card {
   max-height: min(460px, 70vh);
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: 0 18px 48px rgb(0 0 0 / 0.16);
 }
@@ -4765,7 +4765,7 @@ a.settings-card {
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--ink);
   font: inherit;
@@ -4862,7 +4862,7 @@ a.settings-card {
 }
 
 .grid-guides i {
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
 
@@ -4897,7 +4897,7 @@ a.settings-card {
 /* A tile while editing: quiet until hovered, its tools then float over it. */
 .dashboard-cell.editing,
 .dashboard-heading.editing {
-  border-radius: calc(var(--radius) + 2px);
+  border-radius: var(--tile-radius);
   outline: 2px solid transparent;
   outline-offset: 3px;
   transition:
@@ -4985,7 +4985,7 @@ a.settings-card {
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.1);
   opacity: 0;
@@ -5010,7 +5010,7 @@ a.settings-card {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--muted);
   cursor: pointer;
@@ -5104,7 +5104,7 @@ a.settings-card {
   min-height: 180px;
   padding: 20px;
   border: 1.5px dashed var(--line-strong);
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -5142,7 +5142,7 @@ a.settings-card {
   width: min(380px, calc(100vw - 24px));
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.18);
   animation: drawer-in 180ms ease-out;
@@ -5186,7 +5186,7 @@ a.settings-card {
   justify-content: space-between;
   gap: 12px;
   padding: 12px;
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   background: var(--surface-alt);
   font-size: 13px;
   font-weight: 600;
@@ -5251,7 +5251,7 @@ a.settings-card {
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   font-size: 13px;
   cursor: pointer;
 }
@@ -5718,7 +5718,7 @@ a.settings-card {
   margin-bottom: 16px;
   padding: 10px 12px 10px 16px;
   border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--radius-card);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
   font-size: 13px;
@@ -6437,7 +6437,7 @@ a.settings-card {
 
 .bundle-warning {
   padding: 8px 10px;
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   background: var(--warn-halo);
   color: var(--warn-ink);
   font-size: 13px;
@@ -6701,7 +6701,7 @@ a.settings-card {
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--tile-radius);
   background: none;
   color: var(--ink);
   font: inherit;
