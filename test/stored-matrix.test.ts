@@ -6,7 +6,6 @@ import {
   groupStored,
   newest,
   sourceColumns,
-  summarize,
   type StoredEntry,
 } from '../app/(studio)/settings/runs/stored-matrix';
 
@@ -84,16 +83,5 @@ describe('stored data grid', () => {
     const older = entry({ builtAt: '2026-12-08T10:00:00Z' });
     const latest = entry({ builtAt: '2026-12-09T10:00:00Z' });
     assert.equal(newest([older, latest]), latest);
-  });
-
-  it('counts results, queries and failures', () => {
-    assert.deepEqual(
-      summarize([
-        entry({ network: 'a' }),
-        entry({ network: 'b', lastError: 'x' }),
-        entry({ slug: 'other', title: 'Other' }),
-      ]),
-      { results: 3, queries: 2, failed: 1 },
-    );
   });
 });

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { List } from 'lucide-react';
+import { Database, List } from 'lucide-react';
 
 import type { Options } from '@/lib/viz/config';
 import { usePalette } from '../../../style';
@@ -122,6 +122,9 @@ export function RunTimes() {
         </fieldset>
         <Link className="studio-button" href="/settings/runs/history">
           <List size={14} aria-hidden="true" /> All runs
+        </Link>
+        <Link className="studio-button" href="/settings/runs/stored">
+          <Database size={14} aria-hidden="true" /> All stored data
         </Link>
       </div>
       <p className="studio-muted">
