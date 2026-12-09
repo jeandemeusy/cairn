@@ -7167,3 +7167,7 @@ a.settings-card {
   color: var(--danger);
   font-size: 12px;
 }
+
+.dashboard-refresh {
+  flex: none;
+}
