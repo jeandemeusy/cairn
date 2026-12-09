@@ -92,7 +92,8 @@ CREATE TABLE log (
   address bytea NOT NULL,
   topics bytea NOT NULL,
   data bytea NOT NULL,
-  removed boolean NOT NULL DEFAULT FALSE
+  removed boolean NOT NULL DEFAULT FALSE,
+  transaction_hash bytea NOT NULL DEFAULT decode(repeat('00', 32), 'hex')
 );
 CREATE INDEX log_topics ON log (topics);
 
@@ -283,7 +284,9 @@ SELECT channel_id,
        0,
        epoch,
        ticket_index,
-       pg_temp.word((100 + channel_id % 400) * 1000000000000000000::numeric),
+       -- Each redeemed ticket takes a hundredth of a token out of the channel, as
+       -- on the chain, where a redemption lowers the channel's balance.
+       pg_temp.word(GREATEST(500 + channel_id % 400 - ticket_index * 0.01, 1) * 1000000000000000000::numeric),
        1,
        pg_temp.r('corrupt' || channel_id || ':' || ts) < 0.004,
        pg_temp.r('reorg' || channel_id || ':' || ts) < 0.002
@@ -593,6 +596,75 @@ FROM (
          pg_temp.raw_service('registered', account.chain_key, convert_to('not json', 'UTF8')) AS raw_service
   FROM account WHERE id = 17
 ) AS junk;
+
+-- Curvy, the shielded pool the exits cash out of. Two registries and a vault:
+--
+-- The node-safe registry, RegisteredNodeSafe(address indexed safeAddress,
+-- address indexed nodeAddress) and DergisteredNodeSafe (the contract's own
+-- spelling): each exit has a Safe of its own, the same one the service registry
+-- names, and the relays share theirs in pairs, so that a Safe with several
+-- nodes exists; the last relay leaves its Safe afterwards.
+INSERT INTO raw_topic (name, topic) VALUES
+  ('node-safe', '\x776da40cbf2c223552661bd48502ceb72409b3362bb0c66d8989bd7e20e4497d'),
+  ('node-safe-left', '\xe837f339639296bec9f4bc986154f5ff76bbbefc3149a512920e1311414e3da1'),
+  ('withdraw', '\x9b1bfa7fa9ee420a16e124f794c35ac9f90472acc99140eb2f6447c714cad8eb');
+
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT published_block + 700, 0, 0, pg_temp.raw_contract('node-safe-registry'),
+       pg_temp.raw_topic('node-safe')
+         || pg_temp.raw_word(CASE WHEN id >= 13
+              THEN pg_temp.raw_contract('safe-of:' || encode(chain_key, 'hex'))
+              ELSE pg_temp.raw_contract('relay-safe:' || ((id + 1) / 2)) END)
+         || pg_temp.raw_word(chain_key),
+       '\x'::bytea
+FROM account WHERE id BETWEEN 1 AND 15;
+
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT published_block + 900, 0, 0, pg_temp.raw_contract('node-safe-registry'),
+       pg_temp.raw_topic('node-safe-left')
+         || pg_temp.raw_word(pg_temp.raw_contract('relay-safe:' || ((id + 1) / 2)))
+         || pg_temp.raw_word(chain_key),
+       '\x'::bytea
+FROM account WHERE id = 12;
+
+-- The Curvy vault's Withdraw(address indexed tokenAddress, address indexed to,
+-- uint256 amount): the exits cashing out to their Safes every week or two, the
+-- relay Safes now and then and for less, and once a Safe nobody registered.
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT pg_temp.block_at((SELECT now_s FROM demo) - (k * 11 + floor(6 * pg_temp.r('wd-day' || a.id || ':' || k))::int) * 86400 + 3600 * 9),
+       k, a.id,
+       pg_temp.raw_contract('curvy-vault'),
+       pg_temp.raw_topic('withdraw') || pg_temp.raw_word(pg_temp.raw_contract('wxhopr-token'))
+         || pg_temp.raw_word(pg_temp.raw_contract('safe-of:' || encode(a.chain_key, 'hex'))),
+       pg_temp.word(round((30 + 370 * pg_temp.r('wd-amount' || a.id || ':' || k))::numeric) * 1000000000000000000)
+FROM account AS a
+CROSS JOIN generate_series(1, 28) AS k
+WHERE a.id BETWEEN 13 AND 15 AND pg_temp.r('wd' || a.id || ':' || k) < 0.8;
+
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT pg_temp.block_at((SELECT now_s FROM demo) - (k * 37 + p) * 86400 + 3600 * 14),
+       k, 20 + p,
+       pg_temp.raw_contract('curvy-vault'),
+       pg_temp.raw_topic('withdraw') || pg_temp.raw_word(pg_temp.raw_contract('wxhopr-token'))
+         || pg_temp.raw_word(pg_temp.raw_contract('relay-safe:' || p)),
+       pg_temp.word(round((5 + 55 * pg_temp.r('rw-amount' || p || ':' || k))::numeric) * 1000000000000000000)
+FROM generate_series(1, 6) AS p
+CROSS JOIN generate_series(1, 8) AS k
+WHERE pg_temp.r('rw' || p || ':' || k) < 0.5;
+
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT pg_temp.block_at((SELECT now_s FROM demo) - 40 * 86400),
+       99, 99,
+       pg_temp.raw_contract('curvy-vault'),
+       pg_temp.raw_topic('withdraw') || pg_temp.raw_word(pg_temp.raw_contract('wxhopr-token'))
+         || pg_temp.raw_word(pg_temp.raw_contract('stranger-safe')),
+       pg_temp.word(25000000000000000000);
+
+-- The hash of the transaction that emitted each log: one per log here, named
+-- by its id, which is more than a real block holds but all a query needs.
+UPDATE log
+SET transaction_hash = decode(md5(current_setting('demo.seed') || ':tx:' || id)
+                              || md5(current_setting('demo.seed') || ':tx2:' || id), 'hex');
 
 -- Block headers, as blokli-light fills them for the blocks that hold logs. A
 -- block is placed five seconds after the one before it, ending at the moment of
