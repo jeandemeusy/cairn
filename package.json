@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "dev:db": "sh scripts/dev-db.sh",
+    "dev:demo": "sh scripts/dev-demo.sh",
     "build": "nix develop -c npm run build:nix",
     "build:nix": "next build --webpack",
     "start": "next start",
