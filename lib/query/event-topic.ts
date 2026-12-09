@@ -1,5 +1,5 @@
-import { keccak_256 } from '@noble/hashes/sha3';
-import { bytesToHex } from '@noble/hashes/utils';
+import { keccak_256 } from '@noble/hashes/sha3.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { badRequest } from '../api/errors';
 import { segments } from './scan';
 
@@ -92,7 +92,7 @@ export function expandEventTopics(sql: string): string {
     }
     out +=
       sql.slice(cursor, start) +
-      `'\\x${bytesToHex(keccak_256(call[1]))}'::bytea`;
+      `'\\x${bytesToHex(keccak_256(new TextEncoder().encode(call[1])))}'::bytea`;
     cursor = start + call[0].length;
   }
   return out + sql.slice(cursor);
