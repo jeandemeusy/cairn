@@ -1,0 +1,70 @@
+# Configuration
+
+What a deployment sets: data sources, the app database, run limits. Who may sign in and how the server defends itself is in [Security](./security.md).
+
+Data sources are configured in the deployment, not in the app.
+
+```dotenv
+DATA_SOURCES='[
+  {"id":"prod","label":"Production","databaseUrl":"postgresql://reader:…@db:5432/app"},
+  {"id":"staging","label":"Staging","databaseUrl":"postgresql://reader:…@staging-db:5432/app",
+   "queryDatabaseUrl":"postgresql://reader:…@staging-replica:5432/app"}
+]'
+APP_DATABASE_URL=postgresql://cairn:…@app-db:5432/cairn
+APP_CHARTS_DATABASE_URL=postgresql://cairn_charts:…@app-db:5432/cairn
+APP_FRAGMENTS_DATABASE_URL=postgresql://cairn_fragments:…@app-db:5432/cairn
+CAIRN_EDITOR_PASSWORD_HASH=scrypt:15:8:1:…
+```
+
+- `id` is lowercase letters, digits and dashes, unique; `label` is what the
+  pickers show.
+- `databaseUrl` is a PostgreSQL connection string, for a **read-only** role
+  ([Security](./security.md#read-only-three-times-over)). `queryDatabaseUrl`, optional, is where saved queries actually run —
+  a read replica, say.
+- A lone `DATABASE_URL` (and `QUERY_DATABASE_URL`) still works, as one source.
+  `NETWORKS`, this variable's former name, is read as `DATA_SOURCES`.
+- A malformed `DATA_SOURCES` is reported rather than ignored: a silent fallback
+  would hide a deployment mistake behind empty dashboards.
+
+`APP_DATABASE_URL` is Cairn's own database, separate from every data source.
+The app migrates it itself on start (`db/migrations`). Without it, there is
+nothing to save queries in and the studio says so. Connect with a role that
+owns this database and nothing more — **never a superuser**, in any
+environment: hand-written chart SQL runs inside this database, so whatever
+the role may do on the server, a chart may try.
+
+`APP_FRAGMENTS_DATABASE_URL`, optional, is the login stored fragments are read
+through (see *Stored fragments* in [Writing queries](./queries.md)): a role of its own in the app database,
+`CREATE ROLE cairn_fragments LOGIN NOINHERIT PASSWORD '…'` with nothing
+granted. The app grants it `SELECT` on each stored fragment's table and
+nothing else, and refuses to use it while it could read or write anything
+more, or if it is the app's own role. Without the variable no fragment is
+stored and every query runs as it always did.
+
+## Run limits
+
+| Variable | Default | |
+|---|---|---|
+| `CAIRN_QUERY_TIMEOUT_MS` | `30000` | Time limit of a preview (an unsaved run). |
+| `CAIRN_MATERIALIZE_TIMEOUT_MS` | `120000` | Time limit of a stored run, by hand or scheduled. |
+| `CAIRN_QUERY_TIMEOUT_MAX_MS` | `600000` | Ceiling on any query's own time limit. |
+| `CAIRN_RESULT_ROW_LIMIT` | `5000000` | Most rows a stored result keeps; past it the result is marked cut. |
+| `CAIRN_SCHEDULER_CONCURRENCY` | `2` | Scheduled refreshes running at once, across every data source. |
+| `CAIRN_FRAGMENT_REORG_BLOCKS` | `1000` | Blocks below the highest one stored that an incremental fragment refresh reads again. |
+| `CAIRN_FRAGMENT_REBUILD_SECONDS` | `86400` | Longest a stored fragment is refreshed incrementally before it is rebuilt in full. |
+| `CAIRN_CHART_CONCURRENCY` | `4` | Charts computed at once on a replica; more wait. |
+| `CAIRN_CHART_QUEUE` | `32` | Charts waiting their turn before more are refused with `429`. |
+| `CAIRN_CHART_CACHE_SECONDS` | `600` | How long a computed chart output is reused; a refreshed result is never hidden by it. |
+| `CAIRN_READ_RATE_LIMIT` | `300` | Requests a minute one address may make, signed out, for results, chart and dashboard data; then `429`. Per replica. |
+
+A query can set its own time limit and row cap under *Run limits* in its About
+panel; the server's ceilings above still apply. A run past its limit answers
+`408` with `details.timedOut`.
+
+Every run holding a connection to a data source is listed in `active_runs`
+with its backend pid, and shown under **Settings → Running now**, where an
+editor can cancel it. Cancelling calls `pg_cancel_backend` with the same
+read-only role, so it stops in the database at once, from any replica; the
+cancelled run answers `409` with `details.cancelled`. The workbench's *Run*
+button turns into *Cancel* while a preview runs, and *Run and store* into
+*Cancel run*. Rows left behind by a crashed process are pruned after two hours.

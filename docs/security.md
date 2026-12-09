@@ -1,0 +1,63 @@
+# Security
+
+The editor password, sessions and the proxy in front, and how Cairn keeps its queries read-only.
+
+## Editing, sessions and the proxy
+
+Signing in takes one password, which lets you edit: `npm run hash-password` prints the hash
+to put in `CAIRN_EDITOR_PASSWORD_HASH`; the password itself is never stored.
+Changing the variable and restarting rotates it; unsetting it disables editing
+and ends every session. Underneath it is one `editor` account in a `users`
+table — sessions, authorship and rate limiting all key on a user — so more
+editors are more rows, not a redesign.
+
+Sessions are `HttpOnly`, `SameSite=Strict` cookies (`__Host-` and `Secure` in
+production) backed by the database, so every replica honours them. Ten failed
+logins from one address, or two hundred from everywhere, in 15 minutes locks
+logins for 15 minutes — except, for the second, from an address that signed in
+successfully in the last day, so an attack cannot lock the editors out.
+
+The address is the one the proxy in front saw: the entry
+`CAIRN_TRUSTED_PROXIES` places from the right of `X-Forwarded-For` (1 by
+default — one reverse proxy), never what the client wrote further left. Set
+it to the number of proxies the request crosses, or set
+`CAIRN_CLIENT_IP_HEADER` to a header your proxy sets itself (`x-real-ip`,
+`cf-connecting-ip`). State-changing requests from another origin are refused;
+set `CAIRN_ALLOWED_ORIGINS` if the studio is served from a second hostname.
+Every response carries a Content Security Policy (scripts, styles, images and
+requests from the app's own origin only; no framing), `nosniff`, a strict
+referrer policy, `Cross-Origin-Opener-Policy` and, in production, HSTS
+(`next.config.ts`).
+
+## Read-only, three times over
+
+Queries are stored, versioned and run by the application, against your data
+sources, and **only ever read them**. Every query runs through one
+path (`lib/query/runner.ts`) that enforces this three times over:
+
+- **The role.** Before a data source's first query, and every five minutes after,
+  its role is checked for any way to write — superuser, CREATE on the database
+  or a schema, INSERT/UPDATE/DELETE/TRUNCATE on any table; membership in
+  `pg_write_all_data`, `pg_read_server_files`, `pg_write_server_files`,
+  `pg_execute_server_program`, `pg_signal_backend`; a role it can switch to
+  that could write (a `NOINHERIT` membership); `dblink`, `lo_import`/
+  `lo_export` or the server-file functions; a usable foreign server. If it
+  finds one, queries on that source are refused with a message naming it.
+  Reading more than you meant to share is not something it can see: grant
+  only the tables the dashboards need (`pg_read_all_data` is allowed, since
+  it cannot write).
+- **The transaction.** Every run is `BEGIN READ ONLY`, with a time limit.
+- **The statement.** The SQL becomes the body of `DECLARE … CURSOR FOR`, which
+  only accepts a query, wrapped as a subquery, where a data-modifying CTE is a
+  syntax error, and sent through the extended protocol, which refuses a second
+  statement.
+
+After every run the connection is reset with `DISCARD ALL` before it returns
+to the pool, so nothing a query sets on its session — an advisory lock, a
+`set_config` — outlives it. On PostgreSQL 14 and older, `public` grants CREATE
+to everyone by default; revoke it (`REVOKE CREATE ON SCHEMA public FROM
+PUBLIC`) or the role check will refuse the source.
+
+`queryDatabaseUrl` on a data source (or `QUERY_DATABASE_URL` for a single one)
+sends saved queries to a different connection — a read replica, say — and
+defaults to `databaseUrl`.
