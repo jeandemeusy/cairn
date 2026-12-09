@@ -1,0 +1,147 @@
+# Charts and dashboards
+
+How a stored result becomes a chart, how charts are arranged on a dashboard, and how variables work.
+
+One query, one stored result, any number of charts. A chart never reads the data source:
+it shapes the stored rows, the server turns that into one SQL statement over
+the result table, and the chart type draws what comes out.
+
+Each chart is a tab of its query. The chart sits on top, full width, redrawn
+as you change things, with the rows behind it a click away; under it, panels
+say what it shows and how it is drawn:
+
+- **Result data** — what the chart shows (below);
+- **Chart options** — legend, stacking, normalize to percentage, total in the
+  tooltip, data labels, lines drawn as steps, and *keep series colours
+  stable*: colour each series by its name rather than its position, so a category
+  keeps its colour across charts and as others come and go;
+- **X-axis options** — a title, reversed order, and a range selector under the
+  chart to zoom into part of it;
+- **Y-axis options** — a title, logarithmic scale, whether to include 0, a
+  minimum and maximum, and the tick format; a second panel for the right axis
+  once a series is on it;
+- **Series** — one row per series as drawn: rename it, draw it as columns, a
+  line or an area whatever the chart type (a line over bars), put it on the
+  right axis, pick its colour (the style's swatches or any colour), hide it, or
+  drag it to reorder. *Restore colours* drops the picked ones. All of it is
+  saved by series name, so it follows a series however the data changes.
+
+On a dashboard, clicking a legend entry hides that series for the moment, and
+*All* toggles them together. A share chart's labels are its series: they take
+the same names, colours and hiding.
+
+**New chart** offers starting points built from the query's own columns —
+trend over time, single number, top 10, breakdown over time, hour × weekday,
+table of rows, a donut of a category, and *columns and a line* (a count as
+columns, a sum or distinct count as a line on the right axis). What a chart
+shows is described in one of three ways:
+
+- **Simple**, as a sentence: *show* a count, sum, average or distinct count,
+  *over* a column (a time column by hour, day, week, month, or day or week
+  depending on the range), *split* into series by another, for the *rows*
+  within the dashboard's range (or a fixed window) and matching some filters —
+  against a value, with the column's common values offered, or a dashboard
+  variable. *More* adds a trailing window (distinct users over the last 30
+  days, every day), top N, share of the total, a rank, filters on the results,
+  order and a limit. The axes follow from what you chose
+  ([`lib/viz/builder.ts`](../lib/viz/builder.ts) compiles it to steps).
+- **Steps**, the pipeline below, for what the simple form cannot say; a simple
+  chart turns into its steps in one click.
+- **SQL** over the stored result, below.
+
+While editing, a filter on an unset dashboard variable is previewed with the
+column's most common value, so the chart draws at once.
+
+| Step | Does |
+|---|---|
+| Filter | `=`, `!=`, `<`…, `contains`, `in`, null checks; against a value or a dashboard variable, optionally skipped while the variable is unset. |
+| Range | Keeps the trailing `7d`, `30d`, `12h`, `6m`… of a time column, or the last `500000` of a number column such as a block, named by a variable (default `range`) or fixed in the step. A time window counts back from the newest row or from now; a number window from its newest value, or from a column holding where it ends (`head_block`). `all` keeps everything. |
+| Bucket | A time to its hour, day, week or month, or to hour-of-day and day-of-week; or *day or week, by range* — daily up to 31 days, weekly beyond. A number into bins of a fixed width, or about forty round-width bins (1, 2 or 5 × 10ⁿ) over the window, each named by its start. |
+| Compute | `+ − × ÷` between columns or with a number; days or months between two dates. |
+| Window | `min`, `max`, `sum`, `count`, `first_value`, `row_number`, `rank` over partitions, as a new column — first-seen months for cohorts, say. |
+| Group and aggregate | `count`, `count distinct` (of one column or a combination), `sum`, `avg`, `min`, `max`. |
+| Rolling window | The same measures over the trailing N days at every date, optionally filling dates with no rows — distinct users over a week, every day. |
+| Top N + others | Keeps the N largest categories and folds the rest into one. |
+| Sort, Limit | |
+
+Every column a step names is checked against what the previous step produced,
+so a broken step says which column is missing and which exist. Values are
+bound, never pasted into the SQL. Charts are cached for a minute, keyed by the
+result tables they read, so a refresh shows straight away.
+
+Chart types: number, line, area, bar (stacked or not, split by a column),
+share, pie (or a donut with the total in its middle; past ten slices the rest
+fold into one), heatmap (hour × weekday fills every slot), cohort grid, and table. They
+draw with the dashboard's own tiles and palettes, in both visual styles. A
+tile names the chart and, muted beside it, the query it comes from; a number
+sizes itself to the tile; and its footer says how fresh the stored result is
+(green, amber when its query changed since, red when the last run failed),
+with a **⋯** menu to open the query, download (the image, or the data), or
+enlarge it.
+
+Changing a variable switches its control at once and changes the address
+without reloading the page. Each chart that reads the variable says
+*Updating…* (fading a little) until its new data arrives; the others are left
+alone, and only charts whose data changed are redrawn. The page also asks
+`/api/v1/dashboards/<slug>/status` every 20 seconds (every 3 while something
+runs) which of its queries are running: their charts say *Running…*, and
+redraw on their own when the run finishes.
+
+For anything the steps do not cover, a chart can be **SQL** over `{{result}}`
+(and `{{name}}` for a dashboard variable, bound as text). It runs read-only, in
+ten seconds at most, on a connection of its own: `APP_CHARTS_DATABASE_URL`,
+which logs in to the app database as a role that holds **nothing**. For each
+run the app issues a ticket for the stored tables behind `{{result}}`, and the
+role's one right — calling `chart_access.result_rows`, which the app grants it —
+turns that ticket into rows. So a chart reads its own query's result and
+nothing else: not another query's result, not the users or sessions. Without
+the variable, or while the role could do more than that, SQL charts are refused
+with the reason and step charts are unaffected.
+
+```sql
+-- as a superuser, once
+CREATE ROLE cairn_charts LOGIN NOINHERIT PASSWORD '…' CONNECTION LIMIT 8;
+ALTER ROLE cairn_charts SET statement_timeout = '15s';
+```
+
+Give it nothing else: no membership in any role, no grant on any table. It
+must not be the app's own role. `npm run dev:db` creates it.
+
+A **dashboard** is a grid of charts and headings, in order, each 1 to 12 columns
+wide. **Edit** turns the page into its own editor:
+
+- undo and redo changes to the current draft, and duplicate a tile from its
+  toolbar; the history is cleared when editing ends;
+- a bar floats at the top with *Add chart* (any chart saved on a query, found
+  as you type), *Heading*, *Variables*, *Settings* (visibility, archive), and
+  *Cancel* / *Save*, with a dot that turns amber once something changed;
+- the title, description and headings are edited where they are shown;
+- hovering a tile shows its tools: a grip to drag it elsewhere (a bar shows
+  where it will land; with the grip focused, the arrow keys move it), its
+  settings — title, note, what a click sets, when it shows — in a drawer on
+  the right, and remove;
+- drag a tile's bottom-right corner to resize it (or its right or bottom edge
+  for one direction): the width snaps to twelfths of the grid, whose columns
+  show faintly while editing, and the height to 40px steps, from 80 to 1200;
+  the tile redraws as you drag, and the arrow keys do the same on a focused
+  grip. Its **variables** are what viewers change: a time range, a data source, or a
+text variable such as a selected client. A chart reads them through its steps,
+and a widget can be linked so that clicking a row or bar sets a variable here or
+on another dashboard, and can be shown only while a variable is set — which is
+how a drill-down works. Variables travel in the address
+(`/dashboards/usage?range=7d&client=0x…`), so any view can be linked to.
+Editors can save named views of the current variables for dashboard readers.
+Tile settings let them choose a destination dashboard and one of its variables
+for a row or bar click. Click a number or select **Why this value?** from a
+tile's menu to inspect its query, selected variables, source freshness, chart
+steps and transformed result. For supported number tiles, **Show input rows**
+also displays up to 100 stored query rows entering the calculation, after its
+row-level filters and calculations. This reads the stored result, not the live
+source. Grouped calculations, custom SQL and other cases that cannot be
+traced reliably are identified as such; the complete stored query result can
+be opened where permissions allow.
+
+Dashboards are private, unlisted or public, like queries. Every chart's title
+(and *Open the query* in its menu) opens the query it is drawn from, on that
+chart's tab — `/queries/<slug>?tab=charts&chart=<id>` — so any figure can be
+traced to its SQL; charts on a private query only link for editors.

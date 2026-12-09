@@ -1,0 +1,43 @@
+# Bundles
+
+Moving a dashboard, its charts and its queries to another Cairn as one file.
+
+A bundle is a dashboard with everything it needs, as one JSON file: the
+dashboard, those its charts link to, the charts, their queries, the fragments
+those use, and the definitions of the lists they read (never the values, which
+are each Cairn's own). [`lib/bundles/format.ts`](../lib/bundles/format.ts)
+describes the format.
+
+- **Export:** an editor downloads one from a dashboard's **Share** menu
+  (`GET /api/v1/dashboards/:slug/bundle`).
+- **Import:** **Settings → Bundles**, from a file or an https URL. The server
+  downloads URLs itself (the page's CSP keeps the browser to its own origin), so
+  it only fetches https, from public addresses, at most 5 MB in 10 seconds,
+  and checks every redirect again.
+- **What it does:** the import first shows, item by item, what it would create,
+  update or replace. Everything it creates is marked with the bundle's name, so
+  importing a newer file of the same bundle updates what the last one created.
+  A query or dashboard of the same slug that came from elsewhere is a conflict,
+  overwritten only when asked (`replace`). Lists are created empty. What an
+  earlier file created and the newer one no longer has is archived.
+- **Removing one:** **Remove…** beside an imported bundle lists what it would
+  archive, then archives its dashboards, charts and queries. Lists stay, values
+  and all. Either way, something still used from outside the bundle is kept,
+  with the reason: a fragment a query of yours inlines, a query a chart of yours
+  reads, a chart on a dashboard of yours. Nothing is deleted: archived queries
+  are under **Queries → Show archived**, and importing the bundle again brings
+  everything back.
+
+An example ships in [`examples/bundles`](../examples/bundles):
+[`gnosis-vpn.json`](../examples/bundles/gnosis-vpn.json), the Gnosis VPN
+dashboards for a Blokli index of the HOPR network. It detects the Gnosis VPN
+exits itself from the network's service registry (entries of type `gvpn:exit`:
+the registered node is the exit, its JSON metadata names it and says where it
+is reached; one that deregisters stays as a former exit, so the traffic it paid
+still counts); the list `exits` adds any the
+registry lacks, or stands in on a network without one.
+They read the raw event log (Blokli's `log` table) and decode the events in
+SQL, and time them with the block timestamps of blokli-light's `block` table
+(a log whose header is not stored yet has no time, so a window leaves it out
+until it arrives); apart from that, only the last indexed block (`chain_info`)
+and the contract list (`log_topic_info`) come from Blokli's own tables.

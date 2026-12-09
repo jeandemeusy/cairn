@@ -156,7 +156,7 @@ export async function chartsDb(): Promise<Pool> {
   if (!connectionString) {
     throw new HttpError(
       503,
-      'SQL charts are off: APP_CHARTS_DATABASE_URL is not set. Use steps, or give charts a role of their own (see the README).',
+      'SQL charts are off: APP_CHARTS_DATABASE_URL is not set. Use steps, or give charts a role of their own (see docs/charts-and-dashboards.md).',
     );
   }
   const charts = poolFor(connectionString);
@@ -178,7 +178,7 @@ export async function chartsDb(): Promise<Pool> {
   if (check.problem) {
     throw new HttpError(
       503,
-      `SQL charts are off: their role ${check.role} ${check.problem}. It should be able to do nothing but log in (see the README).`,
+      `SQL charts are off: their role ${check.role} ${check.problem}. It should be able to do nothing but log in (see docs/charts-and-dashboards.md).`,
     );
   }
   return charts;

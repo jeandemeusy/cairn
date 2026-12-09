@@ -50,7 +50,7 @@ function negotiate(header: string | null): 'br' | 'gzip' | null {
  *
  * Next compresses the pages it renders but not the responses of route handlers,
  * so this API was serving three quarters of a megabyte uncompressed to every
- * caller — and the README advertises it as the public JSON representation of the
+ * caller — and docs/api.md advertises it as the public JSON representation of the
  * dashboard. Compressing here rather than leaving it to a proxy means the saving
  * holds however the container is fronted.
  */
