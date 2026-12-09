@@ -2,7 +2,8 @@
 
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { type DashboardVariable, type Network } from '../api';
+import { useEffect, useState } from 'react';
+import { api, type DashboardVariable, type Network } from '../api';
 import { VariableSwitch } from './variable-switch';
 
 function shortValue(value: string): string {
@@ -11,7 +12,118 @@ function shortValue(value: string): string {
     : value;
 }
 
+type Choices = {
+  options: Array<{ value: string; label?: string }>;
+  truncated: boolean;
+  max: number;
+};
+
+/** The choices a query-backed variable offers, read from its stored result. */
+function useChoices(
+  slug: string | undefined,
+  variable: DashboardVariable,
+  network: string,
+): Choices | null {
+  const [choices, setChoices] = useState<{ key: string; value: Choices } | null>(null);
+  const key = `${slug}|${variable.name}|${network}|${JSON.stringify(variable.source)}`;
+  useEffect(() => {
+    if (!slug || !variable.source) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ name: variable.name, 'v.network': network });
+    api<Choices>(`/api/v1/dashboards/${slug}/options?${params}`, {
+      signal: controller.signal,
+    })
+      .then((value) => setChoices({ key, value }))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [slug, variable.name, variable.source, network, key]);
+  return choices?.key === key ? choices.value : null;
+}
+
+/** A text variable that suggests values from a query but accepts any typed value. */
+function QueryInput({
+  slug,
+  variable,
+  network,
+  value,
+  onChange,
+}: {
+  slug: string | undefined;
+  variable: DashboardVariable;
+  network: string;
+  value: string | undefined;
+  onChange: (name: string, value: string | undefined) => void;
+}) {
+  const choices = useChoices(slug, variable, network);
+  const listId = `var-options-${variable.name}`;
+  const hidden = variable.showLabel === false ? 'sr-only' : undefined;
+  const named = choices?.options.find((option) => option.value === value)?.label;
+  if (value)
+    return (
+      <span className="var-chip">
+        <span className={hidden}>{variable.label}</span>
+        {named && <span>{named}</span>}
+        <code title={value}>{shortValue(value)}</code>
+        <button
+          type="button"
+          aria-label={`Clear ${variable.label}`}
+          onClick={() => onChange(variable.name, undefined)}
+        >
+          <X size={12} aria-hidden="true" />
+        </button>
+      </span>
+    );
+  return (
+    <label className="var-input">
+      <span className={hidden}>{variable.label}</span>
+      <input
+        className="studio-input mono"
+        placeholder="any"
+        list={listId}
+        autoCapitalize={variable.lowercase ? 'none' : undefined}
+        title={
+          choices?.truncated
+            ? `Showing the first ${choices.max} choices; type any other value`
+            : 'Choose one or type a value'
+        }
+        onChange={(event) => {
+          if (variable.lowercase)
+            event.currentTarget.value = event.currentTarget.value.toLowerCase();
+          // Picking a suggestion fills the whole value at once.
+          const picked = choices?.options.find(
+            (option) => option.value === event.currentTarget.value,
+          );
+          const native = event.nativeEvent;
+          const fromList =
+            !(native instanceof InputEvent) ||
+            native.inputType === 'insertReplacementText';
+          if (picked && fromList) onChange(variable.name, picked.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter')
+            onChange(variable.name, event.currentTarget.value || undefined);
+        }}
+        onBlur={(event) =>
+          event.currentTarget.value &&
+          onChange(variable.name, event.currentTarget.value)
+        }
+      />
+      <datalist id={listId}>
+        {choices?.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label ? `${option.label} (${shortValue(option.value)})` : option.value}
+          </option>
+        ))}
+      </datalist>
+      {choices?.truncated && (
+        <span className="var-input-note">First {choices.max} choices shown; type any other value.</span>
+      )}
+    </label>
+  );
+}
+
 export function VariableBar({
+  slug,
   variables,
   vars,
   networks,
@@ -19,6 +131,7 @@ export function VariableBar({
   actions,
   onChange,
 }: {
+  slug?: string;
   variables: DashboardVariable[];
   vars: Record<string, string | undefined>;
   networks: Network[];
@@ -26,6 +139,9 @@ export function VariableBar({
   actions?: ReactNode;
   onChange: (name: string, value: string | undefined) => void;
 }) {
+  const sourceNetwork =
+    vars[variables.find((variable) => variable.type === 'network')?.name ?? ''] ??
+    'all';
   return (
     <div className="dashboard-vars">
       {variables.map((variable) => {
@@ -88,6 +204,17 @@ export function VariableBar({
             </fieldset>
           );
         }
+        if (variable.type === 'text' && variable.source)
+          return (
+            <QueryInput
+              key={variable.name}
+              slug={slug}
+              variable={variable}
+              network={sourceNetwork}
+              value={value}
+              onChange={onChange}
+            />
+          );
         return value ? (
           <span key={variable.name} className="var-chip">
             <span

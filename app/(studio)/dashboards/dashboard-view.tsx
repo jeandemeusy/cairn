@@ -1342,6 +1342,7 @@ export function DashboardView({
       {saveError && <p className="studio-error">{saveError}</p>}
 
       <VariableBar
+        slug={slug}
         variables={variables}
         vars={vars}
         networks={networks}

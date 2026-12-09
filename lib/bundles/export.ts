@@ -117,6 +117,10 @@ export async function exportDashboard(slug: string): Promise<Bundle> {
     order.push(name);
   };
   for (const chart of charts.values()) await visit(chart.query, new Set());
+  // A variable that takes its options from a query brings that query along.
+  for (const dashboard of dashboards)
+    for (const variable of dashboard.variables)
+      if (variable.source) await visit(variable.source.query, new Set());
 
   // The lists those queries read, as definitions: their values are this
   // Cairn's own (its exits, its accounts) and stay here.
@@ -159,7 +163,10 @@ export async function exportDashboard(slug: string): Promise<Bundle> {
     title: dashboard.title,
     description: dashboard.description,
     visibility: dashboard.visibility,
-    variables: dashboard.variables,
+    // A source whose query is gone is dropped: the bundle must stay importable.
+    variables: dashboard.variables.map(({ source, ...variable }) =>
+      source && !queries.has(source.query) ? variable : { ...variable, source },
+    ),
     widgets: dashboard.widgets.map((widget) =>
       widget.kind === 'visualization' && widget.visualization
         ? {
