@@ -439,6 +439,30 @@
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-exit-options",
+      "title": "Curvy exit options",
+      "description": "Every registered or listed Curvy exit, by name and node: the choices of the exit variable.",
+      "kind": "query",
+      "sql": "-- The exits to choose from on the Curvy exits dashboard: one row per exit that\n-- is registered or listed, with its name (its short address when it has none)\n-- and its node.\nSELECT\n  COALESCE(\n    x.name,\n    '0x' || LEFT(encode(x.node, 'hex'), 4) || '…' || RIGHT(encode(x.node, 'hex'), 4)\n  ) AS exit,\n  {{> curvy-hex(x.node)}} AS node\nFROM {{> curvy-exits}} AS x\nWHERE x.status IN ('registered', 'listed')\nORDER BY exit",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "relay-options",
+      "title": "Relay options",
+      "description": "The announced nodes that are not exits: the choices of the relay variable.",
+      "kind": "query",
+      "sql": "-- The relays to choose from on the relay dashboard: every announced node that\n-- is not an exit.\nSELECT {{> hex(n.address)}} AS relay\nFROM {{> vpn-nodes}} AS n\nWHERE n.address NOT IN (SELECT address FROM {{> exit-addresses}})\nORDER BY relay",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
     }
   ],
   "charts": [
@@ -3777,9 +3801,14 @@
         {
           "name": "exit",
           "type": "text",
-          "label": "Exit node or Safe (0x…)",
+          "label": "Exit",
           "lowercase": true,
-          "showLabel": false
+          "showLabel": false,
+          "source": {
+            "query": "curvy-exit-options",
+            "value": "node",
+            "label": "exit"
+          }
         },
         {
           "name": "range",
@@ -4091,7 +4120,11 @@
           "name": "client",
           "type": "text",
           "label": "Client",
-          "lowercase": true
+          "lowercase": true,
+          "source": {
+            "query": "client-deployments",
+            "value": "client"
+          }
         }
       ],
       "widgets": [
@@ -4232,7 +4265,11 @@
           "name": "relay",
           "type": "text",
           "label": "Relay",
-          "lowercase": true
+          "lowercase": true,
+          "source": {
+            "query": "relay-options",
+            "value": "relay"
+          }
         }
       ],
       "widgets": [

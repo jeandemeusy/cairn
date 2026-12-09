@@ -251,6 +251,21 @@ export type Variable = {
   showLabel?: boolean;
   /** Normalize text selections, including URL and drill-down values. */
   lowercase?: boolean;
+  /**
+   * For `text`: suggest values from a column of a query's stored result.
+   * Typing any other value stays possible.
+   */
+  source?: VariableSource;
+};
+
+/** Where a text variable's suggestions come from. */
+export type VariableSource = {
+  /** Slug of the query whose stored result is read. */
+  query: string;
+  /** The column holding the values. */
+  value: string;
+  /** The column holding a name to show beside each value. */
+  label?: string;
 };
 
 export type WidgetOptions = {
@@ -297,6 +312,29 @@ export type Dashboard = {
   widgets: Widget[];
 };
 
+export function parseVariableSource(raw: unknown, where: string): VariableSource {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+    throw badRequest(`${where} must be an object`);
+  const entry = raw as Record<string, unknown>;
+  const field = (key: string, required: boolean): string | undefined => {
+    const value = entry[key];
+    if (value === undefined || value === null || value === '') {
+      if (required) throw badRequest(`${where}.${key} is required`);
+      return undefined;
+    }
+    if (typeof value !== 'string' || !value.trim() || value.length > 100)
+      throw badRequest(`${where}.${key} must be a short text`);
+    return value.trim();
+  };
+  const query = field('query', true)!;
+  if (!SLUG.test(query))
+    throw badRequest(`${where}.query must be a query slug`);
+  const source: VariableSource = { query, value: field('value', true)! };
+  const label = field('label', false);
+  if (label) source.label = label;
+  return source;
+}
+
 export function parseVariables(input: unknown): Variable[] {
   if (input === undefined || input === null) return [];
   if (!Array.isArray(input)) throw badRequest('variables must be a list');
@@ -332,6 +370,11 @@ export function parseVariables(input: unknown): Variable[] {
     if (entry.lowercase === true) {
       if (type !== 'text') throw badRequest(`${where}.lowercase is only available for text variables`);
       variable.lowercase = true;
+    }
+    if (entry.source !== undefined && entry.source !== null) {
+      if (type !== 'text')
+        throw badRequest(`${where}.source is only available for text variables`);
+      variable.source = parseVariableSource(entry.source, `${where}.source`);
     }
     if (
       entry.default !== undefined &&

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   compactGridBoxes,
+  describeMove,
+  describeResize,
   gridRows,
   gridTileHeight,
   moveGridBox,
@@ -128,5 +130,16 @@ describe('dashboard grid sizing', () => {
     const headings = new Set(['heading']);
     assert.equal(snapSectionRow(89, 100, boxes, headings, 'chart'), 83);
     assert.equal(snapSectionRow(179, 100, boxes, headings, 'chart'), 183);
+  });
+});
+
+describe('keyboard announcements', () => {
+  it('counts columns and rows from one', () => {
+    const box = { id: 'a', column: 2, row: 24, width: 4, height: 48 };
+    assert.equal(describeMove(box, 24), 'Moved to column 3, row 2');
+    assert.equal(
+      describeResize(box, 24),
+      'Resized to 4 of 12 columns wide, 2 rows high',
+    );
   });
 });

@@ -21,12 +21,14 @@
 #  - Only the socket trusts without a password, and it sits in .pgdata, which
 #    initdb makes readable by its owner alone. The superuser is reached there.
 #
+# DEV_DB_PORT and DEV_DB_DATA override the port and the data directory.
+#
 # Needs initdb/pg_ctl/psql on PATH, which the Nix dev shell provides.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-DATA="$ROOT/.pgdata"
-PORT=54329
+DATA="${DEV_DB_DATA:-$ROOT/.pgdata}"
+PORT="${DEV_DB_PORT:-54329}"
 HOST=127.0.0.1
 
 stop() {
@@ -219,7 +221,8 @@ echo "The superuser is only reachable over the socket, e.g. for the tests:"
 echo "TEST_ADMIN_DATABASE_URL='postgresql://postgres@localhost:$PORT/postgres?host=$DATA'"
 if [ -n "$BLOKLI" ]; then
   echo
-  echo "Then import examples/bundles/gnosis-vpn.json under Settings → Bundles. Its"
+  echo "Then import examples/bundles/gnosis-vpn.json under Settings → Bundles (or run"
+  echo "npm run dev:demo, which does all of this). Its"
   echo "dashboards read the data source piz-palu-prod, which is what this one is called."
   echo "The demo network's three exits are registered in its service registry, so"
   echo "they are found without being added to the list \"exits\" (Settings → Lists)."

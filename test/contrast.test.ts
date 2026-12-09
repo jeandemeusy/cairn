@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+
+import { paletteOf } from '../app/chart-theme';
+
+/**
+ * Text contrast over the design tokens in `app/globals.css`, in the light,
+ * dark and neubrutal styles. Tokens are read from the stylesheet, so a change
+ * there is checked here. WCAG AA asks 4.5:1 for text.
+ */
+const AA = 4.5;
+const css = readFileSync(
+  new URL('../app/globals.css', import.meta.url),
+  'utf8',
+);
+
+function declarations(selector: string): Map<string, string> {
+  const start = css.indexOf(`\n${selector} {`);
+  assert.ok(start >= 0, `no ${selector} block`);
+  const body = css.slice(
+    css.indexOf('{', start) + 1,
+    css.indexOf('\n}', start),
+  );
+  return new Map(
+    [...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((match) => [
+      match[1],
+      match[2].trim(),
+    ]),
+  );
+}
+
+const LIGHT = declarations(':root');
+const OVERRIDES = {
+  light: new Map<string, string>(),
+  dark: declarations(":root[data-theme='dark']:not([data-style='neubrutal'])"),
+  neubrutal: declarations("[data-style='neubrutal']"),
+};
+
+type Rgba = [number, number, number, number];
+
+function token(name: string, style: keyof typeof OVERRIDES): string {
+  const value = OVERRIDES[style].get(name) ?? LIGHT.get(name);
+  assert.ok(value, `${name} is not defined in ${style}`);
+  const reference = value.match(/^var\((--[\w-]+)\)$/);
+  return reference ? token(reference[1], style) : value;
+}
+
+function parse(value: string): Rgba {
+  const hex = value.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (hex) {
+    const digits =
+      hex[1].length === 3
+        ? [...hex[1]].map((digit) => digit + digit)
+        : (hex[1].match(/../g) as string[]);
+    const [r, g, b] = digits.map((pair) => parseInt(pair, 16));
+    return [r, g, b, 1];
+  }
+  const fn = value.match(
+    /^rgb\(([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/,
+  );
+  assert.ok(fn, `cannot read colour ${value}`);
+  return [+fn[1], +fn[2], +fn[3], fn[4] === undefined ? 1 : +fn[4]];
+}
+
+/** `top` laid over an opaque `under`. */
+function over(top: Rgba, under: Rgba): Rgba {
+  const [r, g, b, a] = top;
+  return [
+    r * a + under[0] * (1 - a),
+    g * a + under[1] * (1 - a),
+    b * a + under[2] * (1 - a),
+    1,
+  ];
+}
+
+function luminance([r, g, b]: Rgba): number {
+  const [lr, lg, lb] = [r, g, b].map((channel) => {
+    const unit = channel / 255;
+    return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+}
+
+export function contrast(a: Rgba, b: Rgba): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+const colour = (name: string, style: keyof typeof OVERRIDES) =>
+  parse(token(name, style));
+
+describe('text contrast of the design tokens', () => {
+  for (const style of ['light', 'dark', 'neubrutal'] as const) {
+    describe(style, () => {
+      const grounds = ['--paper', '--surface', '--surface-alt'];
+      for (const text of ['--ink', '--ink-soft', '--muted', '--muted-2']) {
+        for (const ground of grounds) {
+          it(`${text} on ${ground}`, () => {
+            const ratio = contrast(colour(text, style), colour(ground, style));
+            assert.ok(ratio >= AA, `${ratio.toFixed(2)}:1`);
+          });
+        }
+      }
+
+      it('--danger-ink on the surface', () => {
+        const ratio = contrast(
+          colour('--danger-ink', style),
+          colour('--surface', style),
+        );
+        assert.ok(ratio >= AA, `${ratio.toFixed(2)}:1`);
+      });
+
+      for (const [text, halo] of [
+        ['--warn-ink', '--warn-halo'],
+        ['--ok-ink', '--ok-halo'],
+      ]) {
+        it(`${text} on its tint over the surface`, () => {
+          const surface = colour('--surface', style);
+          const ratio = contrast(
+            colour(text, style),
+            over(colour(halo, style), surface),
+          );
+          assert.ok(ratio >= AA, `${ratio.toFixed(2)}:1`);
+        });
+      }
+    });
+  }
+});
+
+describe('chart text contrast', () => {
+  const cases = [
+    ['editorial', 'light'],
+    ['editorial', 'dark'],
+    ['neubrutal', 'light'],
+  ] as const;
+  for (const [style, theme] of cases) {
+    const palette = paletteOf(style, theme);
+    for (const [name, text] of [
+      ['axis labels', palette.axis.fill],
+      ['legend text', palette.muted],
+      ['ink', palette.ink],
+    ]) {
+      it(`${style} ${theme}: ${name} on the surface`, () => {
+        const ratio = contrast(parse(text), parse(palette.surface));
+        assert.ok(ratio >= AA, `${ratio.toFixed(2)}:1`);
+      });
+    }
+  }
+});
