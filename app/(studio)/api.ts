@@ -244,6 +244,8 @@ export type DashboardVariable = {
   /** Show the variable label in the dashboard controls (default: true). */
   showLabel?: boolean;
   lowercase?: boolean;
+  /** Text variable: suggest values from a column of a query's stored result. */
+  source?: { query: string; value: string; label?: string };
 };
 
 /** A dashboard that shows charts of one query, with the variables it offers. */

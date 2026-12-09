@@ -71,6 +71,7 @@ import {
   codeOf,
   undeclared,
 } from './workbench-draft';
+import { ChartSuggestion } from './chart-suggestion';
 import { AboutPanel } from './about-panel';
 import { SchemaPanel } from './schema-panel';
 import { ExtractForm } from './extract-form';
@@ -81,6 +82,8 @@ import { HelpTip } from '../help-tip';
 import { formatSql } from '../sql-format';
 import { ShareButton } from '../share';
 import { asText } from '@/lib/viz/text';
+import { runCost, compactCount, type RunCost } from '@/lib/query/run-cost';
+import type { Suggestion } from '@/lib/viz/suggest';
 
 /**
  * Where a query is written, run, saved and read back.
@@ -205,6 +208,10 @@ export function Workbench({
   // Bumped to read the query, its stored result or its history again.
   const [queryRevision, setQueryRevision] = useState(0);
   const [storedRevision, setStoredRevision] = useState(0);
+  // What recent stored runs say it costs: shown next to Run, once there is history.
+  const [cost, setCost] = useState<RunCost | null>(null);
+  // A chart suggested from a result, for the New chart tab to open with.
+  const [suggested, setSuggested] = useState<Suggestion | null>(null);
   const [versionsRevision, setVersionsRevision] = useState(0);
 
   // Re-read when the session changes too: an editor sees private queries a
@@ -383,6 +390,20 @@ export function Workbench({
     };
   }, [slug, showsStored, storedSearch, storedRevision]);
 
+  // Recent stored runs, for the cost hint next to Run. Editors only.
+  useEffect(() => {
+    if (!slug || !showsStored || !editor) return;
+    let live = true;
+    api<{ runs: Parameters<typeof runCost>[0] }>(
+      `/api/v1/runs/history?${new URLSearchParams({ query: slug, window: '30d', limit: '30' })}`,
+    )
+      .then((page) => live && setCost(runCost(page.runs)))
+      .catch(() => live && setCost(null));
+    return () => {
+      live = false;
+    };
+  }, [slug, showsStored, editor, storedRevision]);
+
   // Read whatever the tab: the About panel lists the latest.
   const showsVersions = Boolean(slug);
   useEffect(() => {
@@ -487,6 +508,11 @@ export function Workbench({
   }, [draft.sql]);
 
   /** Stops the preview this page started, or every stored run of the query. */
+  const chartThis = (suggestion: Suggestion) => {
+    setSuggested(suggestion);
+    setTab('new');
+  };
+
   const cancelRun = async (scope: 'preview' | 'stored') => {
     setCancelling(true);
     try {
@@ -1298,6 +1324,17 @@ export function Workbench({
               )}
             </div>
             <span className="results-spacer" />
+            {editor && cost && (
+              <span
+                className={`run-cost${cost.tone === 'warn' ? ' warn' : ''}`}
+                title={`Over its last ${cost.runs} stored runs: median ${took(cost.medianMs)}, 95th percentile ${took(cost.p95Ms)}, ${Math.round(cost.limitShare * 100)}% of the time limit.`}
+              >
+                usually ~{took(cost.medianMs)}
+                {cost.rows !== null && `, ${compactCount(cost.rows)} rows`}
+                {cost.tone === 'warn' &&
+                  ` · slowest ${Math.round(cost.limitShare * 100)}% of limit`}
+              </span>
+            )}
             {editor && (
               <div className="split-button menu-anchor">
                 {running ? (
@@ -1465,7 +1502,10 @@ export function Workbench({
                 role="tab"
                 className="new-chart"
                 aria-selected={tab === 'new'}
-                onClick={() => setTab('new')}
+                onClick={() => {
+                  setSuggested(null);
+                  setTab('new');
+                }}
               >
                 <Plus size={14} aria-hidden="true" /> New chart
               </button>
@@ -1579,6 +1619,13 @@ export function Workbench({
                         name={`${draft.slug}-v${stored.version}`}
                       />
                     )}
+                    {editor && stored && stored.columns.length > 0 && (
+                      <ChartSuggestion
+                        columns={stored.columns}
+                        rowCount={stored.rows.length}
+                        onPick={chartThis}
+                      />
+                    )}
                     {stored && !stored.columns.length && (
                       <p className="studio-muted">
                         Nothing stored yet for these parameters.
@@ -1651,6 +1698,17 @@ export function Workbench({
                         }
                       />
                     )}
+                    {editor &&
+                      hasStored &&
+                      !query?.archivedAt &&
+                      preview &&
+                      !previewOf.explain && (
+                        <ChartSuggestion
+                          columns={preview.columns}
+                          rowCount={preview.rowCount}
+                          onPick={chartThis}
+                        />
+                      )}
                     {!preview && !previewError && (
                       <p className="studio-muted">
                         {running
@@ -1693,11 +1751,12 @@ export function Workbench({
 
             {tab === 'new' && slug && (
               <VisualizationsPanel
-                key="new"
+                key={suggested ? `new-${suggested.title}` : 'new'}
                 slug={slug}
                 editor={editor}
                 network={network}
                 chart={null}
+                initial={suggested}
                 hosts={dashboards}
                 onSaved={savedChart}
                 onDeleted={() => setTab('results')}

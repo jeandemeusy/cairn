@@ -284,7 +284,24 @@ export function parseBundle(input: unknown): Bundle {
       variables:
         dashboard.variables === undefined
           ? []
-          : list(dashboard.variables, `${where}.variables`, 50),
+          : list(dashboard.variables, `${where}.variables`, 50).map(
+              (variable, index) => {
+                const source =
+                  typeof variable === 'object' && variable !== null
+                    ? (variable as { source?: { query?: unknown } }).source
+                    : undefined;
+                if (
+                  source &&
+                  typeof source === 'object' &&
+                  typeof source.query === 'string' &&
+                  !querySlugs.has(source.query)
+                )
+                  throw badRequest(
+                    `${where}.variables[${index}] takes its options from "${source.query}", which the bundle does not contain`,
+                  );
+                return variable;
+              },
+            ),
       widgets: list(dashboard.widgets, `${where}.widgets`, 100).map(
         (item, index) => {
           const at2 = `${where}.widgets[${index}]`;

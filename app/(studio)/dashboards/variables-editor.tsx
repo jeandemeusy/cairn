@@ -91,6 +91,7 @@ export function VariablesEditor({
                 type,
                 networks: undefined,
                 lowercase: type === 'text' ? variable.lowercase : undefined,
+                source: type === 'text' ? variable.source : undefined,
                 options:
                   type === 'range'
                     ? ['7d', '30d', '90d', 'all']
@@ -132,6 +133,32 @@ export function VariablesEditor({
               />
               Convert values to lowercase
             </label>
+          )}
+          {variable.type === 'text' && (
+            <fieldset className="variable-source">
+              <legend>Suggest values from a query</legend>
+              {(
+                [
+                  ['query', 'Query slug', 'curvy-exit-earnings'],
+                  ['value', 'Value column', 'node'],
+                  ['label', 'Name column (optional)', 'name'],
+                ] as const
+              ).map(([key, label, placeholder]) => (
+                <input
+                  key={key}
+                  className="studio-input"
+                  aria-label={label}
+                  placeholder={label}
+                  title={`${label}, for example ${placeholder}`}
+                  value={variable.source?.[key] ?? ''}
+                  onChange={(event) => {
+                    const next = { query: '', value: '', ...variable.source, [key]: event.target.value.trim() };
+                    if (!next.label) delete next.label;
+                    set(at, { source: next.query || next.value ? next : undefined });
+                  }}
+                />
+              ))}
+            </fieldset>
           )}
           {variable.type === 'network' && (
             <label

@@ -688,7 +688,7 @@ textarea.studio-input {
 .studio-button.danger {
   border-color: color-mix(in srgb, var(--danger) 25%, transparent);
   background: color-mix(in srgb, var(--danger) 8%, var(--surface));
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .studio-button.danger:hover:not(:disabled) {
@@ -1415,7 +1415,9 @@ button.chip {
 
 .card-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
 }
 
@@ -1433,6 +1435,7 @@ button.chip {
   color: var(--ink);
   font: inherit;
   font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -1595,7 +1598,7 @@ button.chip {
   min-width: 22px;
   padding: 1px 7px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--muted);
   font-size: 11px;
   font-weight: 500;
@@ -2648,7 +2651,7 @@ button.chip {
   height: 22px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
   cursor: pointer;
 }
 
@@ -2677,7 +2680,7 @@ button.chip {
   aspect-ratio: 1;
   padding: 0;
   border: 1px solid rgb(0 0 0 / 0.1);
-  border-radius: 4px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
   cursor: pointer;
 }
 
@@ -2699,7 +2702,7 @@ button.chip {
   height: 24px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: none;
 }
 
@@ -2900,7 +2903,7 @@ button.chip {
 }
 
 .step-list > li.broken {
-  border-left-color: var(--danger);
+  border-left-color: var(--danger-ink);
 }
 
 .step-head {
@@ -2934,7 +2937,7 @@ button.chip {
 
 .step-error {
   margin: 6px 0 0;
-  color: var(--danger);
+  color: var(--danger-ink);
   font-size: 12px;
 }
 
@@ -3452,6 +3455,15 @@ a.landing-stat:hover > svg {
 .folder-menu-list button:hover,
 .folder-menu-list button:focus-visible {
   background: var(--hover);
+}
+
+/* Inside a menu or the edit bar the ring sits within the control, where a
+   neighbour or the edge of the panel would otherwise clip it. */
+.folder-menu-list button:focus-visible,
+.edit-bar-button:focus-visible,
+.tile-tool:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }
 
 .item-card.no-kind.has-actions h3 {
@@ -4242,7 +4254,7 @@ a.settings-card {
 
 .image-tile-controls small {
   flex-basis: 100%;
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .link-fields {
@@ -4280,6 +4292,28 @@ a.settings-card {
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: var(--tile-radius);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.variable-source {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--tile-radius);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.variable-source legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.var-input-note {
   color: var(--muted);
   font-size: 12px;
 }
@@ -4661,7 +4695,7 @@ a.settings-card {
   height: 20px;
   border-right: 3px solid var(--ink);
   border-bottom: 3px solid var(--ink);
-  border-radius: 0 0 4px;
+  border-radius: 0 0 var(--tile-radius);
   cursor: nwse-resize;
 }
 
@@ -4686,7 +4720,7 @@ a.settings-card {
   right: 18px;
   bottom: 18px;
   padding: 4px 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ink);
   color: var(--surface);
   font-size: 12px;
@@ -4808,7 +4842,7 @@ a.settings-card {
 .edit-count {
   min-width: 20px;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--muted);
   font-size: 11px;
@@ -5079,7 +5113,7 @@ a.settings-card {
   content: '';
   position: absolute;
   z-index: 8;
-  border-radius: 4px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
   background: var(--accent-2);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 20%, transparent);
 }
@@ -5556,7 +5590,7 @@ a.settings-card {
 .studio-button.cancel-run {
   border-color: color-mix(in srgb, var(--danger) 30%, transparent);
   background: color-mix(in srgb, var(--danger) 8%, var(--surface));
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .studio-button.cancel-run:hover:not(:disabled) {
@@ -5651,7 +5685,7 @@ a.settings-card {
 .search-palette kbd {
   padding: 1px 5px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: max(var(--radius-control) - 1px, 0px);
   background: var(--surface-alt);
   color: var(--muted);
   font-family: var(--font-sans);
@@ -6229,7 +6263,7 @@ a.settings-card {
 .guide-section code,
 .guide-page kbd {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: max(var(--radius-control) - 1px, 0px);
   background: var(--surface-alt);
   font-family: var(--font-mono);
   font-size: 0.86em;
@@ -6938,7 +6972,7 @@ a.settings-card {
 }
 
 .run-bar-failed {
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .run-bars-axis {
@@ -7082,7 +7116,7 @@ a.settings-card {
 }
 
 .health-cause.failed .health-kind {
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .health-cause.stale .health-kind,
@@ -7163,9 +7197,63 @@ a.settings-card {
   }
 }
 
+/* A finger needs 32px: the bars, menus and chips the pages are driven by. */
+@media (width <= 640px) {
+  .sidebar-brand,
+  .network-switch button,
+  .segmented button,
+  .studio-icon-button,
+  .tile-menu > button,
+  .tile-expand,
+  .studio-button.favorite-button,
+  .studio-button.folder-menu-trigger,
+  .help-tip-button,
+  .chip {
+    min-block-size: 32px;
+    min-inline-size: 32px;
+  }
+
+  .schema-list button,
+  .fragment-list button,
+  .landing-more,
+  .landing-link,
+  .health-more,
+  .guide-toc a {
+    min-block-size: 32px;
+  }
+}
+
 .edit-error {
-  color: var(--danger);
+  color: var(--danger-ink);
   font-size: 12px;
+}
+
+/* A chart suggested under a result table. */
+.chart-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.chart-suggestion > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+/* What a query usually costs, beside Run. */
+.run-cost {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.run-cost.warn {
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  background: var(--warn-halo);
+  color: var(--ink);
 }
 
 .dashboard-refresh {
