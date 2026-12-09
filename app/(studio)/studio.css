@@ -688,7 +688,7 @@ textarea.studio-input {
 .studio-button.danger {
   border-color: color-mix(in srgb, var(--danger) 25%, transparent);
   background: color-mix(in srgb, var(--danger) 8%, var(--surface));
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .studio-button.danger:hover:not(:disabled) {
@@ -2903,7 +2903,7 @@ button.chip {
 }
 
 .step-list > li.broken {
-  border-left-color: var(--danger);
+  border-left-color: var(--danger-ink);
 }
 
 .step-head {
@@ -2937,7 +2937,7 @@ button.chip {
 
 .step-error {
   margin: 6px 0 0;
-  color: var(--danger);
+  color: var(--danger-ink);
   font-size: 12px;
 }
 
@@ -3455,6 +3455,15 @@ a.landing-stat:hover > svg {
 .folder-menu-list button:hover,
 .folder-menu-list button:focus-visible {
   background: var(--hover);
+}
+
+/* Inside a menu or the edit bar the ring sits within the control, where a
+   neighbour or the edge of the panel would otherwise clip it. */
+.folder-menu-list button:focus-visible,
+.edit-bar-button:focus-visible,
+.tile-tool:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }
 
 .item-card.no-kind.has-actions h3 {
@@ -4245,7 +4254,7 @@ a.settings-card {
 
 .image-tile-controls small {
   flex-basis: 100%;
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .link-fields {
@@ -5559,7 +5568,7 @@ a.settings-card {
 .studio-button.cancel-run {
   border-color: color-mix(in srgb, var(--danger) 30%, transparent);
   background: color-mix(in srgb, var(--danger) 8%, var(--surface));
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .studio-button.cancel-run:hover:not(:disabled) {
@@ -6941,7 +6950,7 @@ a.settings-card {
 }
 
 .run-bar-failed {
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .run-bars-axis {
@@ -7085,7 +7094,7 @@ a.settings-card {
 }
 
 .health-cause.failed .health-kind {
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .health-cause.stale .health-kind,
@@ -7193,7 +7202,7 @@ a.settings-card {
 }
 
 .edit-error {
-  color: var(--danger);
+  color: var(--danger-ink);
   font-size: 12px;
 }
 

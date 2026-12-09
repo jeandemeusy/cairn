@@ -107,7 +107,7 @@ export type Palette = {
 };
 
 const EDITORIAL: Palette = {
-  axis: { fill: '#8b8d93', fontSize: 11 },
+  axis: { fill: '#6c6e74', fontSize: 11 },
   grid: '#ececea',
   gridDash: undefined,
   cursor: { fill: 'rgb(27 28 31 / 0.05)' },

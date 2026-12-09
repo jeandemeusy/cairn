@@ -132,3 +132,14 @@ export function moveGridBox(
   }
   return next;
 }
+
+/** Screen-reader text for a tile moved with the keyboard, counted from one. */
+export function describeMove(box: GridBox, step: number): string {
+  return `Moved to column ${box.column + 1}, row ${Math.round(box.row / step) + 1}`;
+}
+
+/** Screen-reader text for a tile resized with the keyboard. */
+export function describeResize(box: GridBox, step: number): string {
+  const rows = Math.max(1, Math.round(box.height / step));
+  return `Resized to ${box.width} of 12 columns wide, ${rows} ${rows === 1 ? 'row' : 'rows'} high`;
+}

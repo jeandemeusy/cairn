@@ -42,35 +42,73 @@ function FolderMenu({
 }) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const items = () =>
+    Array.from(
+      anchor.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitemradio"]',
+      ) ?? [],
+    );
   useEffect(() => {
     if (!open) return;
+    // The menu takes focus: on the current folder, else the first choice.
+    const list = items();
+    (
+      list.find((item) => item.getAttribute('aria-checked') === 'true') ??
+      list[0]
+    )?.focus();
     const away = (event: MouseEvent) => {
       if (!anchor.current?.contains(event.target as Node)) setOpen(false);
     };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
     document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', escape);
-    };
+    return () => document.removeEventListener('mousedown', away);
   }, [open]);
+  const keys = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setOpen(false);
+      trigger.current?.focus();
+      return;
+    }
+    if (event.key === 'Tab') {
+      setOpen(false);
+      return;
+    }
+    const list = items();
+    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    const target =
+      event.key === 'ArrowDown'
+        ? list[(at + 1) % list.length]
+        : event.key === 'ArrowUp'
+          ? list[(at - 1 + list.length) % list.length]
+          : event.key === 'Home'
+            ? list[0]
+            : event.key === 'End'
+              ? list.at(-1)
+              : undefined;
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+  };
   const choices: Array<{ id: string | null; name: string }> = [
     { id: null, name: 'No folder' },
     ...folders,
   ];
   return (
-    <div
-      className={`folder-menu${open ? ' is-open' : ''}`}
-      ref={anchor}
-    >
+    <div className={`folder-menu${open ? ' is-open' : ''}`} ref={anchor}>
       <button
         type="button"
         className="studio-button folder-menu-trigger"
         aria-label={`Move ${title} to a folder`}
+        aria-haspopup="menu"
         aria-expanded={open}
+        ref={trigger}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' && !open) {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
         title="Move to a folder"
         disabled={disabled}
         onClick={() => setOpen(!open)}
@@ -78,7 +116,13 @@ function FolderMenu({
         <FolderInput size={14} aria-hidden="true" />
       </button>
       {open && (
-        <div className="folder-menu-list" role="menu">
+        <div
+          className="folder-menu-list"
+          role="menu"
+          tabIndex={-1}
+          aria-label={`Folders for ${title}`}
+          onKeyDown={keys}
+        >
           {choices.map((choice) => (
             <button
               key={choice.id ?? 'none'}
@@ -87,6 +131,7 @@ function FolderMenu({
               aria-checked={choice.id === current}
               onClick={() => {
                 setOpen(false);
+                trigger.current?.focus();
                 if (choice.id !== current) onChoose(choice.id);
               }}
             >
@@ -415,8 +460,8 @@ export function DashboardList() {
           No dashboards yet.{' '}
           {user ? (
             <>
-              Create one with the form here, or import one somebody shared as a bundle from{' '}
-              <Link href="/settings/bundles">Bundles</Link>.
+              Create one with the form here, or import one somebody shared as a
+              bundle from <Link href="/settings/bundles">Bundles</Link>.
             </>
           ) : (
             <>
