@@ -63,7 +63,7 @@
           };
 
           # Refresh with: nix run nixpkgs#prefetch-npm-deps -- package-lock.json
-          npmDepsHash = "sha256-dh1Kzb3g4u7PqGr+980aIqF9cq8sZ/kq+dJQSmpW9NY=";
+          npmDepsHash = "sha256-MpPsmkBVnvdIlwIDbUnqyY314Yn5YAR//z3Lw9NL0eo=";
 
           env = {
             NEXT_STANDALONE = "1";
