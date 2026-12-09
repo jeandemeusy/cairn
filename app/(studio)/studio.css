@@ -1074,6 +1074,12 @@ textarea.studio-input {
   white-space: nowrap;
 }
 
+.fragment-kind {
+  margin-right: 5px;
+  color: var(--muted);
+  font-style: italic;
+}
+
 .fragment-args {
   margin-left: 2px;
   color: var(--muted);

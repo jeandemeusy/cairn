@@ -118,6 +118,11 @@ export function SchemaPanel({
                   onClick={() => onInsert(call)}
                   title={`${call}\n${fragment.title}${fragment.expression ? ' — a value: use it where an expression goes' : ' — a table: use it after FROM or JOIN'}`}
                 >
+                  {fragment.expression && (
+                    <span className="fragment-kind" aria-label="A value">
+                      ƒ
+                    </span>
+                  )}
                   <span className="fragment-name">{fragment.slug}</span>
                   {fragment.arguments?.length ? (
                     <span className="fragment-args">
@@ -125,7 +130,6 @@ export function SchemaPanel({
                     </span>
                   ) : null}
                 </button>
-                {fragment.expression && <small>value</small>}
               </li>
             );
           })}
