@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { Folder, Plus, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Folder, FolderInput, Plus, Search } from 'lucide-react';
 
 import { api, ApiError, type DashboardRecord } from '../api';
 import { ItemCard } from '../item-card';
@@ -22,6 +22,83 @@ const UPDATED = new Intl.DateTimeFormat('en', {
   month: 'short',
   year: 'numeric',
 });
+
+/**
+ * Moving a dashboard to a folder: an icon that appears with the star, and a
+ * short list. Nothing is drawn when there is no folder to move to.
+ */
+function FolderMenu({
+  title,
+  current,
+  folders,
+  disabled,
+  onChoose,
+}: {
+  title: string;
+  current: string | null;
+  folders: FolderRecord[];
+  disabled: boolean;
+  onChoose: (folderId: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: MouseEvent) => {
+      if (!anchor.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  const choices: Array<{ id: string | null; name: string }> = [
+    { id: null, name: 'No folder' },
+    ...folders,
+  ];
+  return (
+    <div
+      className={`folder-menu${open ? ' is-open' : ''}`}
+      ref={anchor}
+    >
+      <button
+        type="button"
+        className="studio-button folder-menu-trigger"
+        aria-label={`Move ${title} to a folder`}
+        aria-expanded={open}
+        title="Move to a folder"
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+      >
+        <FolderInput size={14} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="folder-menu-list" role="menu">
+          {choices.map((choice) => (
+            <button
+              key={choice.id ?? 'none'}
+              type="button"
+              role="menuitemradio"
+              aria-checked={choice.id === current}
+              onClick={() => {
+                setOpen(false);
+                if (choice.id !== current) onChoose(choice.id);
+              }}
+            >
+              <span>{choice.name}</span>
+              {choice.id === current && <Check size={13} aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** Every dashboard as a card, by folder, the bundled ones first. */
 export function DashboardList() {
@@ -84,31 +161,21 @@ export function DashboardList() {
           ) : undefined
         }
         meta={`${dashboard.charts} chart${dashboard.charts === 1 ? '' : 's'} · updated ${UPDATED.format(new Date(dashboard.updatedAt))}${dashboard.official ? ' · from a bundle' : ''}`}
-        extra={
-          user ? (
-            <label className="item-card-move">
-              <Folder size={13} aria-hidden="true" />
-              <select
-                className="studio-input"
-                aria-label={`Move ${dashboard.title} to folder`}
-                value={dashboard.folderId ?? ''}
-                disabled={working}
-                onChange={(event) =>
-                  void changeFolder(
-                    `/api/v1/dashboards/${encodeURIComponent(dashboard.slug)}/folder`,
-                    'PUT',
-                    { folderId: event.target.value || null },
-                  )
-                }
-              >
-                <option value="">No folder</option>
-                {folders.map((folder) => (
-                  <option key={folder.id} value={folder.id}>
-                    {folder.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+        actions={
+          user && folders.length > 0 ? (
+            <FolderMenu
+              title={dashboard.title}
+              current={dashboard.folderId}
+              folders={folders}
+              disabled={working}
+              onChoose={(folderId) =>
+                void changeFolder(
+                  `/api/v1/dashboards/${encodeURIComponent(dashboard.slug)}/folder`,
+                  'PUT',
+                  { folderId },
+                )
+              }
+            />
           ) : undefined
         }
       />

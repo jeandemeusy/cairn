@@ -18,6 +18,7 @@ export function ItemCard({
   meta,
   badges,
   favorite,
+  actions,
   extra,
 }: {
   href: string;
@@ -28,13 +29,18 @@ export function ItemCard({
   meta?: ReactNode;
   badges?: ReactNode;
   favorite?: PersonalItem;
+  /** Quiet controls beside the star, shown when the card is hovered or focused. */
+  actions?: ReactNode;
   extra?: ReactNode;
 }) {
   return (
-    <article className={`item-card${kind ? "" : " no-kind"}`}>
+    <article
+      className={`item-card${kind ? "" : " no-kind"}${actions ? " has-actions" : ""}`}
+    >
       <header className="item-card-head">
         <span className="item-card-kind">{kind}</span>
         {badges}
+        {actions}
         {favorite && <Favorite item={favorite} />}
       </header>
       <h3>
