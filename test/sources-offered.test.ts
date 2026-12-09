@@ -42,4 +42,26 @@ describe('sourcesOffered', () => {
       all,
     );
   });
+
+  it('lets a list on the query win over what its dashboards offer', () => {
+    const dashboards = [
+      { variables: network({ networks: ['jura-prod', 'piz-palu-prod'] }) },
+      { variables: [] },
+    ];
+    assert.deepEqual(sourcesOffered(dashboards, all, ['piz-palu-prod']), [
+      'piz-palu-prod',
+    ]);
+    assert.deepEqual(sourcesOffered([], all, ['gnosis']), ['gnosis']);
+  });
+
+  it('ignores a list naming no configured source', () => {
+    assert.deepEqual(
+      sourcesOffered(
+        [{ variables: network({ networks: ['jura-prod'] }) }],
+        all,
+        ['elsewhere'],
+      ),
+      ['jura-prod'],
+    );
+  });
 });

@@ -2,7 +2,12 @@ import 'server-only';
 
 import { badRequest, notFound } from '../api/errors';
 import { appDb } from '../db/app';
-import { network as networkById } from './networks';
+import {
+  network as networkById,
+  networks as configuredSources,
+} from './networks';
+import { sourcesOffered } from '../viz/dashboard-data';
+import { dashboardsShowing } from '../viz/store';
 import { refreshFragment } from './fragments';
 import { materialize } from './results';
 import { getQuery } from './store';
@@ -57,6 +62,7 @@ export async function listStored(): Promise<StoredEntry[]> {
     kind: 'query' | 'fragment';
     network: string;
     parameters: Record<string, unknown>;
+    networks: string[] | null;
     table_name: string | null;
     row_count: string | null;
     built_at: Date | null;
@@ -64,7 +70,7 @@ export async function listStored(): Promise<StoredEntry[]> {
     attempt_status: string | null;
     attempt_error: string | null;
   }>(
-    `SELECT r.id, q.slug, q.title, q.kind, r.network, r.parameters,
+    `SELECT r.id, q.slug, q.title, q.kind, r.network, r.parameters, q.networks,
             r.table_name, r.row_count, r.built_at, r.finished_at,
             r.attempt_status, r.attempt_error
      FROM query_results r
@@ -72,7 +78,27 @@ export async function listStored(): Promise<StoredEntry[]> {
      WHERE q.refresh_seconds IS NOT NULL AND q.archived_at IS NULL
      ORDER BY q.kind DESC, q.slug, r.network`,
   );
-  return rows.map((row) => ({
+  // A result left on a source the query no longer runs on (its dashboards
+  // stopped offering it, or an editor limited it) is not part of what is stored.
+  const configured = configuredSources().map((entry) => entry.id);
+  const offered = new Map<string, string[]>();
+  const kept: typeof rows = [];
+  for (const row of rows) {
+    if (row.kind === 'query') {
+      let sources = offered.get(row.slug);
+      if (!sources) {
+        sources = sourcesOffered(
+          await dashboardsShowing(row.slug, true),
+          configured,
+          row.networks,
+        );
+        offered.set(row.slug, sources);
+      }
+      if (!sources.includes(row.network)) continue;
+    }
+    kept.push(row);
+  }
+  return kept.map((row) => ({
     id: row.id,
     slug: row.slug,
     title: row.title,

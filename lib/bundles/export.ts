@@ -111,6 +111,7 @@ export async function exportDashboard(slug: string): Promise<Bundle> {
       parameters: query.current.parameters,
       refreshSeconds: query.refreshSeconds,
       rowLimit: query.rowLimit,
+      ...(query.networks ? { networks: query.networks } : {}),
       combine: query.combine === 'hidden' ? 'hidden' : 'concat',
       timeoutSeconds: query.timeoutSeconds,
     });

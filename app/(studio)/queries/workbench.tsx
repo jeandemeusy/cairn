@@ -421,6 +421,24 @@ export function Workbench({
   const update = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
+  // The sources it may run on: its own list when it has one (so the picker
+  // follows an edit before it is saved), else every configured one.
+  const runnable = useMemo(() => {
+    const listed = draft.kind === 'query' ? draft.networks : null;
+    if (!listed) return networks;
+    const only = networks.filter((entry) => listed.includes(entry.id));
+    return only.length ? only : networks;
+  }, [networks, draft.kind, draft.networks]);
+  const updateAbout = <K extends keyof Draft>(key: K, value: Draft[K]) => {
+    update(key, value);
+    // A source it may no longer run on is not left selected.
+    if (key === 'networks') {
+      const listed = value as Draft['networks'];
+      if (listed && network !== 'all' && !listed.includes(network))
+        setNetwork('all');
+    }
+  };
+
   const sqlDirty =
     creating ||
     !query?.current ||
@@ -434,6 +452,7 @@ export function Workbench({
       draft.description !== query.description ||
       draft.visibility !== query.visibility ||
       draft.combine !== query.combine ||
+      (draft.networks ?? []).join() !== (query.networks ?? []).join() ||
       draft.refreshSeconds !== query.refreshSeconds ||
       draft.timeoutSeconds !== query.timeoutSeconds ||
       draft.rowLimit !== query.rowLimit);
@@ -561,6 +580,7 @@ export function Workbench({
               ? {
                   refreshSeconds: draft.refreshSeconds,
                   rowLimit: draft.rowLimit,
+                  networks: draft.networks,
                 }
               : {}),
           },
@@ -1248,10 +1268,10 @@ export function Workbench({
             height={readOnly ? 260 : 340}
           />
           <div className="editor-foot">
-            {networks.length > 1 || network !== 'all' ? (
+            {runnable.length > 1 || network !== 'all' ? (
               <fieldset className="network-switch">
                 <legend className="sr-only">Data source</legend>
-                {networks.length > 1 && (
+                {runnable.length > 1 && (
                   <button
                     type="button"
                     aria-pressed={network === 'all'}
@@ -1261,14 +1281,14 @@ export function Workbench({
                     All
                   </button>
                 )}
-                {networks.map((entry) => (
+                {runnable.map((entry) => (
                   <button
                     key={entry.id}
                     type="button"
                     aria-pressed={network === entry.id}
                     className={
                       network === entry.id ||
-                      (networks.length === 1 && network === 'all')
+                      (runnable.length === 1 && network === 'all')
                         ? 'active'
                         : ''
                     }
@@ -1797,7 +1817,8 @@ export function Workbench({
           draft={draft}
           readOnly={readOnly}
           editor={editor}
-          onUpdate={update}
+          onUpdate={updateAbout}
+          sources={networks}
           tables={tables}
           usedFragments={usedFragments}
           dependents={isFragment ? dependents : null}

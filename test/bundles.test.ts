@@ -361,6 +361,35 @@ describe(
       assert.equal(restore.status, 200);
     });
 
+    it('carries the sources a query is limited to, and clears them again', async () => {
+      const limited = structuredClone(example) as Json;
+      const queries = limited.queries as Array<{
+        slug: string;
+        kind: string;
+        networks?: string[];
+      }>;
+      const target = queries.find((query) => query.kind === 'query')!;
+      target.networks = ['jura'];
+      const response = await install({ bundle: limited });
+      assert.equal(
+        response.status,
+        200,
+        JSON.stringify(await response.clone().json()),
+      );
+      const db = await lib.app.appDb();
+      const stored = () =>
+        db.query<{ networks: string[] | null }>(
+          'SELECT networks FROM queries WHERE slug = $1',
+          [target.slug],
+        );
+      assert.deepEqual((await stored()).rows[0].networks, ['jura']);
+
+      // The bundle without the list puts the query back to its dashboards.
+      const restore = await install({ bundle: example });
+      assert.equal(restore.status, 200);
+      assert.equal((await stored()).rows[0].networks, null);
+    });
+
     it('runs every query of the example bundle on a Blokli-shaped source', async () => {
       const queries = (
         example.queries as Array<{ slug: string; kind: string }>

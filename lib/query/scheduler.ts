@@ -125,6 +125,7 @@ async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
     const offered = sourcesOffered(
       await dashboardsShowing(query.slug, true),
       networks.map((network) => network.id),
+      query.networks,
     );
     for (const network of networks.filter((entry) =>
       offered.includes(entry.id),

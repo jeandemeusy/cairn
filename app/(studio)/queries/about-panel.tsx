@@ -8,7 +8,7 @@ import {
   Table2,
   Workflow,
 } from 'lucide-react';
-import { type Dependent, type QueryVersion } from '../api';
+import { type Dependent, type Network, type QueryVersion } from '../api';
 import { ago } from '../time';
 import { type Draft } from './workbench-draft';
 import { HelpTip } from '../help-tip';
@@ -40,6 +40,7 @@ export function AboutPanel({
   readOnly,
   editor,
   onUpdate,
+  sources,
   tables,
   usedFragments,
   dependents,
@@ -53,6 +54,8 @@ export function AboutPanel({
   onUpdate: <K extends keyof Draft>(key: K, value: Draft[K]) => void;
   tables: string[];
   usedFragments: string[];
+  /** The configured data sources, for choosing where the query may run. */
+  sources: Network[];
   /** What reads this fragment; null for a query. */
   dependents: Dependent[] | null;
   /** The dashboards its charts are on; null when it stores no result. */
@@ -135,6 +138,42 @@ export function AboutPanel({
                 ))}
               </select>
             </label>
+          )}
+          {draft.kind === 'query' && sources.length > 1 && (
+            <fieldset className="about-field about-sources">
+              <legend>Runs on</legend>
+              {sources.map((source) => {
+                const chosen = draft.networks ?? sources.map((entry) => entry.id);
+                return (
+                  <label key={source.id} className="about-check">
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(source.id)}
+                      disabled={readOnly}
+                      onChange={(event) => {
+                        const next = event.target.checked
+                          ? [...chosen, source.id]
+                          : chosen.filter((id) => id !== source.id);
+                        // Every source, or none, is the same as no list: it
+                        // follows the dashboards, and sources added later too.
+                        onUpdate(
+                          'networks',
+                          next.length === 0 || next.length === sources.length
+                            ? null
+                            : next,
+                        );
+                      }}
+                    />
+                    {source.label || source.id}
+                  </label>
+                );
+              })}
+              <span className="studio-muted about-hint">
+                {draft.networks
+                  ? 'Scheduled, run and charted on these sources only, whatever a dashboard offers.'
+                  : 'Wherever its dashboards offer it.'}
+              </span>
+            </fieldset>
           )}
           <p className="studio-muted about-hint">
             A run that takes longer is stopped; rows past the cap are left out

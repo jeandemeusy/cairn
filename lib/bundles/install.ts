@@ -403,6 +403,7 @@ export async function installBundle(
       timeoutSeconds: query.timeoutSeconds ?? null,
       refreshSeconds: query.refreshSeconds ?? null,
       rowLimit: query.rowLimit ?? null,
+      networks: query.networks ?? null,
     };
     const existing = await getQuery(query.slug);
     if (!existing) {

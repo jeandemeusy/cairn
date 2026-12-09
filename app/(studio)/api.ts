@@ -136,6 +136,8 @@ export type QueryRecord = {
   visibility: Visibility;
   official: boolean;
   combine: Combine;
+  /** The data sources it may run on; null leaves that to its dashboards. */
+  networks: string[] | null;
   refreshSeconds: number | null;
   /** How long a run may take; null takes the server's default. */
   timeoutSeconds: number | null;

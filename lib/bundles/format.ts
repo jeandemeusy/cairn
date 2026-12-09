@@ -35,6 +35,8 @@ export type BundleQuery = {
   combine?: 'concat' | 'hidden';
   timeoutSeconds?: number | null;
   rowLimit?: number | null;
+  /** The data sources it may run on; absent leaves that to the dashboards. */
+  networks?: string[] | null;
 };
 
 /** A list the queries read: created empty if missing; values stay local. */
@@ -152,6 +154,22 @@ function slug(raw: Raw, key: string, where: string): string {
   return value;
 }
 
+/** A list of source ids, or null when absent or empty. */
+function optionalIds(raw: Raw, key: string, where: string): string[] | null {
+  const value = raw[key];
+  if (value === undefined || value === null) return null;
+  if (
+    !Array.isArray(value) ||
+    value.length > 50 ||
+    value.some(
+      (entry) => typeof entry !== 'string' || !entry || entry.length > 64,
+    )
+  ) {
+    throw badRequest(`${where}.${key} must be a list of data source ids`);
+  }
+  return value.length ? (value as string[]) : null;
+}
+
 function optionalNumber(raw: Raw, key: string, where: string): number | null {
   const value = raw[key];
   if (value === undefined || value === null) return null;
@@ -240,6 +258,7 @@ export function parseBundle(input: unknown): Bundle {
       ),
       timeoutSeconds: optionalNumber(query, 'timeoutSeconds', where),
       rowLimit: optionalNumber(query, 'rowLimit', where),
+      networks: optionalIds(query, 'networks', where),
     } satisfies BundleQuery;
   });
   const querySlugs = new Set(queries.map((query) => query.slug));

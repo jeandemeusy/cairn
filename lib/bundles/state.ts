@@ -60,6 +60,7 @@ export function queryState(query: BundleQuery): State {
     combine: query.combine ?? 'concat',
     timeoutSeconds: query.timeoutSeconds ?? null,
     rowLimit: query.rowLimit ?? null,
+    ...(query.networks?.length ? { networks: query.networks } : {}),
   };
 }
 
@@ -76,6 +77,7 @@ export async function storedQueryState(slug: string): Promise<State | null> {
     combine: query.combine,
     timeoutSeconds: query.timeoutSeconds,
     rowLimit: query.rowLimit,
+    ...(query.networks ? { networks: query.networks } : {}),
   };
 }
 
