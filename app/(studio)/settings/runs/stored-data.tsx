@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, RefreshCw } from 'lucide-react';
 
 import { api, ApiError } from '../../api';
+import { useSession } from '../../session';
 import { ago, took } from '../../time';
 import {
   filterGroups,
@@ -22,7 +23,9 @@ const COUNT = new Intl.NumberFormat('en');
  * source in full: for when the source changed under rows an incremental
  * refresh does not revisit.
  */
-export function StoredData({ enabled }: { enabled: boolean }) {
+export function StoredData() {
+  const { user } = useSession();
+  const enabled = Boolean(user);
   const [stored, setStored] = useState<Stored[] | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -86,19 +89,32 @@ export function StoredData({ enabled }: { enabled: boolean }) {
   );
   const failing = groups.filter((group) => group.failed > 0).length;
 
-  if (!enabled) return null;
   return (
-    <section className="query-health">
-      <h2>Stored data</h2>
-      <p className="studio-muted">
-        Rows kept for scheduled fragments and queries. Rebuild reads everything
-        again from the data source, ignoring what is stored; the old rows keep
-        serving until the new ones are ready.
-      </p>
-      {error && <p className="studio-error">{error}</p>}
-      {notice && <p className="studio-muted">{notice}</p>}
-      {!stored && !error && <p className="studio-muted">Loading…</p>}
-      {stored &&
+    <main className="studio-page studio-medium">
+      <header className="page-head">
+        <div>
+          <Link className="back-link" href="/settings/runs">
+            <ArrowLeft size={14} aria-hidden="true" /> Query health
+          </Link>
+          <h1>Stored data</h1>
+          <p className="studio-muted">
+            Rows kept for scheduled fragments and queries. Rebuild reads
+            everything again from the data source, ignoring what is stored; the
+            old rows keep serving until the new ones are ready.
+          </p>
+        </div>
+      </header>
+      {user === null && (
+        <p className="studio-muted">
+          <Link href="/login?next=/settings/runs/stored">Sign in</Link> to see
+          the stored data.
+        </p>
+      )}
+      {enabled && error && <p className="studio-error">{error}</p>}
+      {enabled && notice && <p className="studio-muted">{notice}</p>}
+      {enabled && !stored && !error && <p className="studio-muted">Loading…</p>}
+      {enabled &&
+        stored &&
         (stored.length === 0 ? (
           <p className="studio-muted">Nothing is stored yet.</p>
         ) : (
@@ -112,14 +128,23 @@ export function StoredData({ enabled }: { enabled: boolean }) {
                 value={text}
                 onChange={(event) => setText(event.target.value)}
               />
-              <label className="stored-failed">
-                <input
-                  type="checkbox"
-                  checked={failedOnly}
-                  onChange={(event) => setFailedOnly(event.target.checked)}
-                />
-                Failed only{failing > 0 ? ` (${failing})` : ''}
-              </label>
+              <fieldset className="segmented">
+                <legend className="sr-only">Show</legend>
+                <button
+                  type="button"
+                  aria-pressed={!failedOnly}
+                  onClick={() => setFailedOnly(false)}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={failedOnly}
+                  onClick={() => setFailedOnly(true)}
+                >
+                  Failed{failing > 0 ? ` (${failing})` : ''}
+                </button>
+              </fieldset>
               <span className="studio-muted">
                 {shown.length} of {groups.length}
               </span>
@@ -167,32 +192,32 @@ export function StoredData({ enabled }: { enabled: boolean }) {
                         return (
                           <td key={column.id} className="stored-cell">
                             <div className="stored-cell-inner">
-                              <span
-                                className="stored-figures"
-                                title={
-                                  entry.builtAt
-                                    ? `Built ${entry.builtAt}, ${entry.refresh ?? 'not refreshed'}`
-                                    : undefined
-                                }
-                              >
+                              <span className="stored-count">
                                 {entry.rowCount === null
                                   ? '—'
                                   : COUNT.format(entry.rowCount)}
-                                <span className="quiet-cell">
-                                  {' '}
-                                  {ago(entry.builtAt)}
-                                  {entry.refresh === 'incremental'
-                                    ? ' · incr.'
-                                    : ''}
-                                </span>
                               </span>
-                              {entry.lastError && (
+                              {entry.lastError ? (
                                 <span
                                   className="stored-failed-mark"
                                   title={entry.lastError}
                                 >
                                   <AlertTriangle size={12} aria-hidden="true" />
-                                  Failed
+                                  Failed {ago(entry.builtAt)}
+                                </span>
+                              ) : (
+                                <span
+                                  className="stored-age"
+                                  title={
+                                    entry.builtAt
+                                      ? `Built ${entry.builtAt}, ${entry.refresh ?? 'not refreshed'}`
+                                      : undefined
+                                  }
+                                >
+                                  {ago(entry.builtAt)}
+                                  {entry.refresh === 'incremental'
+                                    ? ' · incr.'
+                                    : ''}
                                 </span>
                               )}
                               <button
@@ -216,6 +241,6 @@ export function StoredData({ enabled }: { enabled: boolean }) {
             </div>
           </>
         ))}
-    </section>
+    </main>
   );
 }

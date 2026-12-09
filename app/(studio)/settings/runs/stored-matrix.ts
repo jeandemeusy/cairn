@@ -104,3 +104,16 @@ export function newest(entries: StoredEntry[]): StoredEntry {
       : best,
   );
 }
+
+/** What the Query health page says about the stored data in one line. */
+export function summarize(entries: StoredEntry[]): {
+  results: number;
+  queries: number;
+  failed: number;
+} {
+  return {
+    results: entries.length,
+    queries: new Set(entries.map((entry) => entry.slug)).size,
+    failed: entries.filter((entry) => entry.lastError).length,
+  };
+}
