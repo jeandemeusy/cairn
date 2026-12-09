@@ -17,6 +17,21 @@ describe('formatValue', () => {
     assert.equal(formatValue('0', 'decimal'), '0');
     assert.equal(formatValue('0', 'token'), '0');
   });
+
+  it('keeps small values off zero in compact, percent and volume formats', () => {
+    assert.equal(formatValue('0.0004', 'compact'), '4E-4');
+    assert.equal(formatValue('0.0000123', 'percent'), '<0.1%');
+    assert.equal(formatValue('-0.0000123', 'percent'), '>-0.1%');
+    assert.equal(formatValue('0.0000000042', 'gigabytes'), '<0.01 KB');
+  });
+
+  it('leaves ordinary compact, percent and volume values alone', () => {
+    assert.equal(formatValue('1234', 'compact'), '1.2K');
+    assert.equal(formatValue('0.2', 'percent'), '20%');
+    assert.equal(formatValue('0', 'compact'), '0');
+    assert.equal(formatValue('0', 'percent'), '0%');
+    assert.equal(formatValue('2.5', 'gigabytes'), '2.5 GB');
+  });
 });
 
 describe('table identifiers', () => {

@@ -341,6 +341,8 @@ export function volume(input: number | null) {
       : input >= 0.001
         ? [input * 1000, 'MB']
         : [input * 1e6, 'KB'];
+  // Under 0.01 KB, two decimals would show a transfer as nothing at all.
+  if (value > 0 && value < 0.01) return `<0.01 ${unit}`;
   return `${DECIMAL.format(value)} ${unit}`;
 }
 

@@ -53,9 +53,20 @@ export function toNumber(value: unknown): number | null {
  * zeroes, while the usual decimal formatting remains the default elsewhere.
  */
 function decimal(value: number): string {
-  return value !== 0 && Math.abs(value) < 0.01
-    ? SMALL_DECIMAL.format(value)
-    : DECIMAL.format(value);
+  return small(value) ? SMALL_DECIMAL.format(value) : DECIMAL.format(value);
+}
+
+/** A non-zero value too small for two decimals to show. */
+function small(value: number): boolean {
+  return value !== 0 && Math.abs(value) < 0.01;
+}
+
+/** A share, with a non-zero one below a tenth of a percent kept off zero. */
+function percent(value: number): string {
+  if (value !== 0 && Math.abs(value) < 0.001) {
+    return value > 0 ? '<0.1%' : '>-0.1%';
+  }
+  return PERCENT.format(value);
 }
 
 /** 18-decimal token amounts from a wei string, without losing digits first. */
@@ -78,11 +89,14 @@ export function formatValue(
   const number = toNumber(value);
   switch (format) {
     case 'compact':
-      return number === null ? asText(value) : COMPACT.format(number);
+      if (number === null) return asText(value);
+      return small(number)
+        ? SMALL_DECIMAL.format(number)
+        : COMPACT.format(number);
     case 'decimal':
       return number === null ? asText(value) : decimal(number);
     case 'percent':
-      return number === null ? asText(value) : PERCENT.format(number);
+      return number === null ? asText(value) : percent(number);
     case 'gigabytes':
       return volume(number);
     case 'token':
