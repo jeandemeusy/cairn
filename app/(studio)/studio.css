@@ -7181,3 +7181,17 @@ a.settings-card {
   flex: none;
   color: var(--muted);
 }
+
+/* What a query usually costs, beside Run. */
+.run-cost {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.run-cost.warn {
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  background: var(--warn-halo);
+  color: var(--ink);
+}

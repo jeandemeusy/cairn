@@ -82,6 +82,7 @@ import { HelpTip } from '../help-tip';
 import { formatSql } from '../sql-format';
 import { ShareButton } from '../share';
 import { asText } from '@/lib/viz/text';
+import { runCost, compactCount, type RunCost } from '@/lib/query/run-cost';
 import type { Suggestion } from '@/lib/viz/suggest';
 
 /**
@@ -207,6 +208,8 @@ export function Workbench({
   // Bumped to read the query, its stored result or its history again.
   const [queryRevision, setQueryRevision] = useState(0);
   const [storedRevision, setStoredRevision] = useState(0);
+  // What recent stored runs say it costs: shown next to Run, once there is history.
+  const [cost, setCost] = useState<RunCost | null>(null);
   // A chart suggested from a result, for the New chart tab to open with.
   const [suggested, setSuggested] = useState<Suggestion | null>(null);
   const [versionsRevision, setVersionsRevision] = useState(0);
@@ -386,6 +389,20 @@ export function Workbench({
       live = false;
     };
   }, [slug, showsStored, storedSearch, storedRevision]);
+
+  // Recent stored runs, for the cost hint next to Run. Editors only.
+  useEffect(() => {
+    if (!slug || !showsStored || !editor) return;
+    let live = true;
+    api<{ runs: Parameters<typeof runCost>[0] }>(
+      `/api/v1/runs/history?${new URLSearchParams({ query: slug, window: '30d', limit: '30' })}`,
+    )
+      .then((page) => live && setCost(runCost(page.runs)))
+      .catch(() => live && setCost(null));
+    return () => {
+      live = false;
+    };
+  }, [slug, showsStored, editor, storedRevision]);
 
   // Read whatever the tab: the About panel lists the latest.
   const showsVersions = Boolean(slug);
@@ -1307,6 +1324,17 @@ export function Workbench({
               )}
             </div>
             <span className="results-spacer" />
+            {editor && cost && (
+              <span
+                className={`run-cost${cost.tone === 'warn' ? ' warn' : ''}`}
+                title={`Over its last ${cost.runs} stored runs: median ${took(cost.medianMs)}, 95th percentile ${took(cost.p95Ms)}, ${Math.round(cost.limitShare * 100)}% of the time limit.`}
+              >
+                usually ~{took(cost.medianMs)}
+                {cost.rows !== null && `, ${compactCount(cost.rows)} rows`}
+                {cost.tone === 'warn' &&
+                  ` · slowest ${Math.round(cost.limitShare * 100)}% of limit`}
+              </span>
+            )}
             {editor && (
               <div className="split-button menu-anchor">
                 {running ? (
