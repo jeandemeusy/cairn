@@ -133,8 +133,8 @@ const EDITORIAL: Palette = {
   muted: '#6c6e74',
   accent: '#4f509b',
   accent2: '#e2643f',
-  accent3: '#6bbaa2',
-  seriesNeutral: '#9b9da2',
+  accent3: '#2f8f78',
+  seriesNeutral: '#80838a',
   seriesTotal: '#1b1c1f',
 
   barStroke: undefined,
@@ -154,22 +154,22 @@ const EDITORIAL: Palette = {
   rampColors: [
     [79, 80, 155], // indigo
     [226, 100, 63], // vermilion
-    [230, 180, 60], // mustard
-    [107, 186, 162], // sea green
+    [140, 98, 8], // mustard
+    [47, 143, 120], // sea green
     [181, 92, 166], // orchid
     [75, 138, 200], // sky
   ],
   categorical: [
     '#4f509b', // indigo
     '#e2643f', // vermilion
-    '#8e9196', // grey
+    '#80838a', // grey
     '#b55ca6', // orchid
-    '#e6b43c', // mustard
+    '#8c6208', // mustard
     '#5a70b8', // cornflower
-    '#6bbaa2', // sea green
-    '#9dcc5a', // lime
+    '#2f8f78', // sea green
+    '#5e8f23', // lime
     '#3c7162', // pine
-    '#d98837', // amber
+    '#c2691a', // amber
     '#4b8ac8', // sky
     '#c9496b', // rose
   ],
@@ -302,7 +302,7 @@ const EDITORIAL_DARK: Palette = {
     '#a3a6ab',
     '#cf80c2',
     '#ecc254',
-    '#7f95e0',
+    '#5f84e6',
     '#7cc9b1',
     '#a9d870',
     '#5fa48f',
