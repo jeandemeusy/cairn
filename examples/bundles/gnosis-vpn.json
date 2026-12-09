@@ -332,7 +332,10 @@
       "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
-      "timeoutSeconds": null
+      "timeoutSeconds": null,
+      "networks": [
+        "piz-palu-prod"
+      ]
     },
     {
       "slug": "curvy-node-safe-payouts",
@@ -344,7 +347,10 @@
       "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
-      "timeoutSeconds": null
+      "timeoutSeconds": null,
+      "networks": [
+        "piz-palu-prod"
+      ]
     },
     {
       "slug": "curvy-safe-nodes",
@@ -356,7 +362,10 @@
       "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
-      "timeoutSeconds": null
+      "timeoutSeconds": null,
+      "networks": [
+        "piz-palu-prod"
+      ]
     },
     {
       "slug": "curvy-exit-earnings",
@@ -368,7 +377,10 @@
       "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
-      "timeoutSeconds": null
+      "timeoutSeconds": null,
+      "networks": [
+        "piz-palu-prod"
+      ]
     },
     {
       "slug": "exit-nodes",
@@ -426,7 +438,10 @@
       "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
-      "timeoutSeconds": null
+      "timeoutSeconds": null,
+      "networks": [
+        "piz-palu-prod"
+      ]
     },
     {
       "slug": "exit-roi-flows",
@@ -438,7 +453,10 @@
       "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
-      "timeoutSeconds": null
+      "timeoutSeconds": null,
+      "networks": [
+        "piz-palu-prod"
+      ]
     },
     {
       "slug": "curvy-exit-options",
@@ -450,7 +468,10 @@
       "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
-      "timeoutSeconds": null
+      "timeoutSeconds": null,
+      "networks": [
+        "piz-palu-prod"
+      ]
     },
     {
       "slug": "relay-options",

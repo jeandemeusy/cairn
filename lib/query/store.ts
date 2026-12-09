@@ -41,6 +41,11 @@ export type QueryRecord = {
   visibility: Visibility;
   official: boolean;
   combine: Combine;
+  /**
+   * The data sources it may run on, authoritative over what dashboards offer;
+   * null leaves that to the dashboards.
+   */
+  networks: string[] | null;
   refreshSeconds: number | null;
   /** How long a run may take; null takes the server's default. */
   timeoutSeconds: number | null;
@@ -66,6 +71,7 @@ type Row = {
   visibility: Visibility;
   official: boolean;
   combine: Combine;
+  networks: string[] | null;
   refresh_seconds: number | null;
   timeout_seconds: number | null;
   row_limit: string | null;
@@ -85,7 +91,7 @@ type Row = {
 
 const SELECT = `
   SELECT q.id, q.slug, q.title, q.description, q.kind, q.visibility, q.official,
-         q.combine, q.refresh_seconds, q.timeout_seconds, q.row_limit,
+         q.combine, q.networks, q.refresh_seconds, q.timeout_seconds, q.row_limit,
          parent.slug AS forked_from,
          author.username AS created_by, q.created_at, q.updated_at, q.archived_at,
          v.id AS v_id, v.version AS v_version, v.sql AS v_sql,
@@ -108,6 +114,7 @@ function toRecord(row: Row): QueryRecord {
     visibility: row.visibility,
     official: row.official,
     combine: row.combine,
+    networks: row.networks?.length ? row.networks : null,
     refreshSeconds: row.refresh_seconds,
     timeoutSeconds: row.timeout_seconds,
     rowLimit: row.row_limit === null ? null : Number(row.row_limit),
@@ -277,6 +284,34 @@ function bounded(
   return value;
 }
 
+/**
+ * The sources a query is limited to: undefined when the input says nothing,
+ * null for none (the dashboards decide), else a list of source ids. An empty
+ * list means none.
+ */
+function networksOf(
+  input: Record<string, unknown>,
+): string[] | null | undefined {
+  if (!('networks' in input)) return undefined;
+  const value = input.networks;
+  if (value === null) return null;
+  if (!Array.isArray(value) || value.length > 50) {
+    throw badRequest(
+      'networks must be null or a list of up to 50 data source ids',
+    );
+  }
+  const ids = value.map((entry) => {
+    if (
+      typeof entry !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(entry)
+    ) {
+      throw badRequest('networks must hold data source ids');
+    }
+    return entry;
+  });
+  return ids.length ? [...new Set(ids)] : null;
+}
+
 const limitsOf = (input: Record<string, unknown>) => ({
   timeoutSeconds: bounded(input, 'timeoutSeconds', 1, 3_600),
   rowLimit: bounded(input, 'rowLimit', 1, 1_000_000_000),
@@ -393,8 +428,8 @@ export async function createQuery(
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO queries
            (slug, title, description, kind, visibility, combine, refresh_seconds,
-            forked_from, created_by, timeout_seconds, row_limit)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            forked_from, created_by, timeout_seconds, row_limit, networks)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING id`,
         [
           slug,
@@ -412,6 +447,7 @@ export async function createQuery(
           principal.userId,
           limits.timeoutSeconds ?? null,
           limits.rowLimit ?? null,
+          networksOf(input) ?? null,
         ],
       );
       id = rows[0].id;
@@ -516,6 +552,8 @@ export async function updateQuery(
   if (limits.timeoutSeconds !== undefined)
     set('timeout_seconds', limits.timeoutSeconds);
   if (limits.rowLimit !== undefined) set('row_limit', limits.rowLimit);
+  const networks = networksOf(input);
+  if (networks !== undefined) set('networks', networks);
   if ('official' in input) {
     if (typeof input.official !== 'boolean') {
       throw badRequest('official must be a boolean');

@@ -8,7 +8,8 @@ import {
 } from '@/lib/api/handler';
 import { forReader, readerNetworks } from '@/lib/api/reader';
 import { json } from '@/lib/http';
-import { targetNetworks } from '@/lib/query/networks';
+import { networks, targetNetworks } from '@/lib/query/networks';
+import { restrictTargets } from '@/lib/query/sources';
 import { readResult } from '@/lib/query/results';
 import { listVersions, requireQuery } from '@/lib/query/store';
 
@@ -44,10 +45,24 @@ export const GET = route(async (request: Request, context: Context) => {
     if (!version) throw notFound(`Query "${slug}" has no version ${number}`);
   }
 
+  // Only the sources the query runs on: a list on the query is authoritative,
+  // and one asked for outside it is refused with the sources it does run on.
+  const asked = targetNetworks(url.searchParams.get('network'));
+  const targets = restrictTargets(
+    asked,
+    query.networks,
+    networks().map((entry) => entry.id),
+  );
+  if (!targets.length) {
+    throw badRequest(
+      `"${slug}" runs on ${query.networks?.join(', ')}, not on ${asked.map((entry) => entry.id).join(', ')}`,
+    );
+  }
+
   const page = await readResult({
     query,
     version,
-    targets: targetNetworks(url.searchParams.get('network')),
+    targets,
     supplied: suppliedFromSearch(url),
     limit: integerParam(url, 'limit', 1_000, 50_000),
     offset: integerParam(url, 'offset', 0, 100_000_000),

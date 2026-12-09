@@ -19,6 +19,7 @@ export type Draft = {
   kind: Kind;
   visibility: Visibility;
   combine: Combine;
+  networks: string[] | null;
   refreshSeconds: number | null;
   timeoutSeconds: number | null;
   rowLimit: number | null;
@@ -45,6 +46,7 @@ export function emptyDraft(): Draft {
     kind: 'query',
     visibility: 'private',
     combine: 'concat',
+    networks: null,
     refreshSeconds: null,
     timeoutSeconds: null,
     rowLimit: null,
@@ -61,6 +63,7 @@ export function draftOf(query: QueryRecord): Draft {
     kind: query.kind,
     visibility: query.visibility,
     combine: query.combine,
+    networks: query.networks,
     refreshSeconds: query.refreshSeconds,
     timeoutSeconds: query.timeoutSeconds,
     rowLimit: query.rowLimit,

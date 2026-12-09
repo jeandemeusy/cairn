@@ -8,6 +8,8 @@ import { HttpError, badRequest } from '../api/errors';
 import { appDb } from '../db/app';
 import { chartsDb } from '../db/charts';
 import type { NetworkConfig } from '../networks';
+import { networks as configuredSources } from '../query/networks';
+import { restrictTargets } from '../query/sources';
 import {
   columnType,
   STORAGE_TYPE,
@@ -204,7 +206,17 @@ export async function runVisualization(options: {
   /** Cache identity; omit for previews of unsaved configs. */
   cacheKey?: string;
 }): Promise<VisualizationData> {
-  const { query, config, targets, vars } = options;
+  const { query, config, vars } = options;
+  const targets = restrictTargets(
+    options.targets,
+    query.networks,
+    configuredSources().map((entry) => entry.id),
+  );
+  if (!targets.length) {
+    throw badRequest(
+      `"${query.slug}" runs on ${query.networks?.join(', ')}, not on ${options.targets.map((entry) => entry.id).join(', ')}`,
+    );
+  }
   // Refused up front, with the reason, when charts have no safe role.
   const charts = config.sql ? await chartsDb() : null;
   const db = await appDb();

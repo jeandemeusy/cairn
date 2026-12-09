@@ -3,6 +3,7 @@ import 'server-only';
 import { toErrorShape, type ApiErrorShape } from './errors';
 import { badRequest } from '../api/errors';
 import { readerNetworks, readerShape } from '../api/reader';
+import { allowedSources, restricts } from '../query/sources';
 import { getQuery } from '../query/store';
 import {
   networks as configuredNetworks,
@@ -99,11 +100,17 @@ export function resolveVariables(
  * a VPN query never runs on the Gnosis source and a token query only does.
  * A query no dashboard shows keeps every source, as an editor may run it by
  * hand anywhere, and so does one whose dashboards name no configured source.
+ *
+ * A list on the query itself (`restriction`) wins over all of that: it is what
+ * an editor said, where the dashboards only imply it.
  */
 export function sourcesOffered(
   dashboards: Array<{ variables: Variable[] }>,
   configured: string[],
+  restriction?: string[] | null,
 ): string[] {
+  if (restricts(restriction, configured))
+    return allowedSources(restriction, configured);
   if (!dashboards.length) return configured;
   const offered = new Set<string>();
   for (const { variables } of dashboards) {
@@ -131,10 +138,11 @@ export async function queryTargets(
   const offered = sourcesOffered(
     await dashboardsShowing(slug, true),
     configuredNetworks().map((entry) => entry.id),
+    (await getQuery(slug))?.networks,
   );
   if (network && network !== 'all' && !offered.includes(network))
     throw badRequest(
-      `"${slug}" is shown on ${offered.join(', ')}, so it does not run on ${network}`,
+      `"${slug}" runs on ${offered.join(', ')}, so it does not run on ${network}`,
     );
   return targetNetworks(network).filter((entry) => offered.includes(entry.id));
 }
