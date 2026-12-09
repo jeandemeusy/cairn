@@ -1,6 +1,6 @@
 import {
   noStore,
-  optionalEditor,
+  audienceFor,
   readBody,
   requireEditor,
   route,
@@ -9,7 +9,7 @@ import { listFolders, saveFolder } from '@/lib/viz/folders';
 
 export const GET = route(async (request: Request) =>
   noStore(request, {
-    folders: await listFolders(Boolean(await optionalEditor(request))),
+    folders: await listFolders(await audienceFor(request)),
   }),
 );
 

@@ -95,7 +95,7 @@ export async function listStored(): Promise<StoredEntry[]> {
       let sources = offered.get(row.slug);
       if (!sources) {
         sources = sourcesOffered(
-          await dashboardsShowing(row.slug, true),
+          await dashboardsShowing(row.slug, 'editor'),
           configured,
           row.networks,
         );

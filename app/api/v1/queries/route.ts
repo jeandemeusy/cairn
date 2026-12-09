@@ -1,7 +1,7 @@
 import { badRequest } from '@/lib/api/errors';
 import {
   noStore,
-  optionalEditor,
+  audienceFor,
   readBody,
   requireEditor,
   route,
@@ -17,14 +17,14 @@ export const dynamic = 'force-dynamic';
  * too with `?archived=1`. `?kind=fragment` narrows to fragments.
  */
 export const GET = route(async (request: Request) => {
-  const editor = Boolean(await optionalEditor(request));
+  const audience = await audienceFor(request);
   const url = new URL(request.url);
   const kind = url.searchParams.get('kind');
   if (kind !== null && kind !== 'query' && kind !== 'fragment') {
     throw badRequest('kind must be query or fragment');
   }
   const queries = await listQueries({
-    editor,
+    audience,
     kind: (kind as Kind | null) ?? undefined,
     includeArchived: url.searchParams.get('archived') === '1',
   });

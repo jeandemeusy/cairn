@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { audienceOf, type Audience } from '../auth/audience';
 import { canEdit, currentPrincipal, type Principal } from '../auth/session';
 import { json } from '../http';
 import { HttpError, badRequest } from './errors';
@@ -188,6 +189,14 @@ export async function optionalEditor(
 ): Promise<Principal | null> {
   const principal = await optionalMember(request);
   return principal && canEdit(principal) ? principal : null;
+}
+
+/**
+ * Who a read is for: the public, a signed-in viewer, or an editor. Routes pass
+ * it on to decide what they may show.
+ */
+export async function audienceFor(request: Request): Promise<Audience> {
+  return audienceOf((await optionalMember(request))?.role);
 }
 
 /** Parameter values from a query string: `?p.start=2026-01-01&p.client=0x…`. */

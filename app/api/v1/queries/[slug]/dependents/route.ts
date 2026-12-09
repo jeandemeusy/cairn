@@ -1,4 +1,4 @@
-import { noStore, optionalEditor, route } from '@/lib/api/handler';
+import { noStore, audienceFor, route } from '@/lib/api/handler';
 import { dependents } from '@/lib/query/dependents';
 import { requireQuery } from '@/lib/query/store';
 
@@ -8,8 +8,8 @@ export const dynamic = 'force-dynamic';
 export const GET = route(
   async (request: Request, context: { params: Promise<{ slug: string }> }) => {
     const { slug } = await context.params;
-    const editor = Boolean(await optionalEditor(request));
-    await requireQuery(slug, editor);
-    return noStore(request, { dependents: await dependents(slug, editor) });
+    const audience = await audienceFor(request);
+    await requireQuery(slug, audience);
+    return noStore(request, { dependents: await dependents(slug, audience) });
   },
 );

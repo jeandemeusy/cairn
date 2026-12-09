@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { seesEverything, type Audience } from '../auth/audience';
 import { toErrorShape, type ApiErrorShape } from './errors';
 import { badRequest } from '../api/errors';
 import { readerNetworks, readerShape } from '../api/reader';
@@ -136,7 +137,7 @@ export async function queryTargets(
   network: string | null | undefined,
 ) {
   const offered = sourcesOffered(
-    await dashboardsShowing(slug, true),
+    await dashboardsShowing(slug, 'editor'),
     configuredNetworks().map((entry) => entry.id),
     (await getQuery(slug))?.networks,
   );
@@ -225,8 +226,8 @@ export async function visualizationData(
 export async function dashboardData(
   dashboard: Dashboard,
   supplied: Record<string, string | undefined>,
-  /** Whether the reader may see charts on private or archived queries. */
-  editor: boolean,
+  /** Which charts the reader may see, and how much of a failure they are told. */
+  audience: Audience,
 ): Promise<{
   vars: Record<string, string | undefined>;
   widgets: WidgetData[];
@@ -253,7 +254,7 @@ export async function dashboardData(
       }
       // Checked before anything is computed: a private query's result is
       // never read on a reader's behalf, not even to be discarded.
-      if (!editor && !readableChart(widget.visualization)) {
+      if (!readableChart(widget.visualization, audience)) {
         return { id: widget.id, state: 'private' };
       }
       try {
@@ -267,14 +268,16 @@ export async function dashboardData(
           id: widget.id,
           state: 'ok',
           // Signed out, a failed refresh says that it failed, not why.
-          data: editor ? data : { ...data, networks: readerNetworks(data.networks) },
+          data: seesEverything(audience)
+            ? data
+            : { ...data, networks: readerNetworks(data.networks) },
         };
       } catch (error) {
         const shape = toErrorShape(error);
         return {
           id: widget.id,
           state: 'error',
-          error: editor ? shape : readerShape(shape),
+          error: seesEverything(audience) ? shape : readerShape(shape),
         };
       }
     }),

@@ -1,6 +1,6 @@
 import {
   noStore,
-  optionalEditor,
+  audienceFor,
   readBody,
   requireEditor,
   route,
@@ -10,8 +10,8 @@ import { createDashboard, listDashboards } from '@/lib/viz/store';
 export const dynamic = 'force-dynamic';
 
 export const GET = route(async (request: Request) => {
-  const editor = Boolean(await optionalEditor(request));
-  return noStore(request, { dashboards: await listDashboards(editor) });
+  const audience = await audienceFor(request);
+  return noStore(request, { dashboards: await listDashboards(audience) });
 });
 
 /**

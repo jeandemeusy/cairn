@@ -1,10 +1,5 @@
 import { limitReader } from '@/lib/api/rate-limit';
-import {
-  noStore,
-  optionalEditor,
-  route,
-  varsFromSearch,
-} from '@/lib/api/handler';
+import { noStore, audienceFor, route, varsFromSearch } from '@/lib/api/handler';
 import { runStates } from '@/lib/query/results';
 import { dashboardTargets, resolveVariables } from '@/lib/viz/dashboard-data';
 import { readableChart, requireDashboard } from '@/lib/viz/store';
@@ -20,9 +15,9 @@ type Context = { params: Promise<{ slug: string }> };
  */
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const editor = Boolean(await optionalEditor(request));
-  if (!editor) limitReader(request);
-  const dashboard = await requireDashboard(slug, editor);
+  const audience = await audienceFor(request);
+  if (audience === 'public') limitReader(request);
+  const dashboard = await requireDashboard(slug, audience);
   const vars = resolveVariables(
     dashboard.variables,
     varsFromSearch(new URL(request.url)),
@@ -33,7 +28,8 @@ export const GET = route(async (request: Request, context: Context) => {
         // A reader is not told what a private tile's query is, nor when it runs.
         .filter(
           (widget) =>
-            editor || !widget.visualization || readableChart(widget.visualization),
+            !widget.visualization ||
+            readableChart(widget.visualization, audience),
         )
         .map((widget) => widget.visualization?.query)
         .filter((query): query is string => Boolean(query)),

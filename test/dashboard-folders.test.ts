@@ -33,11 +33,11 @@ describe(
       await folders.moveDashboard('public-folder-test', visible.id);
       await folders.moveDashboard('private-folder-test', hidden.id);
       assert.deepEqual(
-        (await folders.listFolders(false)).map((folder) => folder.name),
+        (await folders.listFolders('public')).map((folder) => folder.name),
         ['Visible'],
       );
       assert.equal(
-        (await store.listDashboards(false)).find(
+        (await store.listDashboards('public')).find(
           (dashboard) => dashboard.slug === 'public-folder-test',
         )?.folderId,
         visible.id,
@@ -49,12 +49,12 @@ describe(
       );
       await folders.deleteFolder(visible.id);
       assert.equal(
-        (await store.listDashboards(false)).find(
+        (await store.listDashboards('public')).find(
           (dashboard) => dashboard.slug === 'public-folder-test',
         )?.folderId,
         null,
       );
-      assert.equal((await folders.listFolders(true)).length, 1);
+      assert.equal((await folders.listFolders('editor')).length, 1);
     });
 
     it('requires an editor to create or move folders', async () => {

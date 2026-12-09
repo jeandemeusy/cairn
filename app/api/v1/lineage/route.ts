@@ -1,4 +1,4 @@
-import { noStore, optionalEditor, route } from '@/lib/api/handler';
+import { noStore, audienceFor, route } from '@/lib/api/handler';
 import { lineage } from '@/lib/query/lineage';
 
 export const dynamic = 'force-dynamic';
@@ -8,6 +8,6 @@ export const dynamic = 'force-dynamic';
  * what reads what. Backs the lineage page and the search palette.
  */
 export const GET = route(async (request: Request) => {
-  const editor = Boolean(await optionalEditor(request));
-  return noStore(request, await lineage(editor));
+  const audience = await audienceFor(request);
+  return noStore(request, await lineage(audience));
 });

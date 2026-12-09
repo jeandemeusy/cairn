@@ -1,6 +1,7 @@
+import { seesEverything } from '@/lib/auth/audience';
 import { limitReader } from '@/lib/api/rate-limit';
 import { notFound } from '@/lib/api/errors';
-import { optionalEditor, route, varsFromSearch } from '@/lib/api/handler';
+import { audienceFor, route, varsFromSearch } from '@/lib/api/handler';
 import { forReader, readerNetworks } from '@/lib/api/reader';
 import { json } from '@/lib/http';
 import { visualizationData } from '@/lib/viz/dashboard-data';
@@ -16,10 +17,11 @@ type Context = { params: Promise<{ id: string }> };
  */
 export const GET = route(async (request: Request, context: Context) => {
   const { id } = await context.params;
-  const editor = Boolean(await optionalEditor(request));
-  if (!editor) limitReader(request);
+  const audience = await audienceFor(request);
+  const editor = seesEverything(audience);
+  if (audience === 'public') limitReader(request);
   const visualization = await getVisualization(id);
-  if (!visualization || (!editor && !readableChart(visualization))) {
+  if (!visualization || (!editor && !readableChart(visualization, audience))) {
     throw notFound('No such visualization');
   }
   const url = new URL(request.url);

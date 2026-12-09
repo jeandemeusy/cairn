@@ -242,7 +242,7 @@ describe(
       it('lists the bundle’s scheduled fragments as the ones to store', async () => {
         const scheduled: string[] = [];
         for (const query of await lib.store.listQueries({
-          editor: true,
+          audience: 'editor',
           kind: 'fragment',
         })) {
           if (query.refreshSeconds !== null) scheduled.push(query.slug);

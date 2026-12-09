@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { HttpError, badRequest, notFound } from '../api/errors';
+import { seesEverything, seesPrivate, type Audience } from '../auth/audience';
 import type { Principal } from '../auth/session';
 import { appDb, transaction } from '../db/app';
 import {
@@ -93,7 +94,7 @@ export async function getVisualization(
 
 export async function listVisualizations(filter: {
   query?: string;
-  editor: boolean;
+  audience: Audience;
 }): Promise<Visualization[]> {
   const db = await appDb();
   const conditions = ['v.archived_at IS NULL', 'q.archived_at IS NULL'];
@@ -102,7 +103,9 @@ export async function listVisualizations(filter: {
     values.push(filter.query);
     conditions.push(`q.slug = $${values.length}`);
   }
-  if (!filter.editor) conditions.push(`q.visibility <> 'private'`);
+  if (!seesPrivate(filter.audience)) {
+    conditions.push(`q.visibility <> 'private'`);
+  }
   const { rows } = await db.query<VisualizationRow>(
     `${SELECT_VISUALIZATION} WHERE ${conditions.join(' AND ')}
      ORDER BY q.slug, v.created_at`,
@@ -505,11 +508,17 @@ export async function getDashboard(slug: string): Promise<Dashboard | null> {
 }
 
 /**
- * Whether someone who is not an editor may see what a chart shows: not when
- * its query is private or archived, wherever the chart is placed.
+ * Whether this audience may see what a chart shows, wherever the chart is
+ * placed: an editor always; a member unless its query is archived; the public
+ * not when its query is private or archived.
  */
-export function readableChart(visualization: Visualization): boolean {
-  return visualization.queryVisibility !== 'private' && !visualization.queryArchived;
+export function readableChart(
+  visualization: Visualization,
+  audience: Audience,
+): boolean {
+  if (seesEverything(audience)) return true;
+  if (visualization.queryArchived) return false;
+  return seesPrivate(audience) || visualization.queryVisibility !== 'private';
 }
 
 /**
@@ -518,11 +527,11 @@ export function readableChart(visualization: Visualization): boolean {
  * but nothing that would tell what it computes: no query, no config, no SQL.
  * Its data answers `private` (dashboard-data.ts).
  */
-export function forReader(dashboard: Dashboard): Dashboard {
+export function forReader(dashboard: Dashboard, audience: Audience): Dashboard {
   return {
     ...dashboard,
     widgets: dashboard.widgets.map((widget) =>
-      widget.visualization && !readableChart(widget.visualization)
+      widget.visualization && !readableChart(widget.visualization, audience)
         ? {
             ...widget,
             visualization: {
@@ -546,12 +555,13 @@ export function forReader(dashboard: Dashboard): Dashboard {
 
 export async function requireDashboard(
   slug: string,
-  editor: boolean,
+  audience: Audience,
 ): Promise<Dashboard> {
   const dashboard = await getDashboard(slug);
   if (
     !dashboard ||
-    (!editor && (dashboard.visibility === 'private' || dashboard.archivedAt))
+    (!seesEverything(audience) && dashboard.archivedAt) ||
+    (!seesPrivate(audience) && dashboard.visibility === 'private')
   ) {
     throw notFound(`No dashboard "${slug}"`);
   }
@@ -566,7 +576,7 @@ export type DashboardSummary = Omit<Dashboard, 'widgets'> & {
 };
 
 export async function listDashboards(
-  editor: boolean,
+  audience: Audience,
 ): Promise<DashboardSummary[]> {
   const db = await appDb();
   const { rows } = await db.query<
@@ -578,7 +588,7 @@ export async function listDashboards(
              WHERE w.dashboard_id = d.id AND w.kind = 'visualization') AS charts
      FROM dashboards d LEFT JOIN users u ON u.id = d.created_by
      WHERE d.archived_at IS NULL
-     ${editor ? '' : `AND d.visibility = 'public'`}
+     ${seesPrivate(audience) ? '' : `AND d.visibility = 'public'`}
      ORDER BY d.official DESC, d.title, d.updated_at DESC`,
   );
   return rows.map((row) => ({
@@ -604,7 +614,7 @@ export async function listDashboards(
  */
 export async function dashboardsShowing(
   query: string,
-  editor: boolean,
+  audience: Audience,
 ): Promise<
   Array<{
     slug: string;
@@ -630,7 +640,7 @@ export async function dashboardsShowing(
      JOIN visualizations v ON v.id = w.visualization_id
      JOIN queries q ON q.id = v.query_id
      WHERE q.slug = $1 AND d.archived_at IS NULL AND v.archived_at IS NULL
-     ${editor ? '' : `AND d.visibility = 'public'`}
+     ${seesPrivate(audience) ? '' : `AND d.visibility = 'public'`}
      GROUP BY d.slug, d.title, d.variables
      ORDER BY d.title`,
     [query],

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { seesEverything, seesPrivate, type Audience } from '../auth/audience';
 import { badRequest, HttpError, notFound } from '../api/errors';
 import { appDb } from '../db/app';
 
@@ -17,11 +18,15 @@ function folderId(value: unknown): string {
   return value;
 }
 
-export async function listFolders(editor: boolean) {
+export async function listFolders(audience: Audience) {
   const db = await appDb();
   const { rows } = await db.query<{ id: string; name: string }>(
     `SELECT f.id, f.name FROM dashboard_folders f
-     ${editor ? '' : `WHERE EXISTS (SELECT 1 FROM dashboards d WHERE d.folder_id = f.id AND d.archived_at IS NULL AND d.visibility = 'public')`}
+     ${
+       seesEverything(audience)
+         ? ''
+         : `WHERE EXISTS (SELECT 1 FROM dashboards d WHERE d.folder_id = f.id AND d.archived_at IS NULL${seesPrivate(audience) ? '' : " AND d.visibility = 'public'"})`
+     }
      ORDER BY lower(f.name), f.id`,
   );
   return rows;

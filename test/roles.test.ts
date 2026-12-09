@@ -8,6 +8,7 @@ import { after, before, describe, it } from 'node:test';
 
 import {
   adminUrl,
+  context,
   cookieFrom,
   createTestDatabases,
   request,
@@ -35,6 +36,7 @@ describe(
       login: typeof import('../app/api/v1/auth/login/route');
       session: typeof import('../app/api/v1/auth/session/route');
       queries: typeof import('../app/api/v1/queries/route');
+      query: typeof import('../app/api/v1/queries/[slug]/route');
       adhoc: typeof import('../app/api/v1/run/route');
     };
     const cookies: Record<string, string> = {};
@@ -70,6 +72,7 @@ describe(
         login: await import('../app/api/v1/auth/login/route'),
         session: await import('../app/api/v1/auth/session/route'),
         queries: await import('../app/api/v1/queries/route'),
+        query: await import('../app/api/v1/queries/[slug]/route'),
         adhoc: await import('../app/api/v1/run/route'),
       };
 
@@ -160,21 +163,49 @@ describe(
       );
     });
 
-    it('shows a viewer what a reader sees, until the routes know better', async () => {
-      const slugs = async (cookie?: string) => {
+    it('shows a viewer private content, and an editor archived content too', async () => {
+      const slugs = async (cookie?: string, search = '') => {
         const response = await routes.queries.GET(
-          request('GET', '/api/v1/queries', cookie ? { cookie } : {}),
+          request('GET', `/api/v1/queries${search}`, cookie ? { cookie } : {}),
           undefined,
         );
         const { queries } = (await response.json()) as {
           queries: Array<{ slug: string }>;
         };
-        return queries.map((query) => query.slug).sort();
+        return queries.map((query) => query.slug);
       };
       const reader = await slugs();
-      assert.deepEqual(await slugs(cookies.viewer), reader);
+      assert.ok(reader.includes('by-admin'));
       assert.ok(!reader.includes('by-editor'));
+      assert.ok((await slugs(cookies.viewer)).includes('by-editor'));
       assert.ok((await slugs(cookies.editor)).includes('by-editor'));
+    });
+
+    it('opens a private query to a viewer and not to the public', async () => {
+      const open = (cookie?: string) =>
+        routes.query.GET(
+          request('GET', '/api/v1/queries/by-editor', cookie ? { cookie } : {}),
+          context({ slug: 'by-editor' }),
+        );
+      assert.equal((await open()).status, 404);
+      assert.equal((await open(cookies.viewer)).status, 200);
+    });
+
+    it('hides an archived query from a viewer, as from the public', async () => {
+      const archived = await routes.query.DELETE(
+        request('DELETE', '/api/v1/queries/by-admin', {
+          cookie: cookies.admin,
+        }),
+        context({ slug: 'by-admin' }),
+      );
+      assert.equal(archived.status, 200);
+      const open = (cookie: string) =>
+        routes.query.GET(
+          request('GET', '/api/v1/queries/by-admin', { cookie }),
+          context({ slug: 'by-admin' }),
+        );
+      assert.equal((await open(cookies.viewer)).status, 404);
+      assert.equal((await open(cookies.editor)).status, 200);
     });
   },
 );

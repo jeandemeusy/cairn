@@ -3,6 +3,7 @@ import 'server-only';
 import type { PoolClient } from 'pg';
 
 import { HttpError, badRequest, notFound } from '../api/errors';
+import { seesEverything, seesPrivate, type Audience } from '../auth/audience';
 import type { Principal } from '../auth/session';
 import { appDb, transaction } from '../db/app';
 import { compile, fragmentArguments, type ResolveFragment } from './compile';
@@ -138,10 +139,14 @@ function toRecord(row: Row): QueryRecord {
   };
 }
 
-/** Whether a reader may see this query. Editors see everything. */
-export function canRead(query: QueryRecord, editor: boolean): boolean {
-  if (editor) return true;
-  return query.visibility !== 'private' && !query.archivedAt;
+/**
+ * Whether this audience may see this query. Editors see everything; a member
+ * sees what is not archived; the public sees what is not private either.
+ */
+export function canRead(query: QueryRecord, audience: Audience): boolean {
+  if (seesEverything(audience)) return true;
+  if (query.archivedAt) return false;
+  return seesPrivate(audience) || query.visibility !== 'private';
 }
 
 export async function getQuery(slug: string): Promise<QueryRecord | null> {
@@ -152,25 +157,27 @@ export async function getQuery(slug: string): Promise<QueryRecord | null> {
 
 export async function requireQuery(
   slug: string,
-  editor: boolean,
+  audience: Audience,
 ): Promise<QueryRecord> {
   const query = await getQuery(slug);
   // A private query answers exactly as a missing one, so its slug is not
   // confirmed to anyone who cannot read it.
-  if (!query || !canRead(query, editor)) throw notFound(`No query "${slug}"`);
+  if (!query || !canRead(query, audience)) throw notFound(`No query "${slug}"`);
   return query;
 }
 
 export async function listQueries(options: {
-  editor: boolean;
+  audience: Audience;
   kind?: Kind;
   includeArchived?: boolean;
 }): Promise<QueryRecord[]> {
   const db = await appDb();
   const conditions: string[] = [];
   const values: unknown[] = [];
-  if (!options.editor) conditions.push(`q.visibility = 'public'`);
-  if (!options.editor || !options.includeArchived) {
+  if (!seesPrivate(options.audience)) {
+    conditions.push(`q.visibility = 'public'`);
+  }
+  if (!seesEverything(options.audience) || !options.includeArchived) {
     conditions.push('q.archived_at IS NULL');
   }
   if (options.kind) {
@@ -602,7 +609,7 @@ export async function forkQuery(
   input: Record<string, unknown>,
   principal: Principal,
 ): Promise<QueryRecord> {
-  const source = await requireQuery(slug, true);
+  const source = await requireQuery(slug, 'editor');
   if (!source.current)
     throw badRequest(`Query "${slug}" has no version to fork`);
   return createQuery(

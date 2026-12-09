@@ -13,7 +13,9 @@ editors are more rows, not a redesign.
 
 An account has one of three roles. A **viewer** signs in and reads but cannot
 edit: every route that changes stored state or runs SQL refuses them with a
-403, and for now they see what a signed-out reader sees. An **editor** edits.
+403. They see everything an editor sees except archived content and the
+detail of failures: private and unlisted queries and dashboards included,
+which the public does not see. An **editor** edits.
 An **admin** is an editor who also manages accounts. The account the
 environment variable manages is an admin.
 

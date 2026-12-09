@@ -1,7 +1,8 @@
+import { seesEverything } from '@/lib/auth/audience';
 import { notFound } from '@/lib/api/errors';
 import {
   noStore,
-  optionalEditor,
+  audienceFor,
   readBody,
   requireEditor,
   route,
@@ -19,9 +20,10 @@ type Context = { params: Promise<{ id: string }> };
 
 export const GET = route(async (request: Request, context: Context) => {
   const { id } = await context.params;
-  const editor = Boolean(await optionalEditor(request));
+  const audience = await audienceFor(request);
+  const editor = seesEverything(audience);
   const visualization = await getVisualization(id);
-  if (!visualization || (!editor && !readableChart(visualization))) {
+  if (!visualization || (!editor && !readableChart(visualization, audience))) {
     throw notFound('No such visualization');
   }
   return noStore(request, { visualization });

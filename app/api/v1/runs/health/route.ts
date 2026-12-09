@@ -8,12 +8,12 @@ import { dashboardsShowing } from '@/lib/viz/store';
 export const GET = route(async (request: Request) => {
   await requireEditor(request);
   const configured = networks();
-  const queries = await listQueries({ editor: true, kind: 'query' });
+  const queries = await listQueries({ audience: 'editor', kind: 'query' });
   const health = await Promise.all(
     queries
       .filter((query) => query.current)
       .map(async (query) => {
-        const affected = await dashboardsShowing(query.slug, true);
+        const affected = await dashboardsShowing(query.slug, 'editor');
         // Only where the query runs: its own list, else what its dashboards offer.
         const offered = sourcesOffered(
           affected,
