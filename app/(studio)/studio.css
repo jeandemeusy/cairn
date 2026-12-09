@@ -6807,9 +6807,18 @@ a.settings-card {
   margin-top: 12px;
 }
 
+.run-bars-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
 .run-bars-legend {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   margin: 0;
   color: var(--muted);
   font-size: 12px;
@@ -6822,28 +6831,26 @@ a.settings-card {
 }
 
 .run-bars-legend i {
-  width: 12px;
+  width: 14px;
   height: 8px;
   box-sizing: border-box;
 }
 
 .run-bars {
   display: grid;
-  gap: 2px;
-  max-height: 420px;
+  gap: 1px;
   margin: 0;
   padding: 0;
-  overflow: auto;
   list-style: none;
 }
 
 .run-bar {
   display: grid;
-  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(0, 11rem);
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) minmax(0, 13rem);
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 7px 8px;
   border: 0;
   border-radius: var(--tile-radius);
   background: none;
@@ -6866,37 +6873,293 @@ a.settings-card {
 }
 
 .run-bar-name {
+  display: grid;
+  min-width: 0;
+}
+
+.run-bar-name,
+.run-bar-name small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.run-bar-name small {
+  color: var(--muted-3);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* Quarter gridlines: the track's own background, so the bars read against a
+   scale and the axis below lines up with them. */
+.run-bar-track,
+.run-bars-ticks {
+  background:
+    linear-gradient(to right, var(--line-soft) 1px, transparent 1px) 0 0 / 25% 100%,
+    linear-gradient(to left, var(--line-soft) 1px, transparent 1px) 100% 0 / 1px 100% no-repeat;
+}
+
 .run-bar-track {
-  display: grid;
-  gap: 3px;
+  position: relative;
+  height: 14px;
 }
 
 .run-bar-track i {
+  position: absolute;
+  top: 3px;
+  left: 0;
   display: block;
   height: 8px;
   box-sizing: border-box;
+  border-radius: 0 var(--tile-radius) var(--tile-radius) 0;
 }
 
 .run-bar-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-.run-bar-failed {
+.run-bar-value strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.run-bar-value small {
+  font-size: 11px;
+}
+
+.run-bar-limit {
   color: var(--warn-ink);
 }
 
-@media (width <= 640px) {
-  .run-bar {
+.run-bar-failed {
+  color: var(--danger);
+}
+
+.run-bars-axis {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) minmax(0, 13rem);
+  gap: 16px;
+  padding: 0 8px;
+  color: var(--muted-3);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-bars-ticks {
+  display: flex;
+  justify-content: space-between;
+  background: none;
+}
+
+@media (width <= 760px) {
+  .run-bar,
+  .run-bars-axis {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
+  }
+
+  .run-bars-axis > span:first-child,
+  .run-bars-axis > span:last-child {
+    display: none;
+  }
+}
+
+.run-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--tile-radius);
+  background: var(--line);
+}
+
+.run-figures > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  background: var(--surface);
+}
+
+.run-figures dt {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.run-figures dd {
+  margin: 0;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.run-figures small {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.run-times-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* Stored result health: what is wrong, then which queries it touches. */
+.health-card {
+  display: grid;
+  padding: 0;
+  overflow: hidden;
+}
+
+.health-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+}
+
+.health-meter {
+  flex: 1 1 120px;
+  max-width: 220px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
+.health-meter i {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--ok) 80%, transparent);
+}
+
+.health-ok {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.health-cause + .health-cause {
+  border-top: 1px solid var(--line-soft);
+}
+
+.health-cause > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 11px 18px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.health-cause > summary::-webkit-details-marker {
+  display: none;
+}
+
+.health-cause > summary:hover {
+  background: var(--hover);
+}
+
+.health-kind {
+  padding: 1px 7px;
+  border: 1px solid currentcolor;
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.health-cause.failed .health-kind {
+  color: var(--danger);
+}
+
+.health-cause.stale .health-kind,
+.health-cause.other .health-kind {
+  color: var(--warn-ink);
+}
+
+.health-text {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.health-count {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.health-rows {
+  display: grid;
+  margin: 0;
+  padding: 0 18px 6px;
+  list-style: none;
+}
+
+.health-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.6fr) minmax(0, 1.2fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+}
+
+.health-source {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.health-dashboards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.health-more {
+  margin: 0 18px 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+@media (width <= 640px) {
+  .health-cause > summary {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .health-count {
+    grid-column: 1 / -1;
+  }
+
+  .health-rows li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
   }
 }
 
