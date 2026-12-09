@@ -392,7 +392,7 @@
 }
 
 [data-style='neubrutal'] .viz-legend i {
-  border: 2px solid #000;
+  border: 2px solid var(--ink);
   border-radius: 0;
 }
 

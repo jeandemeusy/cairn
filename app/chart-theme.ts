@@ -181,42 +181,47 @@ const EDITORIAL: Palette = {
  * The ramp is a set of distinct poster colours rather than a blend of two
  * neighbours — blending is what gives the editorial charts their quiet, and the
  * point of this style is that two adjacent series never look like one.
+ *
+ * Every series colour is at least 3:1 against the white plot (the UI's yellow
+ * and mint are not: they are for fills behind text, not for a line), and the
+ * first six stay apart for the common colour-blind readers; `test/contrast.test.ts`
+ * holds both. Grid rules are thin, solid and ink-grey; nothing is a gradient.
  */
 const NEUBRUTAL: Palette = {
-  axis: { fill: '#000000', fontSize: 11, fontWeight: 700 },
-  grid: '#000000',
-  gridDash: '4 4',
-  cursor: { fill: 'rgb(0 0 0 / 0.08)' },
+  axis: { fill: '#0a0a0a', fontSize: 11, fontWeight: 700 },
+  grid: '#8a857b',
+  gridDash: '0',
+  cursor: { fill: 'rgb(10 10 10 / 0.08)' },
   tooltip: {
     background: '#ffffff',
-    border: '3px solid #000000',
+    border: '3px solid #0a0a0a',
     borderRadius: 0,
-    boxShadow: '5px 5px 0 #000000',
+    boxShadow: '4px 4px 0 #0a0a0a',
     fontSize: 12,
     fontWeight: 700,
-    color: '#000000',
+    color: '#0a0a0a',
   },
   addressTooltip: {
     background: '#ffffff',
-    border: '3px solid #000000',
+    border: '3px solid #0a0a0a',
     borderRadius: 0,
-    boxShadow: '5px 5px 0 #000000',
+    boxShadow: '4px 4px 0 #0a0a0a',
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
     fontSize: 11,
     fontWeight: 700,
-    color: '#000000',
+    color: '#0a0a0a',
   },
 
-  ink: '#000000',
+  ink: '#0a0a0a',
   surface: '#ffffff',
-  muted: '#000000',
-  accent: '#ffd800',
-  accent2: '#ff4d6d',
-  accent3: '#00d4aa',
-  seriesNeutral: '#b27aff',
-  seriesTotal: '#5c9cff',
+  muted: '#0a0a0a',
+  accent: '#2447f5',
+  accent2: '#e8590c',
+  accent3: '#0a8f5a',
+  seriesNeutral: '#8a4fff',
+  seriesTotal: '#5f6672',
 
-  barStroke: '#000000',
+  barStroke: '#0a0a0a',
   barStrokeWidth: 2,
   barRadius: [0, 0, 0, 0],
   lineWidth: 4,
@@ -229,28 +234,28 @@ const NEUBRUTAL: Palette = {
   },
 
   heatFrom: [255, 255, 255],
-  heatTo: [255, 77, 109],
+  heatTo: [36, 71, 245],
   rampColors: [
-    [255, 216, 0], // yellow
-    [255, 77, 109], // hot pink
-    [0, 212, 170], // mint
-    [92, 156, 255], // blue
-    [255, 138, 0], // orange
-    [178, 122, 255], // violet
+    [36, 71, 245], // blue
+    [232, 89, 12], // orange
+    [10, 143, 90], // green
+    [209, 35, 122], // magenta
+    [138, 79, 255], // violet
+    [0, 137, 156], // teal
   ],
   categorical: [
-    '#ffd800',
-    '#ff4d6d',
-    '#00d4aa',
-    '#5c9cff',
-    '#ff8a00',
-    '#b27aff',
-    '#00b8ff',
-    '#ff70d9',
-    '#7ee000',
-    '#ff5c33',
-    '#00e0e0',
-    '#c2a100',
+    '#2447f5',
+    '#e8590c',
+    '#0a8f5a',
+    '#d1237a',
+    '#8a4fff',
+    '#00899c',
+    '#a8700a',
+    '#c4001d',
+    '#6a7d00',
+    '#5f6672',
+    '#7a2e0e',
+    '#3b0f9e',
   ],
 };
 
