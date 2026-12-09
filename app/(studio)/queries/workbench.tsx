@@ -48,6 +48,7 @@ import {
   type Visibility,
 } from '../api';
 import { ResultsTable } from '../results-table';
+import { SlowAdvice } from './slow-advice';
 import { useSession } from '../session';
 import { setPreference, usePreference } from '../preference';
 import {
@@ -1334,6 +1335,15 @@ export function Workbench({
                 {cost.tone === 'warn' &&
                   ` · slowest ${Math.round(cost.limitShare * 100)}% of limit`}
               </span>
+            )}
+            {editor && slug && query?.current && (
+              <SlowAdvice
+                key={`${slug}:${network}`}
+                slug={slug}
+                network={network}
+                values={supplied}
+                warn={cost?.tone === 'warn'}
+              />
             )}
             {editor && (
               <div className="split-button menu-anchor">
