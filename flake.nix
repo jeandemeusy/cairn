@@ -151,6 +151,49 @@
             WorkingDir = "${cairn}/share/cairn";
           };
         };
+
+        # What the checks read: the sources, the tests and the tool configs, not
+        # the working files of a checkout.
+        checkSrc = lib.cleanSourceWith {
+          src = ./.;
+          filter =
+            path: type:
+            !(lib.elem (baseNameOf path) [
+              ".direnv"
+              ".next"
+              ".pgdata"
+              ".env.local"
+              "node_modules"
+              "result"
+            ]);
+        };
+
+        # One derivation per check, each in the dependency tree the dev shell
+        # links, so `nix flake check`, CI and a local run are the same commands.
+        mkCheck =
+          name: script: extra:
+          pkgs.stdenvNoCC.mkDerivation {
+            name = "cairn-${name}";
+            src = checkSrc;
+            nativeBuildInputs = [
+              pkgs.nodejs_22
+              pkgs.importNpmLock.hooks.linkNodeModulesHook
+            ]
+            ++ extra;
+            npmDeps = nodeModules;
+            dontConfigure = true;
+            dontBuild = true;
+            doCheck = true;
+            checkPhase = ''
+              runHook preCheck
+              export HOME=$TMPDIR
+              export NEXT_TELEMETRY_DISABLED=1
+              linkNodeModulesHook
+              ${script}
+              runHook postCheck
+            '';
+            installPhase = "touch $out";
+          };
       in
       {
         packages = {
@@ -158,6 +201,21 @@
           inherit cairn;
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit container; };
+
+        # `nix flake check` runs these; CI runs that, so a pull request is held
+        # to what a local run says.
+        checks = {
+          typecheck = mkCheck "typecheck" "npx tsc --noEmit" [ ];
+          lint = mkCheck "lint" "npm run lint" [ ];
+          # The whole suite, integration tests included, against a private
+          # PostgreSQL started for the run (scripts/with-test-db.sh).
+          tests = mkCheck "tests" "sh scripts/with-test-db.sh npm test" [ pkgs.postgresql_16 ];
+          # The Nix in this repo, as `nix fmt` writes it.
+          nix-format = pkgs.runCommand "cairn-nix-format" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''
+            nixfmt --check ${./flake.nix}
+            touch $out
+          '';
+        };
 
         # `nix fmt` formats the Nix in this repo; app code goes through `npm run
         # format`, which runs oxfmt with the project's own config.
