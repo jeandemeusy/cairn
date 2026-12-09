@@ -212,14 +212,15 @@ echo "APP_DATABASE_URL=postgresql://cairn:$APP_PASSWORD@$HOST:$PORT/cairn"
 echo "APP_CHARTS_DATABASE_URL=postgresql://cairn_charts:$CHARTS_PASSWORD@$HOST:$PORT/cairn"
 echo "APP_FRAGMENTS_DATABASE_URL=postgresql://cairn_fragments:$FRAGMENTS_PASSWORD@$HOST:$PORT/cairn"
 if [ -n "$READER_PASSWORD" ]; then
-  echo "DATA_SOURCES='[{\"id\":\"demo\",\"label\":\"Demo\",\"databaseUrl\":\"postgresql://blokli_reader:$READER_PASSWORD@$HOST:$PORT/blokli_demo\"}]'"
+  echo "DATA_SOURCES='[{\"id\":\"piz-palu-prod\",\"label\":\"Demo (piz-palu-prod)\",\"databaseUrl\":\"postgresql://blokli_reader:$READER_PASSWORD@$HOST:$PORT/blokli_demo\"}]'"
 fi
 echo
 echo "The superuser is only reachable over the socket, e.g. for the tests:"
 echo "TEST_ADMIN_DATABASE_URL='postgresql://postgres@localhost:$PORT/postgres?host=$DATA'"
 if [ -n "$BLOKLI" ]; then
   echo
-  echo "Then import examples/bundles/gnosis-vpn.json under Settings → Bundles."
+  echo "Then import examples/bundles/gnosis-vpn.json under Settings → Bundles. Its"
+  echo "dashboards read the data source piz-palu-prod, which is what this one is called."
   echo "The demo network's three exits are registered in its service registry, so"
   echo "they are found without being added to the list \"exits\" (Settings → Lists)."
 fi
