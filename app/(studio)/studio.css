@@ -1415,7 +1415,9 @@ button.chip {
 
 .card-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
 }
 
@@ -1433,6 +1435,7 @@ button.chip {
   color: var(--ink);
   font: inherit;
   font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
