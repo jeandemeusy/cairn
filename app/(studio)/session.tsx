@@ -23,6 +23,7 @@ import { api, ApiError } from './api';
 
 export type SessionUser = {
   username: string;
+  email?: string | null;
   role: 'viewer' | 'editor' | 'admin';
 };
 

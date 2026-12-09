@@ -24,6 +24,8 @@ export type Role = 'viewer' | 'editor' | 'admin';
 export type Principal = {
   userId: string;
   username: string;
+  /** What they sign in with; none for the environment-managed account. */
+  email: string | null;
   role: Role;
 };
 
@@ -202,10 +204,11 @@ export async function authenticate(
   const { rows } = await db.query<{
     id: string;
     username: string;
+    email: string | null;
     role: Principal['role'];
     password_hash: string | null;
   }>(
-    `SELECT id, username, role, password_hash FROM users
+    `SELECT id, username, email, role, password_hash FROM users
      WHERE (username = $1 OR email = $1) AND disabled_at IS NULL`,
     [username],
   );
@@ -223,7 +226,12 @@ export async function authenticate(
   const opened = await openSession(user.id, request, ip);
   return {
     ...opened,
-    principal: { userId: user.id, username: user.username, role: user.role },
+    principal: {
+      userId: user.id,
+      username: user.username,
+      email: user.email,
+      role: user.role,
+    },
   };
 }
 
@@ -277,9 +285,10 @@ export async function currentPrincipal(
   const { rows } = await db.query<{
     user_id: string;
     username: string;
+    email: string | null;
     role: Principal['role'];
   }>(
-    `SELECT users.id AS user_id, users.username, users.role
+    `SELECT users.id AS user_id, users.username, users.email, users.role
      FROM sessions JOIN users ON users.id = sessions.user_id
      WHERE sessions.token_hash = $1
        AND sessions.expires_at > now()
@@ -288,7 +297,12 @@ export async function currentPrincipal(
   );
   const row = rows[0];
   return row
-    ? { userId: row.user_id, username: row.username, role: row.role }
+    ? {
+        userId: row.user_id,
+        username: row.username,
+        email: row.email,
+        role: row.role,
+      }
     : null;
 }
 

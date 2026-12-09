@@ -154,6 +154,7 @@ describe(
         );
         assert.deepEqual((await body(session)).user, {
           username: 'editor',
+          email: null,
           role: 'admin',
         });
       });

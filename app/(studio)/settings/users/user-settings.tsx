@@ -1,8 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { Copy, KeyRound, UserPlus } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import {
+  Check,
+  Copy,
+  KeyRound,
+  UserCheck,
+  UserPlus,
+  UserX,
+  X,
+} from 'lucide-react';
 
 import { api, ApiError } from '../../api';
 import { useSession } from '../../session';
@@ -40,11 +48,23 @@ type AuditEntry = {
   detail: Record<string, unknown>;
 };
 
-const ROLE_TEXT: Record<Role, string> = {
-  viewer: 'Viewer: reads everything not archived, edits nothing',
-  editor: 'Editor: also writes queries and builds dashboards',
-  admin: 'Admin: also manages these accounts',
-};
+const ROLES: Array<{ role: Role; title: string; text: string }> = [
+  {
+    role: 'viewer',
+    title: 'Viewer',
+    text: 'Reads everything that is not archived, private included. Edits nothing.',
+  },
+  {
+    role: 'editor',
+    title: 'Editor',
+    text: 'Also writes queries, builds dashboards and runs SQL.',
+  },
+  {
+    role: 'admin',
+    title: 'Admin',
+    text: 'Also manages these accounts and their roles.',
+  },
+];
 
 const ACTION_TEXT: Record<string, string> = {
   'account.invite': 'added',
@@ -74,23 +94,67 @@ export function parseInvites(
 
 const absolute = (path: string) => `${window.location.origin}${path}`;
 
+const withoutKey = <T,>(record: Record<string, T>, key: string) =>
+  Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+
+const label = (account: Account) => account.email ?? account.username;
+
+const initials = (account: Account) =>
+  label(account)
+    .replace(/[^a-z0-9]/gi, '')
+    .slice(0, 2)
+    .toUpperCase();
+
+const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+  ['day', 86_400_000],
+  ['hour', 3_600_000],
+  ['minute', 60_000],
+];
+
+/** "5 minutes ago", falling back to the date for anything older than a week. */
+function ago(iso: string): string {
+  const age = Date.now() - new Date(iso).getTime();
+  if (age > 7 * 86_400_000) return new Date(iso).toLocaleDateString();
+  for (const [unit, size] of UNITS) {
+    if (age >= size) {
+      return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(
+        -Math.floor(age / size),
+        unit,
+      );
+    }
+  }
+  return 'just now';
+}
+
+const STATUS: Record<Account['status'], { text: string; badge: string }> = {
+  active: { text: 'Active', badge: 'ready' },
+  invited: { text: 'Waiting for a password', badge: 'pending' },
+  disabled: { text: 'Disabled', badge: '' },
+};
+
 /**
  * Users: who may sign in and with which role. An admin lists email addresses
  * with a role; each gets a single-use link to open and choose a password,
- * which the admin passes on. Roles change at any time.
+ * which the admin passes on from the account's own row. Roles change at any
+ * time.
  */
 export function UserSettings() {
   const { member } = useSession();
   const isAdmin = member?.role === 'admin';
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [showAllAudit, setShowAllAudit] = useState(false);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const [role, setRole] = useState<Role>('viewer');
-  const [links, setLinks] = useState<
-    Array<{ label: string; link?: Issued; error?: string }>
+  const [failures, setFailures] = useState<
+    Array<{ email: string; error: string }>
   >([]);
+  // The link each account was just given, shown in its own row.
+  const [links, setLinks] = useState<Record<string, Issued>>({});
+  const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -116,38 +180,42 @@ export function UserSettings() {
     try {
       await work();
       refresh();
-      return true;
     } catch (failure) {
       setError((failure as ApiError).message);
-      return false;
     }
   };
 
+  const pending = parseInvites(text, role);
+
   const invite = async () => {
-    const users = parseInvites(text, role);
-    if (!users.length) return;
+    if (!pending.length) return;
     setError(null);
     try {
       const { results } = await api<{ results: InviteResult[] }>(
         '/api/v1/admin/users',
-        { method: 'POST', body: { users } },
+        { method: 'POST', body: { users: pending } },
       );
-      setLinks(
-        results.map((result) =>
-          result.ok
-            ? { label: result.email, link: result.link }
-            : { label: result.email, error: result.error },
+      const issued: Record<string, Issued> = {};
+      for (const result of results) {
+        if (result.ok) issued[result.account.id] = result.link;
+      }
+      setLinks((current) => ({ ...current, ...issued }));
+      setFailures(
+        results.flatMap((result) =>
+          result.ok ? [] : [{ email: result.email, error: result.error }],
         ),
       );
-      // Keep only the lines that failed, to be fixed and sent again.
+      // What failed stays in the box, to be fixed and sent again.
       setText(
         results
-          .map((result, index) =>
-            result.ok ? null : `${users[index].email}, ${users[index].role}`,
+          .flatMap((result, index) =>
+            result.ok
+              ? []
+              : [`${pending[index].email}, ${pending[index].role}`],
           )
-          .filter(Boolean)
           .join('\n'),
       );
+      if (results.every((result) => result.ok)) setAdding(false);
       refresh();
     } catch (failure) {
       setError((failure as ApiError).message);
@@ -161,11 +229,17 @@ export function UserSettings() {
         `/api/v1/admin/users/${account.id}/link`,
         { method: 'POST' },
       );
-      setLinks([{ label: account.email ?? account.username, link }]);
+      setLinks((current) => ({ ...current, [account.id]: link }));
       refresh();
     } catch (failure) {
       setError((failure as ApiError).message);
     }
+  };
+
+  const copy = async (account: Account, link: Issued) => {
+    await navigator.clipboard.writeText(absolute(link.path));
+    setCopied(account.id);
+    setTimeout(() => setCopied((id) => (id === account.id ? null : id)), 2000);
   };
 
   const change = (account: Account, body: Record<string, unknown>) =>
@@ -173,18 +247,29 @@ export function UserSettings() {
       api(`/api/v1/admin/users/${account.id}`, { method: 'PATCH', body }),
     );
 
+  const waiting = accounts?.filter((a) => a.status === 'invited').length ?? 0;
+  const shownAudit = showAllAudit ? audit : audit.slice(0, 6);
+
   return (
     <main className="studio-page studio-medium">
       <header className="page-head">
         <div>
           <h1>Users</h1>
           <p className="studio-muted">
-            Who may sign in, and what they may do. Add email addresses with a
-            role, then give each person their link: it lets them choose a
-            password, works once and expires in two days. A role can be changed
-            at any time and applies at once.
+            Who may sign in, and what they may do. Invite people by email, hand
+            each their link to choose a password, and change a role whenever you
+            like: it applies at once.
           </p>
         </div>
+        {isAdmin && (
+          <button
+            type="button"
+            className="studio-button primary"
+            onClick={() => setAdding(!adding)}
+          >
+            <UserPlus size={14} aria-hidden="true" /> Invite people
+          </button>
+        )}
       </header>
       {member === null && (
         <p className="studio-muted">
@@ -201,202 +286,292 @@ export function UserSettings() {
         </p>
       )}
 
-      {isAdmin && (
-        <>
-          <form
-            className="studio-card account-add"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void invite();
-            }}
-          >
-            <label>
-              <span>Email addresses, one per line</span>
-              <textarea
-                className="studio-input"
-                rows={4}
-                placeholder={'ana@example.org\nbo@example.org, editor'}
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-              />
-              <small>
-                A line may end with a role (viewer, editor or admin); the others
-                get the role below.
-              </small>
-            </label>
-            <label>
-              <span>Role</span>
-              <select
-                className="studio-input"
-                value={role}
-                onChange={(event) => setRole(event.target.value as Role)}
-              >
-                {(Object.keys(ROLE_TEXT) as Role[]).map((value) => (
-                  <option key={value} value={value}>
-                    {ROLE_TEXT[value]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="account-actions">
-              <button
-                type="submit"
-                className="studio-button primary"
-                disabled={!text.trim()}
-              >
-                <UserPlus size={14} aria-hidden="true" /> Add users
-              </button>
-            </div>
-          </form>
-
-          {links.length > 0 && (
-            <section className="studio-card account-links" aria-live="polite">
-              <h2>Links to hand over</h2>
-              <p className="studio-muted">
-                Shown once: they are not stored, only issued again.
-              </p>
-              <ul>
-                {links.map((entry) => (
-                  <li key={entry.label}>
-                    <strong>{entry.label}</strong>
-                    {entry.link ? (
-                      <>
-                        <input
-                          className="studio-input mono"
-                          readOnly
-                          aria-label={`Link for ${entry.label}`}
-                          value={absolute(entry.link.path)}
-                          onFocus={(event) => event.currentTarget.select()}
-                        />
-                        <button
-                          type="button"
-                          className="studio-button"
-                          onClick={() =>
-                            void navigator.clipboard.writeText(
-                              absolute(entry.link!.path),
-                            )
-                          }
-                        >
-                          <Copy size={14} aria-hidden="true" /> Copy
-                        </button>
-                      </>
-                    ) : (
-                      <span className="studio-error">{entry.error}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                className="studio-button"
-                onClick={() => setLinks([])}
-              >
-                Done
-              </button>
-            </section>
+      {isAdmin && adding && (
+        <form
+          className="studio-card account-add"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void invite();
+          }}
+        >
+          <label className="account-field">
+            <span>Email addresses</span>
+            <textarea
+              className="studio-input"
+              rows={4}
+              placeholder={'ana@example.org\nbo@example.org, editor'}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              // oxlint-disable-next-line jsx-a11y/no-autofocus -- opened on request
+              autoFocus
+            />
+            <small>
+              One per line. End a line with viewer, editor or admin to give that
+              person another role than the one chosen below.
+            </small>
+          </label>
+          {failures.length > 0 && (
+            <ul className="account-failures" role="alert">
+              {failures.map((failure) => (
+                <li key={failure.email}>
+                  <strong>{failure.email || 'Empty line'}</strong>{' '}
+                  {failure.error}
+                </li>
+              ))}
+            </ul>
           )}
+          <fieldset className="account-roles">
+            <legend>Role</legend>
+            {ROLES.map((entry) => (
+              <label
+                key={entry.role}
+                className={role === entry.role ? 'selected' : undefined}
+              >
+                <input
+                  type="radio"
+                  name="role"
+                  value={entry.role}
+                  checked={role === entry.role}
+                  onChange={() => setRole(entry.role)}
+                />
+                <strong>{entry.title}</strong>
+                <span>{entry.text}</span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="account-actions">
+            <button
+              type="submit"
+              className="studio-button primary"
+              disabled={!pending.length}
+            >
+              {pending.length > 1
+                ? `Create ${pending.length} accounts`
+                : 'Create account'}
+            </button>
+            <button
+              type="button"
+              className="studio-button"
+              onClick={() => {
+                setAdding(false);
+                setFailures([]);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
 
-          <section className="studio-card account-list">
-            <table className="query-table">
-              <thead>
-                <tr>
-                  <th>Account</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts?.map((account) => (
-                  <tr key={account.id}>
-                    <td>
-                      <strong>{account.email ?? account.username}</strong>
-                      {account.managedByEnv && (
-                        <div className="studio-muted">
-                          Shared password, set in the environment
+      {isAdmin && (
+        <section className="account-section">
+          <h2>
+            People
+            {accounts && (
+              <span className="studio-muted">
+                {accounts.length}{' '}
+                {accounts.length === 1 ? 'account' : 'accounts'}
+                {waiting > 0 && `, ${waiting} waiting for a password`}
+              </span>
+            )}
+          </h2>
+          <table className="query-table account-table">
+            <thead>
+              <tr>
+                <th>Person</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th className="account-th-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {accounts?.map((account) => {
+                const link = links[account.id];
+                const status = STATUS[account.status];
+                return (
+                  <Fragment key={account.id}>
+                    <tr className={account.status === 'disabled' ? 'off' : ''}>
+                      {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a cell, not a control: it holds the labelled ones */}
+                      <td>
+                        <div className="account-person">
+                          <span className="account-avatar" aria-hidden="true">
+                            {initials(account)}
+                          </span>
+                          <span>
+                            <strong>{label(account)}</strong>
+                            {account.managedByEnv && (
+                              <small>Signs in with the shared password</small>
+                            )}
+                          </span>
                         </div>
-                      )}
-                    </td>
-                    <td>
-                      <select
-                        className="studio-input"
-                        aria-label={`Role of ${account.email ?? account.username}`}
-                        value={account.role}
-                        disabled={account.managedByEnv}
-                        onChange={(event) =>
-                          change(account, { role: event.target.value })
-                        }
-                      >
-                        {(Object.keys(ROLE_TEXT) as Role[]).map((value) => (
-                          <option key={value} value={value}>
-                            {value}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td>
-                      {account.status === 'invited'
-                        ? 'Invited, no password yet'
-                        : account.status === 'disabled'
-                          ? 'Disabled'
-                          : 'Active'}
-                    </td>
-                    <td className="account-row-actions">
-                      {!account.managedByEnv &&
-                        account.status !== 'disabled' && (
-                          <button
-                            type="button"
-                            className="studio-button"
-                            onClick={() => void issue(account)}
-                          >
-                            <KeyRound size={14} aria-hidden="true" />{' '}
-                            {account.status === 'invited'
-                              ? 'New invitation link'
-                              : 'Reset link'}
-                          </button>
-                        )}
-                      {!account.managedByEnv && (
-                        <button
-                          type="button"
-                          className="studio-button"
-                          onClick={() =>
-                            change(account, {
-                              disabled: account.status !== 'disabled',
-                            })
+                      </td>
+                      <td>
+                        <select
+                          className="studio-input account-role"
+                          aria-label={`Role of ${label(account)}`}
+                          value={account.role}
+                          disabled={account.managedByEnv}
+                          title={
+                            account.managedByEnv
+                              ? 'Set by the environment'
+                              : undefined
+                          }
+                          onChange={(event) =>
+                            change(account, { role: event.target.value })
                           }
                         >
-                          {account.status === 'disabled' ? 'Enable' : 'Disable'}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+                          {ROLES.map((entry) => (
+                            <option key={entry.role} value={entry.role}>
+                              {entry.title}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <span className={`badge ${status.badge}`}>
+                          {status.text}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="account-row-actions">
+                          {!account.managedByEnv &&
+                            account.status !== 'disabled' && (
+                              <button
+                                type="button"
+                                className="studio-button account-btn"
+                                onClick={() => void issue(account)}
+                              >
+                                <KeyRound size={13} aria-hidden="true" />
+                                {account.status === 'invited'
+                                  ? 'New link'
+                                  : 'Reset password'}
+                              </button>
+                            )}
+                          {!account.managedByEnv && (
+                            <button
+                              type="button"
+                              className="studio-button account-btn"
+                              onClick={() =>
+                                change(account, {
+                                  disabled: account.status !== 'disabled',
+                                })
+                              }
+                            >
+                              {account.status === 'disabled' ? (
+                                <UserCheck size={13} aria-hidden="true" />
+                              ) : (
+                                <UserX size={13} aria-hidden="true" />
+                              )}
+                              {account.status === 'disabled'
+                                ? 'Enable'
+                                : 'Disable'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {link && (
+                      <tr className="account-link-row">
+                        {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a cell, not a control: it holds the labelled ones */}
+                        <td colSpan={4}>
+                          <div className="account-link">
+                            <p>
+                              <strong>
+                                {link.kind === 'invite'
+                                  ? 'Invitation link'
+                                  : 'Password reset link'}
+                              </strong>{' '}
+                              for {label(account)}. Send it to them: it works
+                              once and expires{' '}
+                              {new Date(link.expiresAt).toLocaleString()}. It
+                              will not be shown again.
+                            </p>
+                            <div className="account-link-copy">
+                              <input
+                                className="studio-input mono"
+                                readOnly
+                                aria-label={`Link for ${label(account)}`}
+                                value={absolute(link.path)}
+                                onFocus={(event) =>
+                                  event.currentTarget.select()
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="studio-button primary account-btn"
+                                onClick={() => void copy(account, link)}
+                              >
+                                {copied === account.id ? (
+                                  <Check size={13} aria-hidden="true" />
+                                ) : (
+                                  <Copy size={13} aria-hidden="true" />
+                                )}
+                                {copied === account.id ? 'Copied' : 'Copy link'}
+                              </button>
+                              <button
+                                type="button"
+                                className="studio-button account-btn"
+                                aria-label="Hide link"
+                                title="Hide link"
+                                onClick={() =>
+                                  setLinks((current) =>
+                                    withoutKey(current, account.id),
+                                  )
+                                }
+                              >
+                                <X size={13} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
 
-          <section className="studio-card account-audit">
-            <h2>Recent changes</h2>
-            {audit.length === 0 ? (
-              <p className="studio-muted">Nothing yet.</p>
-            ) : (
-              <ul>
-                {audit.map((entry) => (
+      {isAdmin && (
+        <section className="account-section">
+          <h2>Recent changes</h2>
+          {audit.length === 0 ? (
+            <p className="studio-muted">Nothing yet.</p>
+          ) : (
+            <>
+              <ol className="account-audit">
+                {shownAudit.map((entry) => (
                   <li key={entry.id}>
-                    <time dateTime={entry.at}>
-                      {new Date(entry.at).toLocaleString()}
-                    </time>{' '}
-                    <strong>{entry.actor}</strong>{' '}
-                    {ACTION_TEXT[entry.action] ?? entry.action}{' '}
-                    <strong>{entry.target}</strong>
-                    {entry.action === 'account.role' &&
-                      `: ${String(entry.detail.from)} to ${String(entry.detail.to)}`}
+                    <time
+                      dateTime={entry.at}
+                      title={new Date(entry.at).toLocaleString()}
+                    >
+                      {ago(entry.at)}
+                    </time>
+                    <span>
+                      <strong>{entry.actor}</strong>{' '}
+                      {ACTION_TEXT[entry.action] ?? entry.action}{' '}
+                      <strong>{entry.target}</strong>
+                      {entry.action === 'account.role' &&
+                        `, from ${String(entry.detail.from)} to ${String(entry.detail.to)}`}
+                    </span>
                   </li>
                 ))}
-              </ul>
-            )}
-          </section>
-        </>
+              </ol>
+              {audit.length > 6 && (
+                <button
+                  type="button"
+                  className="studio-button account-btn"
+                  onClick={() => setShowAllAudit(!showAllAudit)}
+                >
+                  {showAllAudit ? 'Show fewer' : `Show all ${audit.length}`}
+                </button>
+              )}
+            </>
+          )}
+        </section>
       )}
     </main>
   );

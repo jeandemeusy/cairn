@@ -29,7 +29,14 @@ export const POST = route(async (request: Request) => {
   );
   return noStore(
     request,
-    { user: { username: principal.username, role: principal.role }, expiresAt },
+    {
+      user: {
+        username: principal.username,
+        email: principal.email,
+        role: principal.role,
+      },
+      expiresAt,
+    },
     200,
     { 'set-cookie': sessionCookie(token, expiresAt) },
   );

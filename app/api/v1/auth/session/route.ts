@@ -7,7 +7,11 @@ export const GET = route(async (request: Request) => {
   const principal = await optionalMember(request);
   return noStore(request, {
     user: principal
-      ? { username: principal.username, role: principal.role }
+      ? {
+          username: principal.username,
+          email: principal.email,
+          role: principal.role,
+        }
       : null,
   });
 });

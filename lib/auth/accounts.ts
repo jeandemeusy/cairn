@@ -426,6 +426,7 @@ export async function acceptLink(
       principal: {
         userId: link.user_id,
         username: link.username,
+        email: link.email,
         role: updated[0].role,
       },
       session,

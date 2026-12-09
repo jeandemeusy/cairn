@@ -336,15 +336,32 @@ export function Sidebar() {
             <ThemeSwitch />
           </div>
           {member === undefined ? null : member ? (
-            <button
-              type="button"
-              className="nav-link"
-              title="Sign out"
-              onClick={() => void signOut().then(() => router.refresh())}
-            >
-              <LogOut size={16} aria-hidden="true" />
-              <span>Sign out</span>
-            </button>
+            <>
+              <div
+                className="sidebar-who"
+                title={`Signed in as ${member.email ?? member.username} (${member.role})`}
+              >
+                <span className="sidebar-who-avatar" aria-hidden="true">
+                  {(member.email ?? member.username)
+                    .replace(/[^a-z0-9]/gi, '')
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </span>
+                <span className="sidebar-who-text">
+                  <strong>{member.email ?? 'Shared editor'}</strong>
+                  <small>{member.role}</small>
+                </span>
+              </div>
+              <button
+                type="button"
+                className="nav-link"
+                title="Sign out"
+                onClick={() => void signOut().then(() => router.refresh())}
+              >
+                <LogOut size={16} aria-hidden="true" />
+                <span>Sign out</span>
+              </button>
+            </>
           ) : (
             <Link
               className="nav-link"

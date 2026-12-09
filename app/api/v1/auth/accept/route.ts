@@ -32,7 +32,11 @@ export const POST = route(async (request: Request) => {
   return noStore(
     request,
     {
-      user: { username: principal.username, role: principal.role },
+      user: {
+        username: principal.username,
+        email: principal.email,
+        role: principal.role,
+      },
       expiresAt: session.expiresAt,
     },
     200,
