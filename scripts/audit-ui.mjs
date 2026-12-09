@@ -230,8 +230,14 @@ try {
   }
 } finally {
   ws.close();
+  const closed = new Promise((resolve) => proc.once('exit', resolve));
   proc.kill();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  await closed;
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  } catch {
+    // A temp directory the browser was still writing to; the OS clears it.
+  }
 }
 
 for (const note of notes) console.log(note);
