@@ -7256,6 +7256,55 @@ a.settings-card {
   color: var(--ink);
 }
 
+/* "Why slow?" beside the cost hint, and the plan it opens. */
+.advice-anchor {
+  position: relative;
+}
+
+.advice-trigger {
+  font-size: 12px;
+}
+
+.advice-trigger.warn {
+  background: var(--warn-halo);
+}
+
+.advice-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 8px;
+  width: min(420px, 90vw);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--tile-radius);
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.14);
+  font-size: 13px;
+  white-space: normal;
+}
+
+.advice-panel p,
+.advice-panel h4,
+.advice-panel ul,
+.advice-panel ol {
+  margin: 0;
+}
+
+.advice-panel h4 {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.advice-findings,
+.advice-steps {
+  display: grid;
+  gap: 8px;
+  padding-left: 18px;
+}
+
 .dashboard-refresh {
   flex: none;
 }

@@ -271,8 +271,10 @@ export type RunRequest = {
   /**
    * Returns the plan instead of the rows, one line per row. `analyze` runs the
    * query to measure it, inside the same read-only transaction and time limit.
+   * `json` is the plan as one JSON document in a single row, for reading by
+   * code; it never runs the query.
    */
-  explain?: 'plan' | 'analyze';
+  explain?: 'plan' | 'analyze' | 'json';
 };
 
 export type RunTracking = {
@@ -375,7 +377,7 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
     // only a query can be explained, never anything else.
     if (request.explain) {
       const plan: QueryConfig<BindValue[]> & { queryMode: 'extended' } = {
-        text: `EXPLAIN (${request.explain === 'analyze' ? 'ANALYZE, BUFFERS, ' : ''}FORMAT TEXT) SELECT * FROM (\n${text}\n) AS cairn_query`,
+        text: `EXPLAIN (${request.explain === 'analyze' ? 'ANALYZE, BUFFERS, ' : ''}FORMAT ${request.explain === 'json' ? 'JSON' : 'TEXT'}) SELECT * FROM (\n${text}\n) AS cairn_query`,
         values,
         queryMode: 'extended',
       };

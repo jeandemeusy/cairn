@@ -48,6 +48,7 @@ describe(
       versions: typeof import('../app/api/v1/queries/[slug]/versions/route');
       fork: typeof import('../app/api/v1/queries/[slug]/fork/route');
       run: typeof import('../app/api/v1/queries/[slug]/run/route');
+      advice: typeof import('../app/api/v1/queries/[slug]/advice/route');
       results: typeof import('../app/api/v1/queries/[slug]/results/route');
       adhoc: typeof import('../app/api/v1/run/route');
       lists: typeof import('../app/api/v1/lists/route');
@@ -101,6 +102,7 @@ describe(
         versions: await import('../app/api/v1/queries/[slug]/versions/route'),
         fork: await import('../app/api/v1/queries/[slug]/fork/route'),
         run: await import('../app/api/v1/queries/[slug]/run/route'),
+        advice: await import('../app/api/v1/queries/[slug]/advice/route'),
         results: await import('../app/api/v1/queries/[slug]/results/route'),
         adhoc: await import('../app/api/v1/run/route'),
         lists: await import('../app/api/v1/lists/route'),
@@ -600,6 +602,42 @@ describe(
           query: { current: { version: number } };
         };
         assert.equal(query.current.version, 1);
+      });
+
+      it('reads the plan of a saved query without running it', async () => {
+        const advise = (withCookie: boolean) =>
+          routes.advice.POST(
+            request('POST', '/api/v1/queries/client-redemptions/advice', {
+              ...(withCookie ? { cookie } : {}),
+              body: { network: 'jura' },
+            }),
+            context({ slug: 'client-redemptions' }),
+          );
+        assert.equal((await advise(false)).status, 401);
+
+        const response = await advise(true);
+        assert.equal(response.status, 200);
+        const advice = (await body(response)) as {
+          estimate: boolean;
+          network: string;
+          totalCost: number;
+          expensive: unknown[];
+          findings: unknown[];
+        };
+        assert.equal(advice.estimate, true);
+        assert.equal(advice.network, 'jura');
+        assert.ok(advice.totalCost > 0);
+        assert.ok(advice.expensive.length > 0 && advice.expensive.length <= 3);
+        assert.ok(Array.isArray(advice.findings));
+
+        // Only planned: nothing was stored for the query.
+        const db = await lib.app.appDb();
+        const { rows } = await db.query<{ count: string }>(
+          `SELECT count(*)::text AS count FROM query_results r
+             JOIN query_versions v ON v.id = r.query_version_id
+             JOIN queries q ON q.id = v.query_id WHERE q.slug = 'client-redemptions'`,
+        );
+        assert.equal(rows[0]?.count, '0');
       });
 
       it('reports a never-run result as pending, and never runs it on read', async () => {

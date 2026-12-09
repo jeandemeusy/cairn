@@ -207,7 +207,7 @@ export async function preview(
     query?: string;
     startedBy?: string;
     /** The plan rather than the rows; `analyze` runs it to measure. */
-    explain?: 'plan' | 'analyze';
+    explain?: 'plan' | 'analyze' | 'json';
     /** A draft fragment for editor-only tests. */
     resolve?: ResolveFragment;
   } = {},
