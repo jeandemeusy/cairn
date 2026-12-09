@@ -4284,6 +4284,28 @@ a.settings-card {
   font-size: 12px;
 }
 
+.variable-source {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--tile-radius);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.variable-source legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.var-input-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .allowed-networks legend {
   padding: 0 4px;
   font-weight: 600;
