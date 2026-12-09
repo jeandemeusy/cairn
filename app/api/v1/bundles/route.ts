@@ -16,12 +16,14 @@ export const GET = route(async (request: Request) => {
  * Imports a bundle, or brings one imported before up to date:
  *
  *   { "bundle": {…} | "url": "https://…", "digest": "…",
- *     "publish": false, "replace": false }
+ *     "publish": false, "replace": false, "keep": ["query:slug", …] }
  *
  * `digest` is the one /preview answered with, so what is installed is what
  * was reviewed. What the import creates is private unless `publish`;
  * `replace` overwrites same-named items from elsewhere and brings back
- * archived ones. Its queries are then run by the scheduler; charts read
+ * archived ones. `keep` lists the items (`kind:name`, as /preview names
+ * them) flagged `localEdit` that stay as they are here instead of taking the
+ * bundle's version. Its queries are then run by the scheduler; charts read
  * "pending" until their first results are stored.
  */
 export const POST = route(async (request: Request) => {
@@ -30,11 +32,21 @@ export const POST = route(async (request: Request) => {
   if (typeof body.digest !== 'string' || !body.digest) {
     throw badRequest('Preview the bundle first, and import with its digest');
   }
+  if (
+    body.keep !== undefined &&
+    !(
+      Array.isArray(body.keep) &&
+      body.keep.every((key) => typeof key === 'string')
+    )
+  ) {
+    throw badRequest('keep must be a list of "kind:name" strings');
+  }
   const bundle = await bundleFrom(body);
   const report = await installBundle(bundle, principal, {
     replace: body.replace === true,
     publish: body.publish === true,
     digest: body.digest,
+    keep: body.keep as string[] | undefined,
   });
   nudgeScheduler();
   return noStore(request, { report });

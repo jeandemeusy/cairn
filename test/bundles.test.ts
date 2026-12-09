@@ -31,7 +31,15 @@ const PASSWORD = 'correct horse battery staple';
 type Json = Record<string, unknown>;
 type Report = { created: string[]; updated: string[]; unchanged: string[] };
 type Plan = {
-  items: Array<{ kind: string; name: string; action: string; reason?: string }>;
+  items: Array<{
+    kind: string;
+    name: string;
+    action: string;
+    reason?: string;
+    localEdit?: boolean;
+    changes?: Array<{ field: string; before: string; after: string }>;
+    sql?: { before: string | null; after: string };
+  }>;
   conflicts: number;
 };
 type Retirement = {
@@ -57,6 +65,7 @@ describe(
       preview: typeof import('../app/api/v1/bundles/preview/route');
       exported: typeof import('../app/api/v1/dashboards/[slug]/bundle/route');
       queries: typeof import('../app/api/v1/queries/route');
+      versions: typeof import('../app/api/v1/queries/[slug]/versions/route');
       run: typeof import('../app/api/v1/queries/[slug]/run/route');
     };
     let lib: {
@@ -114,6 +123,7 @@ describe(
         preview: await import('../app/api/v1/bundles/preview/route'),
         exported: await import('../app/api/v1/dashboards/[slug]/bundle/route'),
         queries: await import('../app/api/v1/queries/route'),
+        versions: await import('../app/api/v1/queries/[slug]/versions/route'),
         run: await import('../app/api/v1/queries/[slug]/run/route'),
       };
       cookie = cookieFrom(
@@ -210,6 +220,19 @@ describe(
           ],
         ],
       );
+    });
+
+    it('plans the example bundle as all unchanged against itself', async () => {
+      const { plan } = await body<{ plan: Plan }>(
+        await post(routes.preview, '/api/v1/bundles/preview', {
+          bundle: example,
+        }),
+      );
+      assert.deepEqual(
+        plan.items.filter((item) => item.action !== 'unchanged'),
+        [],
+      );
+      assert.ok(plan.items.length > 0);
     });
 
     it('keeps what it imports private until published', async () => {
@@ -608,14 +631,14 @@ describe(
         }
         seen.add(query.slug);
       }
-      // Imported back, it is the same bundle: everything is an update.
+      // Imported back, it is the same bundle: nothing would change.
       const { plan } = await body<{ plan: Plan }>(
         await post(routes.preview, '/api/v1/bundles/preview', {
           bundle: exported,
         }),
       );
       assert.equal(plan.conflicts, 0);
-      assert.ok(plan.items.every((item) => item.action === 'update'));
+      assert.ok(plan.items.every((item) => item.action === 'unchanged'));
 
       const reader = await routes.exported.GET(
         request('GET', '/api/v1/dashboards/gnosis-vpn/bundle'),
@@ -807,6 +830,163 @@ describe(
         context({ name: 'other' }),
       );
       assert.equal(unauthorised.status, 401);
+    });
+
+    describe('update preview', () => {
+      const demo = (sql: string, extra: Json = {}) => ({
+        format: 'cairn-bundle',
+        version: 1,
+        name: 'demo',
+        title: 'Demo',
+        queries: [
+          { slug: 'demo-a', title: 'A', kind: 'query', sql },
+          { slug: 'demo-b', title: 'B', kind: 'query', sql: 'SELECT 2 AS two' },
+        ],
+        charts: [
+          {
+            key: 'a',
+            query: 'demo-a',
+            title: 'A chart',
+            type: 'table',
+            config: {},
+          },
+        ],
+        dashboards: [
+          {
+            slug: 'demo',
+            title: 'Demo',
+            widgets: [
+              { kind: 'visualization', chart: 'a', width: 6, height: 200 },
+            ],
+          },
+        ],
+        ...extra,
+      });
+      const plan = async (bundle: unknown, path = '/api/v1/bundles/preview') =>
+        (await body<{ plan: Plan }>(await post(routes.preview, path, { bundle })))
+          .plan;
+      const actions = (shown: Plan) =>
+        Object.fromEntries(
+          shown.items.map((item) => [`${item.kind}:${item.name}`, item.action]),
+        );
+
+      it('is all new on a first install, then all unchanged', async () => {
+        const first = await plan(demo('SELECT 1 AS one'));
+        assert.ok(first.items.every((item) => item.action === 'create'));
+        assert.equal((await install({ bundle: demo('SELECT 1 AS one') })).status, 200);
+        const again = await plan(demo('SELECT 1 AS one'));
+        assert.ok(again.items.every((item) => item.action === 'unchanged'));
+        assert.ok(again.items.every((item) => !item.localEdit));
+      });
+
+      it('shows a changed query and chart as updates, not local edits', async () => {
+        const changed = demo('SELECT 3 AS three');
+        changed.charts[0].title = 'Renamed';
+        const shown = await plan(changed);
+        assert.deepEqual(actions(shown), {
+          'query:demo-a': 'update',
+          'query:demo-b': 'unchanged',
+          'chart:a': 'update',
+          'dashboard:demo': 'unchanged',
+        });
+        const query = shown.items.find((item) => item.name === 'demo-a');
+        assert.deepEqual(query?.sql, {
+          before: 'SELECT 1 AS one',
+          after: 'SELECT 3 AS three',
+        });
+        assert.ok(shown.items.every((item) => !item.localEdit));
+        const chart = shown.items.find((item) => item.kind === 'chart');
+        assert.deepEqual(chart?.changes, [
+          { field: 'title', before: 'A chart', after: 'Renamed' },
+        ]);
+      });
+
+      it('flags a local edit, and keeps it when asked', async () => {
+        const saved = await routes.versions.POST(
+          request('POST', '/api/v1/queries/demo-a/versions', {
+            cookie,
+            body: { sql: 'SELECT 10 AS ten' },
+          }),
+          context({ slug: 'demo-a' }),
+        );
+        assert.ok(saved.status < 300);
+        const incoming = demo('SELECT 1 AS one');
+        const shown = await plan(incoming);
+        assert.equal(
+          shown.items.find((item) => item.name === 'demo-a')?.localEdit,
+          true,
+        );
+        assert.equal(shown.items.filter((item) => item.localEdit).length, 1);
+
+        // Keeping it leaves the editor's version; the rest is installed.
+        const kept = await post(routes.preview, '/api/v1/bundles/preview', {
+          bundle: incoming,
+        });
+        const { plan: previewed } = await body<{ plan: { digest: string } }>(
+          kept,
+        );
+        const refused = await post(routes.bundles, '/api/v1/bundles', {
+          bundle: incoming,
+          digest: previewed.digest,
+          keep: ['query:demo-b'],
+        });
+        assert.equal(refused.status, 400);
+        const done = await post(routes.bundles, '/api/v1/bundles', {
+          bundle: incoming,
+          digest: previewed.digest,
+          keep: ['query:demo-a'],
+        });
+        assert.equal(done.status, 200);
+        const { rows } = await (
+          await lib.app.appDb()
+        ).query<{ sql: string }>(
+          `SELECT v.sql FROM queries q JOIN query_versions v ON v.id = q.current_version_id
+           WHERE q.slug = 'demo-a'`,
+        );
+        assert.equal(rows[0].sql, 'SELECT 10 AS ten');
+        // Still a local edit next time, until it is overwritten.
+        const next = await plan(incoming);
+        assert.equal(
+          next.items.find((item) => item.name === 'demo-a')?.localEdit,
+          true,
+        );
+        assert.equal(
+          (await install({ bundle: incoming })).status,
+          200,
+        );
+        const after = await plan(incoming);
+        assert.ok(after.items.every((item) => item.action === 'unchanged'));
+      });
+
+      it('flags an edited chart and dashboard, and lists what the update drops', async () => {
+        const db = await lib.app.appDb();
+        await db.query(
+          `UPDATE visualizations SET title = 'Mine' WHERE seed_key = 'demo/a'`,
+        );
+        await db.query(`UPDATE dashboards SET description = 'mine' WHERE slug = 'demo'`);
+        const smaller = demo('SELECT 1 AS one');
+        smaller.queries = smaller.queries.filter((query) => query.slug === 'demo-a');
+        const shown = await plan(smaller);
+        assert.deepEqual(actions(shown), {
+          'query:demo-a': 'unchanged',
+          'chart:a': 'update',
+          'dashboard:demo': 'update',
+          'query:demo-b': 'archive',
+        });
+        assert.deepEqual(
+          shown.items.filter((item) => item.localEdit).map((item) => item.kind),
+          ['chart', 'dashboard'],
+        );
+      });
+
+      it('does not change anything when previewing', async () => {
+        const { rows } = await (
+          await lib.app.appDb()
+        ).query<{ title: string }>(
+          `SELECT title FROM visualizations WHERE seed_key = 'demo/a'`,
+        );
+        assert.equal(rows[0].title, 'Mine');
+      });
     });
   },
 );
