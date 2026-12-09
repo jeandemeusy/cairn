@@ -86,10 +86,12 @@
   /* States. */
   --ok: #35ba75;
   --ok-halo: rgb(53 186 117 / 0.12);
+  --ok-ink: #237048;
   --warn: #d8a916;
   --warn-halo: rgb(216 169 22 / 0.12);
   --warn-ink: #5f4700;
   --danger: #b03a2e;
+  --danger-ink: var(--danger);
   --overlay: rgb(17 19 21 / 0.35);
 
   /* Faces: the system's own sans for text and figures alike. */
@@ -167,6 +169,7 @@
   --rule-text: rgb(255 255 255 / 0.4);
   --ok: #3ccf82;
   --ok-halo: rgb(60 207 130 / 0.14);
+  --ok-ink: var(--ok);
   --warn: #e3b52a;
   --warn-halo: rgb(227 181 42 / 0.14);
   --warn-ink: #f0d27a;
@@ -1003,7 +1006,7 @@ main {
   min-height: 180px;
   padding: 24px 32px;
   text-align: center;
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .tile-unavailable p {
@@ -1029,7 +1032,7 @@ main {
 }
 
 .tile-flag.failed {
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .tile-flag.partial {
@@ -1052,7 +1055,7 @@ main {
 }
 
 .metric-unavailable {
-  color: var(--danger);
+  color: var(--danger-ink);
   font-size: 11px;
   line-height: 1.5;
   margin: 0;
@@ -1176,6 +1179,7 @@ main {
   --warn-halo: rgb(255 138 0 / 0.25);
   --warn-ink: #000;
   --danger: #ff4d6d;
+  --danger-ink: #b0102e;
   --overlay: rgb(0 0 0 / 0.55);
 
   /* Faces: one heavy sans for everything large. */
@@ -1529,13 +1533,8 @@ main {
 }
 
 .tile-fresh.fresh {
-  background: rgb(46 139 87 / 0.1);
-  color: #237048;
-}
-
-:root[data-theme='dark']:not([data-style='neubrutal']) .tile-fresh.fresh {
   background: var(--ok-halo);
-  color: var(--ok);
+  color: var(--ok-ink);
 }
 
 .tile-fresh.stale {
@@ -1544,8 +1543,8 @@ main {
 }
 
 .tile-fresh.failed {
-  background: rgb(192 57 43 / 0.1);
-  color: #b03a2e;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger-ink);
 }
 
 .tile-menu {
@@ -1664,7 +1663,7 @@ main {
 
 .tile-fresh.running {
   background: color-mix(in srgb, #4f509b 12%, transparent);
-  color: #3f408a;
+  color: var(--ink);
 }
 
 .tile-fresh.running svg,
