@@ -1017,14 +1017,95 @@ textarea.studio-input {
   padding-left: 0;
 }
 
-.list-placeholders {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
+/* Fragments, built-ins and lists: a section each, folded away when it is long
+   and one line to an entry, so the column reads as a list of names. */
+.side-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  cursor: pointer;
+  list-style: none;
 }
 
-.list-placeholders button {
-  overflow-wrap: anywhere;
+.side-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.side-section > summary::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.side-section[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.side-section > summary h2 {
+  margin: 0;
+}
+
+.side-section > summary .count {
+  color: var(--muted-3);
+  font-size: 10px;
+}
+
+.side-section .fragment-list {
+  margin-top: 6px;
+}
+
+.fragment-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.fragment-list li > button:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fragment-args {
+  margin-left: 2px;
+  color: var(--muted);
+}
+
+.list-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.list-parts {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.fragment-list .list-parts button {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 10px;
+}
+
+.fragment-list .list-parts button:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+  text-decoration: none;
 }
 
 .schema-list li {
