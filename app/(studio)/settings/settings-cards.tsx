@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpRight, Lock } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 
 import { LockedLink } from '../locked-link';
 import { useSession } from '../session';
@@ -25,7 +25,6 @@ export function SettingsCards() {
               <span className="item-card-kind">
                 {page.editorOnly ? 'Editors' : 'Everyone'}
               </span>
-              {locked && <Lock size={13} aria-hidden="true" />}
             </span>
             <strong className="settings-card-title">{page.title}</strong>
             <span className="item-card-text">{page.text}</span>
