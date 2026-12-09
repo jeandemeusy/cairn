@@ -1690,10 +1690,20 @@ main {
   transition: opacity 240ms ease;
 }
 
+/* No movement beyond the slow busy spinner: the move and drop highlights,
+   menu and drawer transitions, and the pulses all settle at once. */
 @media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+
   .tile-fresh.running svg,
   .tile-fresh.updating svg {
-    animation-duration: 2.4s;
+    animation: tile-spin 2.4s linear infinite !important;
   }
 }
 

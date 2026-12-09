@@ -94,6 +94,10 @@ type EditAction =
   | { type: 'undo' }
   | { type: 'redo' };
 
+/** Smooth scrolling, unless the reader asked for less motion. */
+const scrollBehavior = (): ScrollBehavior =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
 function editHistory(state: EditHistory, action: EditAction): EditHistory {
   if (action.type === 'undo') {
     const previous = state.past.at(-1);
@@ -549,7 +553,7 @@ export function DashboardView({
   useEffect(() => {
     if (!added) return;
     const cell = document.querySelector(`[data-widget="${added}"]`);
-    cell?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    cell?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
     const timer = setTimeout(() => setAdded(null), 1600);
     return () => clearTimeout(timer);
   }, [added]);
@@ -1631,7 +1635,7 @@ export function DashboardView({
                 className="add-tile"
                 onClick={() => {
                   setPicking(true);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  window.scrollTo({ top: 0, behavior: scrollBehavior() });
                 }}
               >
                 <LayoutGrid size={20} aria-hidden="true" />
