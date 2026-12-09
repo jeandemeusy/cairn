@@ -1,0 +1,49 @@
+name: Refresh Nix hash on Renovate PRs
+
+# An npm update changes package-lock.json, which changes the fixed-output hash
+# in flake.nix. Renovate cannot run the refresh (the hosted app has no
+# post-upgrade tasks), so this does it and pushes the result to the PR branch.
+
+on:
+  pull_request:
+    paths:
+      - package-lock.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate-nix-hash-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    if: github.event.pull_request.user.login == 'renovate[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      # A push made with the default GITHUB_TOKEN does not start other
+      # workflows, so the checks would never run on the refreshed commit.
+      # RENOVATE_PUSH_TOKEN is a token with contents:write that is allowed to
+      # trigger them.
+      - name: Check out the PR branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+          token: ${{ secrets.RENOVATE_PUSH_TOKEN }}
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Refresh npmDepsHash
+        run: sh scripts/refresh-npm-deps-hash.sh
+
+      - name: Push the refreshed hash
+        run: |
+          if git diff --quiet -- flake.nix; then
+            echo "Hash already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(deps): refresh the nix npm deps hash" -- flake.nix
+          git push
