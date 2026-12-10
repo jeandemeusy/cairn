@@ -37,7 +37,8 @@ items only. With a token the endpoint reads what the token's account reads.
 - Reads count against the same per-address limit as the API
   (`CAIRN_READ_RATE_LIMIT`), and a token has its own budget of the same size
   across every address it is used from; over it the answer is `429`.
-- To turn it off, set `CAIRN_MCP=off`: the endpoint then answers `404`. The
+- To turn it off, set `CAIRN_MCP=off` (`false`, `0` and `no` work too): the
+  endpoint then answers `404`. The
   local server below is unaffected.
 
 ## Local (stdio)

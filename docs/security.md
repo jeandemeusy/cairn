@@ -101,7 +101,13 @@ the table in `lib/mcp/client.ts`, which a test checks against the tools.
   answer is cut at 60,000 characters. Each address and each token has the
   `CAIRN_READ_RATE_LIMIT` budget on this endpoint. An address the proxy did not
   report (see `CAIRN_TRUSTED_PROXIES`) is not limited per address.
-- **Off switch.** `CAIRN_MCP=off` answers `404`.
+- **Off switch.** `CAIRN_MCP=off` (or `false`, `0`, `no`) answers `404`.
+- **Headers.** A tool's read is made in process and carries only the
+  credential, the host and the client address header (the one
+  `CAIRN_CLIENT_IP_HEADER` names, or `X-Forwarded-For`). The cookie and every
+  other header of the caller are left behind.
+- **Errors.** A failure that is not a plain API answer (a tool that threw on its
+  own input) answers `Internal error`; its text stays in the server.
 - Answers are `Cache-Control: no-store` with `Vary: Authorization`.
 
 ## Embedded tiles

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { resolveRoute } from '../lib/mcp/client.ts';
+import { readHeaders, resolveRoute } from '../lib/mcp/client.ts';
 
 const source = readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'mcp', 'src', 'tools.ts'),
@@ -45,5 +45,36 @@ describe('mcp over http: in-process table', () => {
   it('decodes the parameters of a path', () => {
     assert.deepEqual(resolveRoute('/queries/a%20b/results')?.params, { slug: 'a b' });
     assert.deepEqual(resolveRoute('/visualizations/c1/data')?.params, { id: 'c1' });
+  });
+
+  it('forwards only the credential, the host and the address to a read', () => {
+    const from = new Request('https://cairn.test/mcp', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer cairn_t_x',
+        cookie: 'cairn_session=secret',
+        host: 'cairn.test',
+        'x-forwarded-for': '192.0.2.1',
+        'x-forwarded-host': 'evil.example',
+        'x-real-ip': '192.0.2.9',
+        'x-anything': 'injected',
+        origin: 'https://evil.example',
+      },
+    });
+    const kept = [...readHeaders(from).keys()].sort();
+    assert.deepEqual(kept, ['accept', 'authorization', 'host', 'x-forwarded-for']);
+  });
+
+  it('also forwards the address header that CAIRN_CLIENT_IP_HEADER names', () => {
+    process.env.CAIRN_CLIENT_IP_HEADER = 'X-Real-IP';
+    try {
+      const from = new Request('https://cairn.test/mcp', {
+        method: 'POST',
+        headers: { 'x-real-ip': '192.0.2.9', 'x-other': 'no' },
+      });
+      assert.deepEqual([...readHeaders(from).keys()].sort(), ['accept', 'x-real-ip']);
+    } finally {
+      delete process.env.CAIRN_CLIENT_IP_HEADER;
+    }
   });
 });

@@ -29,9 +29,9 @@ export const MAX_BODY_BYTES = 64 * 1024;
 
 const SERVER = { name: 'cairn', version: '0.1.0' };
 
-/** `CAIRN_MCP=off` takes the endpoint down. Read on every request. */
+/** `CAIRN_MCP=off` (or false, 0, no) takes the endpoint down. Read on every request. */
 export function enabled(): boolean {
-  return process.env.CAIRN_MCP?.trim().toLowerCase() !== 'off';
+  return !['off', 'false', '0', 'no'].includes(process.env.CAIRN_MCP?.trim().toLowerCase() ?? '');
 }
 
 const HEADERS = {
@@ -162,7 +162,11 @@ export async function handleMcp(request: Request): Promise<Response> {
       client: inProcessClient(request),
     });
     if (answer === null) return new Response(null, { status: 202, headers: HEADERS });
-    const code = (answer as { error?: { code?: number } }).error?.code;
+    const failed = (answer as { error?: { code?: number; message?: string } }).error;
+    // An unexpected failure (a tool that threw on its own input) keeps its text on the
+    // server: the caller may be anonymous and the text can name internals.
+    if (failed?.code === -32603) failed.message = 'Internal error';
+    const code = failed?.code;
     return reply(answer, code === -32700 || code === -32600 ? 400 : 200);
   } catch (error) {
     console.error('POST /mcp', error instanceof Error ? error.message : 'failed');

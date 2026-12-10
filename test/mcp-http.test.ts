@@ -388,6 +388,29 @@ describe(
       assert.equal((await rpc('ping', undefined)).status, 200);
     });
 
+    it('answers 404 for every off spelling and stays on for anything else', async () => {
+      try {
+        for (const value of ['off', 'OFF', 'false', '0', 'no', ' no ']) {
+          process.env.CAIRN_MCP = value;
+          assert.equal((await rpc('ping', undefined)).status, 404, value);
+        }
+        for (const value of ['on', '1', 'yes', '']) {
+          process.env.CAIRN_MCP = value;
+          assert.equal((await rpc('ping', undefined)).status, 200, value);
+        }
+      } finally {
+        delete process.env.CAIRN_MCP;
+      }
+    });
+
+    it('keeps the text of an unexpected failure from the caller', async () => {
+      // A lone surrogate makes the slug impossible to encode: the caller gets a plain error.
+      const { status, body } = await rpc('tools/call', { name: 'get_query', arguments: { slug: '\ud800' } });
+      assert.equal(status, 200);
+      const error = body!.error as Json;
+      assert.equal(error.message, 'Internal error');
+    });
+
     it('never puts a token in an answer, even when a tool fails', async () => {
       const { secret } = await issue('viewer');
       const odd = await call('get_query', { slug: secret }, { bearer: secret });

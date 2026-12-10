@@ -50,24 +50,21 @@ export function resolveRoute(
   return null;
 }
 
-/** Headers of the caller's request that must not reach a read: no cookie, no body. */
-const DROPPED = [
-  'cookie',
-  'origin',
-  'content-type',
-  'content-length',
-  'content-encoding',
-  'transfer-encoding',
-  'accept',
-  'mcp-protocol-version',
-];
-
-/** The caller's headers for a read: the credential and address headers stay, the cookie never does. */
+/**
+ * The caller's headers for a read: only what a read route uses. The credential,
+ * the host and the address headers (the one CAIRN_CLIENT_IP_HEADER names, or
+ * X-Forwarded-For) stay; the cookie and every other header, whatever a caller
+ * sends, are left behind, so a route that starts reading some header cannot be
+ * fed one through this endpoint.
+ */
 export function readHeaders(from: Request): Headers {
-  const headers = new Headers(from.headers);
-  for (const name of DROPPED) headers.delete(name);
-  for (const name of Array.from(headers.keys())) {
-    if (name.startsWith('sec-fetch-')) headers.delete(name);
+  const keep = ['authorization', 'host', 'x-forwarded-for'];
+  const named = process.env.CAIRN_CLIENT_IP_HEADER?.trim().toLowerCase();
+  if (named) keep.push(named);
+  const headers = new Headers();
+  for (const name of keep) {
+    const value = from.headers.get(name);
+    if (value !== null) headers.set(name, value);
   }
   headers.set('accept', 'application/json');
   return headers;
@@ -90,38 +87,48 @@ export function inProcessClient(caller: Request): Client {
   const origin = new URL(caller.url).origin;
   return {
     async get(path: string, params: Params = {}) {
-      const found = resolveRoute(path);
-      if (!found) {
-        throw new Error(`No in-process route for ${path.split('?')[0]}`);
-      }
-      const url = new URL(`/api/v1${path}`, origin);
-      for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined) url.searchParams.set(key, String(value));
-      }
-      const { GET } = await found.load();
-      const response = await GET(
-        new Request(url, { method: 'GET', headers: new Headers(headers) }),
-        { params: Promise.resolve(found.params) } as never,
-      );
-      const text = await response.text();
-      let body: unknown = null;
       try {
-        body = text ? JSON.parse(text) : null;
-      } catch {
-        // Not JSON: the status says enough.
+        return await read(path, params);
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        // Whatever else went wrong stays on the server: the caller may be anonymous.
+        throw new ApiError(500, 'Internal error');
       }
-      if (response.ok) return body;
-      if (response.status === 401) {
-        throw new ApiError(401, 'The API token is invalid, revoked or expired. Create a new one in Cairn (Settings, API tokens).');
-      }
-      if (response.status === 404) {
-        throw new ApiError(404, `${messageOf(body, 'Not found')}. It does not exist, or it is not readable by this caller.`);
-      }
-      if (response.status === 429) {
-        const wait = response.headers.get('retry-after');
-        throw new ApiError(429, `Cairn is rate limiting reads${wait ? `; retry in ${wait} s` : ''}.`);
-      }
-      throw new ApiError(response.status, messageOf(body, `Cairn answered ${response.status}`));
     },
   };
+
+  async function read(path: string, params: Params): Promise<unknown> {
+    const found = resolveRoute(path);
+    if (!found) {
+      throw new Error(`No in-process route for ${path.split('?')[0]}`);
+    }
+    const url = new URL(`/api/v1${path}`, origin);
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
+    }
+    const { GET } = await found.load();
+    const response = await GET(
+      new Request(url, { method: 'GET', headers: new Headers(headers) }),
+      { params: Promise.resolve(found.params) } as never,
+    );
+    const text = await response.text();
+    let body: unknown = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      // Not JSON: the status says enough.
+    }
+    if (response.ok) return body;
+    if (response.status === 401) {
+      throw new ApiError(401, 'The API token is invalid, revoked or expired. Create a new one in Cairn (Settings, API tokens).');
+    }
+    if (response.status === 404) {
+      throw new ApiError(404, `${messageOf(body, 'Not found')}. It does not exist, or it is not readable by this caller.`);
+    }
+    if (response.status === 429) {
+      const wait = response.headers.get('retry-after');
+      throw new ApiError(429, `Cairn is rate limiting reads${wait ? `; retry in ${wait} s` : ''}.`);
+    }
+    throw new ApiError(response.status, messageOf(body, `Cairn answered ${response.status}`));
+  }
 }
