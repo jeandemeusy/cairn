@@ -30,6 +30,14 @@ function budget(): number {
 export function limitReader(request: Request): void {
   const address = clientIp(request);
   if (address === 'unknown') return;
+  limitKey(address);
+}
+
+/**
+ * Counts one request under any key, with the same budget and window as an
+ * address. The key is kept in memory, so it must not be a secret.
+ */
+export function limitKey(address: string): void {
   const now = Date.now();
   const recent = (hits.get(address) ?? []).filter(
     (at) => now - at < WINDOW_MS,
