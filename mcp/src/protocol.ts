@@ -28,7 +28,7 @@ export class ArgumentError extends Error {
 export const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 export const INSTRUCTIONS =
-  'Read-only access to the public data of a Cairn instance: queries, their stored results, charts, dashboards and the lineage between them. Only what an anonymous visitor can read is visible; private items answer "not found". Nothing here runs SQL or changes anything.';
+  'Read-only access to the data of a Cairn instance: queries, their stored results, charts, dashboards and the lineage between them. Without an API token only what an anonymous visitor can read is visible; with one, what the account that owns the token can read. Items outside that answer "not found". Nothing here runs SQL or changes anything.';
 
 type Request = {
   jsonrpc?: unknown;

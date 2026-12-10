@@ -5,9 +5,11 @@ A small [Model Context Protocol](https://modelcontextprotocol.io) server in
 there are, what a chart shows now, which SQL produced it, and what reads what.
 
 It is read-only by construction. It talks to Cairn only through the
-[public API](./api.md), with GET requests and no credentials, so it sees what an
-anonymous visitor sees. `public` and `unlisted` items are readable; `private`
-ones answer "not found". It runs no SQL and changes nothing.
+[API](./api.md), with GET requests. Without a token it sees what an anonymous
+visitor sees: `public` and `unlisted` items are readable, `private` ones answer
+"not found". With a read-only [API token](./api.md#api-tokens) it sees what the
+token's account sees, private items included. It runs no SQL and changes
+nothing; Cairn refuses a token on anything but a read.
 
 ## Running it
 
@@ -25,6 +27,24 @@ claude mcp add cairn --env CAIRN_URL=https://cairn.example.org -- node /path/to/
 ```
 
 Other clients take the same command and environment in their own settings.
+
+### Reading private items
+
+Set `CAIRN_TOKEN` to a read-only API token (it starts with `cairn_t_`). Create
+one in Cairn under Settings, API tokens. The server exits at start if the value
+does not look like a token or when `CAIRN_URL` is plain http to another
+machine (a token is only sent over https, or to localhost), and without it
+behaves as before.
+
+```bash
+claude mcp add cairn --env CAIRN_URL=https://cairn.example.org --env CAIRN_TOKEN=cairn_t_... -- node /path/to/cairn/mcp/src/main.ts
+```
+
+The token is a password for the account that owns it. Keep it out of your shell
+history (set it from a password manager or an unsaved prompt) and out of any
+config file that is committed to a repository. The server sends it only in the
+`Authorization` header and never prints it. If it is invalid, revoked or
+expired, tools answer with an error saying so. Revoke it in Settings when done.
 
 ## Tools
 
@@ -48,8 +68,8 @@ An answer is cut at 60,000 characters.
 
 ## Limits
 
-- Private items are invisible. A chart on a private query answers with its
-  definition but no SQL, and says why.
-- Anonymous reads are rate limited by Cairn. The server reports the wait.
-- Access to private items needs a read-only [API token](./api.md#api-tokens),
-  which this server does not send yet.
+- Without a token, private items are invisible. With one, only what the
+  token's account can read is visible. A chart on a query that cannot be read
+  answers with its definition but no SQL, and says why.
+- Reads are rate limited by Cairn. The server reports the wait.
+- It only sends GET requests and runs no SQL, with or without a token.

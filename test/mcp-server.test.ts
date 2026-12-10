@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { createClient } from '../mcp/src/api.ts';
+import { createClient, parseToken } from '../mcp/src/api.ts';
 import { handleLine, SUPPORTED_VERSIONS, type Server } from '../mcp/src/protocol.ts';
 import { tools } from '../mcp/src/tools.ts';
 
@@ -76,7 +76,7 @@ const API: Record<string, [number, unknown]> = {
   ],
 };
 
-function fakeServer(): { server: Server; requests: { url: URL; init: RequestInit }[] } {
+function fakeServer(token?: string): { server: Server; requests: { url: URL; init: RequestInit }[] } {
   const requests: { url: URL; init: RequestInit }[] = [];
   const fetchImpl = (async (input: URL, init: RequestInit) => {
     requests.push({ url: new URL(input), init });
@@ -87,7 +87,7 @@ function fakeServer(): { server: Server; requests: { url: URL; init: RequestInit
     });
   }) as unknown as typeof fetch;
   return {
-    server: { name: 'cairn', version: 't', tools, client: createClient('https://cairn.test', fetchImpl) },
+    server: { name: 'cairn', version: 't', tools, client: createClient('https://cairn.test', fetchImpl, token) },
     requests,
   };
 }
@@ -258,6 +258,109 @@ describe('mcp client', () => {
     const result = await call(server, 'list_sources');
     assert.equal(result.isError, true);
     assert.match(result.text, /Could not reach https:\/\/cairn.test/);
+  });
+});
+
+const TOKEN = `cairn_t_${'a'.repeat(43)}`;
+
+describe('mcp api token', () => {
+  it('sends the bearer header exactly once per request when a token is set', async () => {
+    const { server, requests } = fakeServer(TOKEN);
+    await call(server, 'list_queries');
+    await call(server, 'get_chart_data', { id: 'c1' });
+    assert.ok(requests.length >= 2);
+    for (const { url, init } of requests) {
+      const headers = init.headers as Record<string, string>;
+      const auth = Object.entries(headers).filter(([name]) => name.toLowerCase() === 'authorization');
+      assert.deepEqual(auth, [['authorization', `Bearer ${TOKEN}`]], url.pathname);
+      assert.equal(init.method, 'GET');
+      assert.ok(!url.href.includes(TOKEN), 'not in the URL');
+    }
+  });
+
+  it('sends no Authorization header without a token', async () => {
+    const { server, requests } = fakeServer();
+    await call(server, 'list_queries');
+    for (const { init } of requests) {
+      const names = Object.keys(init.headers as object).map((name) => name.toLowerCase());
+      assert.ok(!names.includes('authorization'));
+    }
+  });
+
+  it('says the token is invalid on 401 and does not leak it', async () => {
+    const fetchImpl = (async () =>
+      new Response(`{"error":"Invalid API token. ${TOKEN}"}`, { status: 401 })) as unknown as typeof fetch;
+    const server: Server = { name: 'cairn', version: 't', tools, client: createClient('https://cairn.test', fetchImpl, TOKEN) };
+    const result = await call(server, 'list_queries');
+    assert.equal(result.isError, true);
+    assert.match(result.text, /invalid, revoked or expired/);
+    assert.doesNotMatch(result.text, /not found/i);
+    assert.ok(!result.text.includes(TOKEN));
+  });
+
+  it('keeps the token out of every tool result and error', async () => {
+    const { server } = fakeServer(TOKEN);
+    for (const tool of tools) {
+      for (const args of [{ slug: 'clients', id: 'c1', focus: 'query:clients' }, { slug: 'hidden', id: 'c2' }]) {
+        const result = await call(server, tool.name, args);
+        assert.ok(!result.text.includes(TOKEN), tool.name);
+      }
+    }
+    const failing = (async (input: URL) => {
+      throw new Error(`connect failed for ${input} with Bearer ${TOKEN}`);
+    }) as unknown as typeof fetch;
+    const broken: Server = { name: 'cairn', version: 't', tools, client: createClient('https://cairn.test', failing, TOKEN) };
+    const result = await call(broken, 'list_sources');
+    assert.equal(result.isError, true);
+    assert.ok(!result.text.includes(TOKEN));
+    const init = (await handleLine(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }), server)) as object;
+    assert.ok(!JSON.stringify(init).includes(TOKEN));
+  });
+
+  it('parses CAIRN_TOKEN: trims, allows none, rejects anything else without echoing it', () => {
+    assert.equal(parseToken(undefined), undefined);
+    assert.equal(parseToken('  '), undefined);
+    assert.equal(parseToken(`  ${TOKEN}\n`), TOKEN);
+    assert.throws(() => parseToken('hunter2-secret'), (error: Error) => !error.message.includes('hunter2-secret'));
+  });
+
+  it('keeps the token out of 404 and other error bodies that repeat it', async () => {
+    for (const status of [404, 500]) {
+      const fetchImpl = (async () =>
+        new Response(`{"error":"no such thing for ${TOKEN}"}`, { status })) as unknown as typeof fetch;
+      const server: Server = { name: 'cairn', version: 't', tools, client: createClient('https://cairn.test', fetchImpl, TOKEN) };
+      const result = await call(server, 'list_queries');
+      assert.equal(result.isError, true);
+      assert.ok(!result.text.includes(TOKEN), String(status));
+    }
+  });
+
+  it('accepts only a well-formed token, sent over https or to this machine', () => {
+    assert.equal(parseToken(` ${TOKEN}\n`, 'https://cairn.test'), TOKEN);
+    assert.equal(parseToken(TOKEN, 'http://localhost:3000'), TOKEN);
+    assert.equal(parseToken(undefined, 'http://cairn.test'), undefined);
+    assert.throws(() => parseToken(`${TOKEN}x`), /not a Cairn API token/);
+    assert.throws(() => parseToken(`${TOKEN.slice(0, -1)}!`), /not a Cairn API token/);
+    assert.throws(() => parseToken(TOKEN, 'http://cairn.test'), /only sent over https/);
+    for (const bad of [`${TOKEN}x`, TOKEN.slice(0, -1)]) {
+      try {
+        parseToken(bad);
+      } catch (error) {
+        assert.ok(!(error as Error).message.includes(bad));
+      }
+    }
+  });
+
+  it('refuses to start with a malformed CAIRN_TOKEN, without printing it', async () => {
+    const main = path.join(import.meta.dirname, '..', 'mcp', 'src', 'main.ts');
+    const env = { ...process.env, CAIRN_URL: 'http://127.0.0.1:1', CAIRN_TOKEN: 'not-a-token-value' };
+    const child = spawn(process.execPath, [main], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => (stderr += chunk));
+    const code = await new Promise((resolve) => child.on('close', resolve));
+    assert.equal(code, 1);
+    assert.match(stderr, /CAIRN_TOKEN/);
+    assert.ok(!stderr.includes('not-a-token-value'));
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * What the server offers: one tool per read of the public API. Every handler
+ * What the server offers: one tool per read of the API. Every handler
  * calls `client.get` and nothing else, so none can change anything.
  */
 import { ApiError } from './api.ts';
@@ -111,7 +111,7 @@ export const tools: Tool[] = [
   {
     name: 'list_queries',
     description:
-      'The public queries: slug, title, description, kind (query or fragment), how often it refreshes and when it last changed. Optionally filtered by text.',
+      'The readable queries: slug, title, description, kind (query or fragment), how often it refreshes and when it last changed. Optionally filtered by text.',
     inputSchema: {
       type: 'object',
       properties: { search: { type: 'string', description: 'Keep queries whose slug, title or description contains this.' } },
@@ -170,7 +170,7 @@ export const tools: Tool[] = [
   },
   {
     name: 'list_charts',
-    description: 'The charts of public queries: id, title, type and the slug of the query each reads. Optionally filtered by text.',
+    description: 'The charts of readable queries: id, title, type and the slug of the query each reads. Optionally filtered by text.',
     inputSchema: {
       type: 'object',
       properties: { search: { type: 'string', description: 'Keep charts whose title or query slug contains this.' } },
@@ -185,7 +185,7 @@ export const tools: Tool[] = [
   {
     name: 'get_chart',
     description:
-      'One chart: its definition and the SQL of the query it reads, so a figure can be traced to where it came from. The SQL is null when the query is not public.',
+      'One chart: its definition and the SQL of the query it reads, so a figure can be traced to where it came from. The SQL is null when the query is not readable.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The chart id from list_charts or get_dashboard.' } },
@@ -240,7 +240,7 @@ export const tools: Tool[] = [
   },
   {
     name: 'list_dashboards',
-    description: 'The public dashboards: slug, title, description and how many charts each has. Optionally filtered by text.',
+    description: 'The readable dashboards: slug, title, description and how many charts each has. Optionally filtered by text.',
     inputSchema: {
       type: 'object',
       properties: { search: { type: 'string', description: 'Keep dashboards whose slug, title or description contains this.' } },
