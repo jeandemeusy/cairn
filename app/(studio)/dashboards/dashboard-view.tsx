@@ -79,6 +79,7 @@ import { LockedButton } from '../locked-link';
 import { ShareButton } from '../share';
 import { ago } from '../time';
 import { SavedViews } from './saved-views';
+import { EmbedDialog } from './embed-dialog';
 import { IMAGE_ACCEPT, ImageTile, uploadImage } from './image-tile';
 import { TextTile } from './text-tile';
 
@@ -165,6 +166,8 @@ export function DashboardView({
   const [runs, setRuns] = useState<Map<string, RunState>>(() => new Map());
   const [networks, setNetworks] = useState<Network[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
+  // The chart whose embed links are being managed, for an editor.
+  const [embedding, setEmbedding] = useState<{ id: string; title: string } | null>(null);
   const [editing, setEditing] = useState(initialEditing);
   const [history, dispatchEdit] = useReducer(editHistory, { present: { draft: null, settings: null }, past: [], future: [] });
   const { draft, settings } = history.present;
@@ -1628,6 +1631,7 @@ export function DashboardView({
                   expanded={expanded}
                   onExpand={setExpanded}
                   onLink={link && !editing ? followLink : undefined}
+                  onEmbed={user && !editing ? setEmbedding : undefined}
                   busy={busyOf(widget)}
                 />
               </div>
@@ -1764,6 +1768,13 @@ export function DashboardView({
             </div>
           )}
         </aside>
+      )}
+      {embedding && (
+        <EmbedDialog
+          slug={slug}
+          chart={embedding}
+          onClose={() => setEmbedding(null)}
+        />
       )}
     </main>
   );

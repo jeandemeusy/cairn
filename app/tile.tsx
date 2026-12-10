@@ -22,6 +22,7 @@ import {
   Maximize,
   MoreHorizontal,
   Search,
+  Link2,
   X,
 } from 'lucide-react';
 
@@ -354,6 +355,8 @@ export type TileProps = {
    * with the freshness pill, rather than floating over the tile's corner.
    */
   menu?: boolean;
+  /** Adds "Embed…" to the menu: makes links that show this tile on another site. */
+  onEmbed?: () => void;
   expanded: string | null;
   onExpand: (id: string | null) => void;
 };
@@ -469,6 +472,7 @@ export function Tile({
   subtitle,
   freshness,
   menu = false,
+  onEmbed,
   expanded,
   onExpand,
 }: TileProps) {
@@ -582,6 +586,11 @@ export function Tile({
       <button type="button" onClick={() => onExpand(id)}>
         <Maximize size={14} aria-hidden="true" /> Enlarge
       </button>
+      {onEmbed && (
+        <button type="button" onClick={onEmbed}>
+          <Link2 size={14} aria-hidden="true" /> Embed…
+        </button>
+      )}
     </TileMenu>
   );
   const statusStrip =

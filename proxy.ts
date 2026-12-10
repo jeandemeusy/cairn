@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { frameAncestors } from './lib/embed/origins';
+
 /**
  * The Content-Security-Policy, with a fresh nonce for every request.
  *
@@ -20,7 +22,14 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const production = process.env.NODE_ENV === 'production';
 
-export function contentSecurityPolicy(nonce: string): string {
+/**
+ * `frameAncestors` is `'none'` for every page but the embed route, which gets
+ * the sites in `CAIRN_EMBED_ORIGINS` (see `lib/embed/origins.ts`).
+ */
+export function contentSecurityPolicy(
+  nonce: string,
+  frameAncestors = "'none'",
+): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${production ? '' : " 'unsafe-eval'"}`,
@@ -31,13 +40,16 @@ export function contentSecurityPolicy(nonce: string): string {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${frameAncestors}`,
   ].join('; ');
 }
 
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64');
-  const policy = contentSecurityPolicy(nonce);
+  const policy = contentSecurityPolicy(
+    nonce,
+    frameAncestors(request.nextUrl.pathname),
+  );
 
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);

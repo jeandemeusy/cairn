@@ -1,0 +1,31 @@
+/* A tile in a frame on another site: it fills the frame and nothing else shows. */
+
+/* The page's own background would show as a band around the card; the host's does instead. */
+html:has(.embed-root),
+body:has(.embed-root) {
+  background: transparent;
+}
+
+.embed-root {
+  height: 100dvh;
+  padding: 8px;
+  box-sizing: border-box;
+  background: transparent;
+}
+
+.embed-frame {
+  height: 100%;
+}
+
+.embed-frame > .chart-card {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+.embed-note {
+  margin: 0;
+  padding: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}

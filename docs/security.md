@@ -75,6 +75,10 @@ audited as `token.create` and `token.revoke`, and the secret is in no log or
 audit entry. A token sits in a header, so keep it out of URLs, shell history and
 shared logs.
 
+## Embedded tiles
+
+A link made under **Embed…** is a bearer secret for one chart, stored hashed and revocable (see [Embeds](./embeds.md)). Framing is allowed on `/embed/*` only, by default for any site and otherwise for the origins in `CAIRN_EMBED_ORIGINS` (`none` turns it off); everything else keeps `X-Frame-Options: DENY` and `frame-ancestors 'none'`. The link opens no API route and is not a session. Making and revoking links is for editors and is audited as `embed.create` and `embed.revoke`.
+
 ## Read-only, three times over
 
 Queries are stored, versioned and run by the application, against your data
