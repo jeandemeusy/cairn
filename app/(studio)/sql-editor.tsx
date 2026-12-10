@@ -70,6 +70,15 @@ type Props = {
 
 const LINE_HEIGHT = 20;
 const PADDING = 12;
+
+/**
+ * A height that fits `value`: every line, a spare one to type on, never less than
+ * `min` nor more than `max`. The editor can still be dragged taller.
+ */
+export function fitEditorHeight(value: string, min: number, max: number): number {
+  const lines = value.split('\n').length + 1;
+  return Math.min(max, Math.max(min, lines * LINE_HEIGHT + PADDING * 2 + 2));
+}
 const INDENT = '  ';
 const MAX_ITEMS = 12;
 const COALESCE_MS = 700;

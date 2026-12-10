@@ -1495,6 +1495,20 @@ main {
   margin-top: 0;
 }
 
+/* The query a chart comes from sits under its title, not run on after it, so a long
+   title wraps on its own and never pushes the subtitle around. */
+.chart-card.menu-mode .chart-title h3 .tile-subtitle {
+  display: block;
+  margin: 3px 0 0;
+  vertical-align: baseline;
+}
+
+/* The poster-sized title of the neubrutal look is for the page; in a tile it is
+   smaller, so a sentence-long chart title takes two lines instead of three. */
+[data-style='neubrutal'] .chart-card.menu-mode {
+  --tile-title-size: 19px;
+}
+
 .chart-card.menu-mode .tile-note {
   margin: 10px 0 0;
   padding: 0;
@@ -1515,7 +1529,13 @@ main {
   order: 0;
   display: flex;
   flex-wrap: wrap;
+  align-content: flex-start;
   gap: 0 6px;
+
+  /* Two lines reserved, so the figures of tiles side by side start at one height
+     whatever their titles are. */
+  min-height: 2.7em;
+  line-height: 1.35;
   overflow: visible;
   color: var(--ink);
   font-family: var(--font-sans);
@@ -1533,6 +1553,10 @@ main {
 .chart-card.menu-mode.metric > span .tile-subtitle {
   overflow: hidden;
   max-width: 100%;
+
+  /* The span's column gap spaces it from the title; a margin of its own would
+     indent it whenever it wraps onto a line by itself. */
+  margin-left: 0;
   font-size: 13px;
   text-overflow: ellipsis;
   vertical-align: 0;
@@ -1558,7 +1582,13 @@ main {
 
 /* The figure fits its tile: sized by the tile's width, never wrapped. */
 .chart-card.menu-mode.metric > strong {
-  margin-top: auto;
+  /* The figure takes the room between title and caption and sits in the middle of
+     it, so its size (which follows the tile's width) does not move it. */
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0;
   overflow: hidden;
   font-size: clamp(16px, 12cqi, 58px);
   line-height: 1.05;
@@ -1568,7 +1598,10 @@ main {
 }
 
 [data-style] .chart-card.menu-mode.metric > p {
-  margin: 4px 0 auto;
+  /* The caption hangs off the foot with room for two lines, so the figure above it
+     keeps one baseline across a row of tiles. */
+  min-height: 2.7em;
+  margin: 4px 0 0;
   padding: 0;
   color: var(--muted);
   font-size: 13px;
@@ -1623,10 +1656,10 @@ main {
 .tile-fresh {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
+  gap: 4px;
+  padding: 3px 8px;
   border-radius: var(--radius-pill);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1802,14 +1835,6 @@ main {
   .tile-fresh.running svg,
   .tile-fresh.updating svg {
     animation: tile-spin 2.4s linear infinite !important;
-  }
-}
-
-@container (max-width: 210px) {
-  .tile-fresh {
-    gap: 3px;
-    padding-inline: 5px;
-    font-size: 10px;
   }
 }
 

@@ -31,13 +31,14 @@ export function SettingsCards() {
                     ? 'Editors'
                     : 'Everyone'}
               </span>
+              <ArrowUpRight
+                className="settings-card-arrow"
+                size={15}
+                aria-hidden="true"
+              />
             </span>
             <strong className="settings-card-title">{page.title}</strong>
             <span className="item-card-text">{page.text}</span>
-            <span className="item-card-foot">
-              <span>{page.href.replace('/settings/', '')}</span>
-              <ArrowUpRight size={15} aria-hidden="true" />
-            </span>
           </LockedLink>
         );
       })}

@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
 import {
   Area,
@@ -260,6 +260,7 @@ const Cartesian = memo(function Cartesian({
   onSelect,
 }: VisualizationProps) {
   const palette = usePalette();
+  const gradientPrefix = useId().replace(/:/g, '');
   const fallback = (
     type === 'line' || type === 'area' ? type : 'bar'
   ) as SeriesMark;
@@ -299,6 +300,8 @@ const Cartesian = memo(function Cartesian({
     return <Missing message={shaped} height={height} />;
   const { xType } = shaped;
   const stacked = Boolean(options.stacked) || percent;
+  // A stacked area keeps a flat fill: a fade would show the layers through each other.
+  const gradient = palette.areaGradient && !stacked;
   const rightUsed = drawn.some((entry) => entry.axis === 'right');
 
   const xAt = index(columns, encoding.x);
@@ -456,7 +459,26 @@ const Cartesian = memo(function Cartesian({
             />
           }
         />
-        {drawn.map((entry) => {
+        {gradient && (
+          <defs>
+            {drawn.map((entry, index) =>
+              entry.mark === 'area' ? (
+                <linearGradient
+                  key={entry.key}
+                  id={`${gradientPrefix}-${index}`}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop offset="0%" stopColor={entry.color} stopOpacity={0.4} />
+                  <stop offset="100%" stopColor={entry.color} stopOpacity={0.02} />
+                </linearGradient>
+              ) : null,
+            )}
+          </defs>
+        )}
+        {drawn.map((entry, index) => {
           const common = {
             dataKey: entry.dataKey,
             name: entry.dataKey,
@@ -490,10 +512,11 @@ const Cartesian = memo(function Cartesian({
                 stackId={stacked ? `area-${entry.axis}` : undefined}
                 type={options.step ? 'stepAfter' : 'monotone'}
                 stroke={entry.color}
-                fill={entry.color}
-                fillOpacity={palette.areaOpacity}
+                fill={gradient ? `url(#${gradientPrefix}-${index})` : entry.color}
+                fillOpacity={gradient ? 1 : palette.areaOpacity}
                 strokeWidth={palette.lineWidth}
                 dot={false}
+                activeDot={{ r: 4, strokeWidth: 0 }}
               >
                 {valueLabel(entry)}
               </Area>
@@ -506,6 +529,7 @@ const Cartesian = memo(function Cartesian({
               stroke={entry.color}
               strokeWidth={palette.lineWidth}
               dot={false}
+              activeDot={{ r: 4, strokeWidth: 0 }}
               connectNulls
             >
               {valueLabel(entry)}

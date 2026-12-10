@@ -1452,6 +1452,7 @@ button.chip {
 
 .card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1462,6 +1463,7 @@ button.chip {
 .card-head h2 {
   margin: 0;
   font-size: 14px;
+  white-space: nowrap;
 }
 
 .card-tools {
@@ -3346,19 +3348,33 @@ a.landing-stat:hover > svg {
   padding-top: 22px;
 }
 
-/* Without a kind label the head holds only a badge and the star: they float
-   at the corner instead of taking a row above the title. */
-.item-card.no-kind > .item-card-head {
-  position: absolute;
-
-  /* Centred on the title's first line: 22px of padding, a 23px line, a 28px row. */
-  top: 19px;
-  right: 18px;
-  z-index: 1;
+/* Without a kind label the head holds only a badge, the controls and the star: they
+   share a row with the title, at its right corner. The title takes what is left and
+   wraps inside it, so a long one never runs under the badge. */
+.item-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
 }
 
-.item-card.no-kind h3 {
-  padding-right: 64px;
+.item-card-top > h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The badge is the rightmost of the group: the star and the folder menu, quiet until
+   hover, take the room to its left instead of leaving a gap at the corner. */
+.item-card-top > .item-card-head > .badge {
+  order: 1;
+}
+
+.item-card-top > .item-card-head {
+  position: relative;
+  z-index: 1;
+  flex: none;
+
+  /* Centred on the title's first line: a 23px line in a 28px row. */
+  margin: -2px -8px 0 0;
 }
 
 .item-card-kind {
@@ -3400,6 +3416,13 @@ a.landing-stat:hover > svg {
   line-height: 1.5;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+}
+
+.item-card-foot > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .item-card-foot {
@@ -3517,10 +3540,6 @@ a.landing-stat:hover > svg {
   outline-offset: -2px;
 }
 
-.item-card.no-kind.has-actions h3 {
-  padding-right: 96px;
-}
-
 @media (hover: none) {
   .item-card:not(:hover, :focus-within) .folder-menu {
     opacity: 1;
@@ -3563,8 +3582,28 @@ a.settings-card {
   line-height: 1.2;
 }
 
+.settings-card .item-card-text {
+  display: block;
+  overflow: visible;
+}
+
 .settings-card .item-card-head svg {
   color: var(--muted);
+}
+
+/* No footer rule: the arrow closes the head row, at the corner, and darkens on hover
+   like the one on the other cards. */
+.settings-card .item-card-head .settings-card-arrow {
+  margin-left: auto;
+  color: var(--muted-3);
+  transition:
+    color 140ms ease,
+    transform 140ms ease;
+}
+
+.settings-card:hover .item-card-head .settings-card-arrow {
+  color: var(--ink);
+  transform: translate(1px, -1px);
 }
 
 .settings-card.locked-control {
@@ -4018,7 +4057,7 @@ a.settings-card {
 }
 
 .dashboard-edit-hint {
-  margin: 8px 0 0;
+  margin: 12px 0 18px;
   color: var(--muted);
   font-size: 12px;
 }
@@ -4670,7 +4709,7 @@ a.settings-card {
 
 .dashboard-cell.is-compact > .chart-card.menu-mode.metric {
   gap: 2px;
-  padding: clamp(4px, 3cqi, 12px);
+  padding: 12px;
 }
 
 .dashboard-cell.is-compact > .chart-card.menu-mode.metric > span {
@@ -4678,6 +4717,7 @@ a.settings-card {
 }
 
 .dashboard-cell.is-compact > .chart-card.menu-mode.metric > p {
+  min-height: 0;
   flex-shrink: 0;
   overflow: visible;
   font-size: 11px;
@@ -4700,7 +4740,6 @@ a.settings-card {
 }
 
 .dashboard-cell > .chart-card.menu-mode.metric > p {
-  min-height: 0;
   overflow: auto;
   overflow-wrap: anywhere;
 }

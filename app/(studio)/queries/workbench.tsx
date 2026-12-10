@@ -58,6 +58,7 @@ import {
 } from './visualizations-panel';
 import {
   SqlEditor,
+  fitEditorHeight,
   type Completion,
   type SqlEditorHandle,
 } from '../sql-editor';
@@ -192,7 +193,7 @@ export function Workbench({
   const [menuOpen, setMenuOpen] = useState(false);
   const [runMenu, setRunMenu] = useState(false);
   const [dashboards, setDashboards] = useState<ChartHost[]>([]);
-  const schemaOpen = usePreference('cairn.workbench.schema', true);
+  const schemaOpen = usePreference('cairn.workbench.schema', false);
   const aboutOpen = usePreference('cairn.workbench.about', true);
   const [schemaResult, setSchemaResult] = useState<{ network: string; tables: SchemaTable[]; status: 'ready' | 'error' } | null>(null);
   const schemaNetwork = network === 'all' ? networks[0]?.id : network;
@@ -1218,12 +1219,18 @@ export function Workbench({
                   type="button"
                   className="tool labelled"
                   onClick={startExtract}
-                  title="Save the selected SQL as a reusable fragment"
+                  disabled={!selection.trim()}
+                  title={
+                    selection.trim()
+                      ? 'Save the selected SQL as a reusable fragment'
+                      : 'Select some SQL to save it as a reusable fragment'
+                  }
                 >
                   <Puzzle size={14} aria-hidden="true" />
                   Selection to fragment
                 </button>
               )}
+              {editor && !readOnly && <HelpTip topic="fragments" />}
               {!creating && (
                 <button
                   type="button"
@@ -1265,7 +1272,7 @@ export function Workbench({
             readOnly={readOnly}
             completions={completions}
             columns={columnsByTable}
-            height={readOnly ? 260 : 340}
+            height={fitEditorHeight(draft.sql, 160, readOnly ? 320 : 480)}
           />
           <div className="editor-foot">
             {runnable.length > 1 || network !== 'all' ? (
@@ -1553,6 +1560,7 @@ export function Workbench({
                       <button
                         type="button"
                         aria-pressed={resultMode === 'stored'}
+                        title="The rows kept from the last stored run: what charts and dashboards read"
                         onClick={() => setResultMode('stored')}
                       >
                         Stored result
@@ -1560,6 +1568,7 @@ export function Workbench({
                       <button
                         type="button"
                         aria-pressed={resultMode === 'preview'}
+                        title="A fresh run of the SQL as it is now; nothing is stored"
                         onClick={() => setResultMode('preview')}
                       >
                         Preview
