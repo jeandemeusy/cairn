@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Lock, Plus } from 'lucide-react';
 
 import { api, ApiError, type QuerySummary } from '../api';
 import { LockedLink } from '../locked-link';
@@ -16,6 +16,9 @@ function age(iso: string): string {
   if (hours < 48) return `${hours} h ago`;
   return new Date(iso).toLocaleDateString();
 }
+
+const FRAGMENT_HINT =
+  'SQL saved to be reused by other queries, standing in for a table or a value.';
 
 function every(seconds: number | null): string {
   if (!seconds) return '—';
@@ -43,6 +46,13 @@ export function QueryList() {
       .catch((failure: ApiError) => setError(failure));
     // The session decides what the list holds, so it is re-read on sign-in.
   }, [user, archived]);
+
+  // The visibility column says something only when the list holds more than one
+  // level; when everything is private, a pill on every row is noise.
+  const mixed = useMemo(
+    () => new Set((queries ?? []).map((query) => query.visibility)).size > 1,
+    [queries],
+  );
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -129,7 +139,6 @@ export function QueryList() {
             <tr>
               <th scope="col">Title</th>
               <th scope="col">Kind</th>
-              <th scope="col">Visibility</th>
               <th scope="col">Refresh</th>
               <th scope="col">Version</th>
               <th scope="col">Updated</th>
@@ -140,21 +149,26 @@ export function QueryList() {
               <tr key={query.id} className={query.archivedAt ? 'archived' : ''}>
                 <td>
                   <Link href={`/queries/${query.slug}`}>
-                    <strong>{query.title}</strong>
+                    <strong>
+                      {query.title}
+                      {mixed && query.visibility === 'private' && (
+                        <span className="private-mark" title="Private">
+                          <Lock size={13} aria-hidden="true" />
+                          <span className="sr-only">Private</span>
+                        </span>
+                      )}
+                    </strong>
                     <small>{query.slug}</small>
                   </Link>
                   {query.description && (
                     <p className="studio-muted">{query.description}</p>
                   )}
                 </td>
-                <td className="quiet-cell">{query.kind}</td>
-                <td className="badges">
-                  <span className={`badge ${query.visibility}`}>
-                    {query.visibility}
-                  </span>
-                  {query.official && (
-                    <span className="badge official">official</span>
-                  )}
+                <td
+                  className="quiet-cell"
+                  title={query.kind === 'fragment' ? FRAGMENT_HINT : undefined}
+                >
+                  {query.kind}
                 </td>
                 <td>{every(query.refreshSeconds)}</td>
                 <td>{query.version ? `v${query.version}` : '—'}</td>

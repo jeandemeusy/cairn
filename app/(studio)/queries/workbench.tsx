@@ -30,6 +30,7 @@ import {
   Timer,
   Wand2,
   WandSparkles,
+  WrapText,
 } from 'lucide-react';
 import {
   api,
@@ -140,6 +141,9 @@ function initialTabOf(
   return { tab: 'results', mode: 'stored' };
 }
 
+const STALE_HINT =
+  'The query, or a fragment it uses, changed after this result was stored. Run it again to refresh it.';
+
 export function Workbench({
   slug,
   initialTab,
@@ -194,6 +198,7 @@ export function Workbench({
   const [runMenu, setRunMenu] = useState(false);
   const [dashboards, setDashboards] = useState<ChartHost[]>([]);
   const schemaOpen = usePreference('cairn.workbench.schema', false);
+  const wrapLines = usePreference('cairn.workbench.wrap', false);
   const aboutOpen = usePreference('cairn.workbench.about', true);
   const [schemaResult, setSchemaResult] = useState<{ network: string; tables: SchemaTable[]; status: 'ready' | 'error' } | null>(null);
   const schemaNetwork = network === 'all' ? networks[0]?.id : network;
@@ -1203,6 +1208,18 @@ export function Workbench({
                   Schema
                 </button>
               )}
+              {editor && (
+                <button
+                  type="button"
+                  className="tool"
+                  aria-pressed={wrapLines}
+                  title={wrapLines ? 'Scroll long lines sideways' : 'Wrap long lines'}
+                  aria-label="Wrap long lines"
+                  onClick={() => setPreference('cairn.workbench.wrap', !wrapLines)}
+                >
+                  <WrapText size={15} aria-hidden="true" />
+                </button>
+              )}
               {editor && !readOnly && (
                 <button
                   type="button"
@@ -1270,6 +1287,7 @@ export function Workbench({
             onFormat={format}
             onSelectionChange={setSelection}
             readOnly={readOnly}
+            wrap={wrapLines}
             completions={completions}
             columns={columnsByTable}
             height={fitEditorHeight(draft.sql, 160, readOnly ? 320 : 480)}
@@ -1584,7 +1602,11 @@ export function Workbench({
                         <span
                           key={entry.id}
                           className={`badge ${entry.status}${entry.stale ? ' warn' : ''}`}
-                          title={entry.lastAttempt?.error ?? undefined}
+                          title={
+                            [entry.stale ? STALE_HINT : null, entry.lastAttempt?.error]
+                              .filter(Boolean)
+                              .join(' — ') || undefined
+                          }
                         >
                           {entry.id}: {entry.status}
                           {entry.status === 'ready' &&

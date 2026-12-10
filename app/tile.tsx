@@ -581,24 +581,27 @@ export function Tile({
       </button>
     </TileMenu>
   );
+  const statusStrip =
+    flag || freshness ? (
+      <div className="tile-status">
+        {flag}
+        {freshness && <FreshnessPill freshness={freshness} />}
+      </div>
+    ) : null;
+  const metaActions = (
+    <div className="tile-meta-actions">
+      {className?.includes('table-card') && (
+        <button type="button" className="tile-expand" aria-label={`Enlarge ${title}`} title="Enlarge table" onClick={() => onExpand(id)}>
+          <Maximize size={14} aria-hidden="true" />
+        </button>
+      )}
+      {menuActions}
+    </div>
+  );
   const meta = (
     <div className="tile-meta">
-      {flag || freshness ? (
-        <div className="tile-status">
-          {flag}
-          {freshness && <FreshnessPill freshness={freshness} />}
-        </div>
-      ) : (
-        <span />
-      )}
-      <div className="tile-meta-actions">
-        {className?.includes('table-card') && (
-          <button type="button" className="tile-expand" aria-label={`Enlarge ${title}`} title="Enlarge table" onClick={() => onExpand(id)}>
-            <Maximize size={14} aria-hidden="true" />
-          </button>
-        )}
-        {menuActions}
-      </div>
+      {statusStrip ?? <span />}
+      {metaActions}
     </div>
   );
   const sub =
@@ -679,6 +682,9 @@ export function Tile({
           {!broken && note}
           {(search || footer || rowCount !== undefined) && (
             <div className="tile-foot">
+              {/* The pill is the foot's first item, in the bottom left corner as
+                  on every other tile; the row count and the filter follow it. */}
+              {menu && statusStrip}
               {rowCount !== undefined && (
                 <span className="tile-rows">
                   {new Intl.NumberFormat('en-US').format(rowCount)} rows
@@ -698,7 +704,7 @@ export function Tile({
               )}
               <div className="tile-foot-end">
                 {footer}
-                {actions}
+                {menu ? metaActions : actions}
               </div>
             </div>
           )}

@@ -134,7 +134,6 @@ export type QueryRecord = {
   description: string;
   kind: Kind;
   visibility: Visibility;
-  official: boolean;
   combine: Combine;
   /** The data sources it may run on; null leaves that to its dashboards. */
   networks: string[] | null;

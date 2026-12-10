@@ -440,7 +440,6 @@ export async function installBundle(
         : report.updated
       ).push(label);
     }
-    await updateQuery(query.slug, { official: true });
     await db.query(
       'UPDATE queries SET bundle = $2, installed_hash = $3 WHERE slug = $1',
       [
@@ -586,7 +585,7 @@ export async function installBundle(
       ),
     );
     await db.query(
-      'UPDATE dashboards SET official = TRUE, bundle = $2, installed_hash = $3 WHERE slug = $1',
+      'UPDATE dashboards SET bundle = $2, installed_hash = $3 WHERE slug = $1',
       [
         dashboard.slug,
         bundle.name,

@@ -18,7 +18,25 @@ export type SettingsPage = {
   adminOnly?: boolean;
 };
 
+/**
+ * In the order people reach for them: what is readable by everyone first, then
+ * monitoring, then the content that is configured, and administration last.
+ */
 export const SETTINGS_PAGES: SettingsPage[] = [
+  {
+    href: '/settings/lineage',
+    icon: Workflow,
+    title: 'Lineage',
+    text: 'What every chart is made from, and what would change with it: tables, fragments, queries, charts and dashboards, and how they read each other.',
+    editorOnly: false,
+  },
+  {
+    href: '/settings/runs',
+    icon: Activity,
+    title: 'Query health',
+    text: 'What is running now, how long each query takes to run, stale results and the dashboards they affect.',
+    editorOnly: true,
+  },
   {
     href: '/settings/lists',
     icon: ListChecks,
@@ -34,25 +52,11 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     editorOnly: true,
   },
   {
-    href: '/settings/runs',
-    icon: Activity,
-    title: 'Query health',
-    text: 'What is running now, how long each query takes to run, stale results and the dashboards they affect.',
-    editorOnly: true,
-  },
-  {
     href: '/settings/users',
     icon: Users,
     title: 'Users',
     text: 'Who may sign in and with which role: viewers read, editors edit, admins manage accounts. Add people by email and hand them a link to choose a password.',
     editorOnly: true,
     adminOnly: true,
-  },
-  {
-    href: '/settings/lineage',
-    icon: Workflow,
-    title: 'Lineage',
-    text: 'What every chart is made from, and what would change with it: tables, fragments, queries, charts and dashboards, and how they read each other.',
-    editorOnly: false,
   },
 ];

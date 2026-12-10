@@ -11,6 +11,7 @@ import {
 } from 'react';
 
 import { highlight } from './sql-highlight';
+import { caretCell, charsPerRow, rowsPerLine } from './sql-wrap';
 
 /**
  * A SQL editor without an editor dependency.
@@ -66,6 +67,8 @@ type Props = {
   columns?: Map<string, string[]>;
   label: string;
   height?: number;
+  /** Break long lines at the editor's edge instead of scrolling sideways. */
+  wrap?: boolean;
 };
 
 const LINE_HEIGHT = 20;
@@ -119,6 +122,7 @@ export function SqlEditor({
   columns,
   label,
   height = 320,
+  wrap = false,
 }: Props) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const painted = useRef<HTMLPreElement>(null);
@@ -133,15 +137,45 @@ export function SqlEditor({
   const escaped = useRef(false);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [charWidth, setCharWidth] = useState(8);
+  // The room a row has for text, the width of the textarea's own scrollbar (the
+  // painted copy has none and must wrap in the same room), and whether there is
+  // more to see to the right of a row that does not wrap.
+  const [textWidth, setTextWidth] = useState<number | null>(null);
+  const [scrollbar, setScrollbar] = useState(0);
+  const [more, setMore] = useState(false);
 
   const tokens = useMemo(() => highlight(value), [value]);
-  const lines = useMemo(() => value.split('\n').length, [value]);
+  const perRow = charsPerRow(wrap, textWidth, charWidth);
+  const rows = useMemo(() => rowsPerLine(value, perRow), [value, perRow]);
+  const perRowRef = useRef(perRow);
+  useEffect(() => {
+    perRowRef.current = perRow;
+  }, [perRow]);
 
   useLayoutEffect(() => {
     if (probe.current) {
       setCharWidth(probe.current.getBoundingClientRect().width / 20 || 8);
     }
   }, []);
+
+  const measure = useCallback(() => {
+    const field = textarea.current;
+    if (!field) return;
+    setTextWidth(field.clientWidth - 2 * PADDING);
+    setScrollbar(field.offsetWidth - field.clientWidth);
+    setMore(!wrap && field.scrollWidth > field.clientWidth + field.scrollLeft + 1);
+  }, [wrap]);
+
+  // The room changes with the editor's width, and the scrollbar comes and goes
+  // as the text grows past the editor's height.
+  useLayoutEffect(measure, [measure, value, height]);
+  useEffect(() => {
+    const field = textarea.current;
+    if (!field || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [measure]);
 
   // Changes made from outside (loading a version, inserting from the sidebar)
   // join the history, so Cmd+Z can take them back.
@@ -177,7 +211,8 @@ export function SqlEditor({
     if (gutter.current) {
       gutter.current.style.transform = `translateY(${-field.scrollTop}px)`;
     }
-  }, []);
+    setMore(!wrap && field.scrollWidth > field.clientWidth + field.scrollLeft + 1);
+  }, [wrap]);
 
   /** Every edit goes through here: it records history and moves the caret. */
   const edit = useCallback(
@@ -272,14 +307,13 @@ export function SqlEditor({
         )
         .slice(0, MAX_ITEMS);
       if (!items.length) return setMenu(null);
-      const line = text.slice(0, caret).split('\n').length - 1;
-      const column = caret - lineStart(text, caret);
+      const { row, column } = caretCell(text, caret, perRowRef.current);
       setMenu({
         items,
         index: 0,
         from,
         to: caret,
-        top: PADDING + (line + 1) * LINE_HEIGHT - field.scrollTop + 2,
+        top: PADDING + (row + 1) * LINE_HEIGHT - field.scrollTop + 2,
         left: Math.max(0, PADDING + column * charWidth - field.scrollLeft - 8),
       });
     },
@@ -485,18 +519,27 @@ export function SqlEditor({
   const editorStyle = {
     '--sql-line-height': `${LINE_HEIGHT}px`,
     '--sql-padding': `${PADDING}px`,
+    '--sql-scrollbar': `${scrollbar}px`,
     height,
   } as React.CSSProperties;
 
   return (
-    <div className="sql-editor" style={editorStyle}>
+    <div
+      className={`sql-editor${wrap ? ' wraps' : ''}${more ? ' has-more' : ''}`}
+      style={editorStyle}
+    >
       <span ref={probe} className="sql-probe" aria-hidden="true">
         {'M'.repeat(20)}
       </span>
       <div className="sql-gutter" aria-hidden="true">
         <div ref={gutter}>
-          {Array.from({ length: lines }, (_, index) => (
-            <span key={index}>{index + 1}</span>
+          {rows.map((count, index) => (
+            <span
+              key={index}
+              style={count > 1 ? { height: count * LINE_HEIGHT } : undefined}
+            >
+              {index + 1}
+            </span>
           ))}
         </div>
       </div>
@@ -539,7 +582,7 @@ export function SqlEditor({
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"
-          wrap="off"
+          wrap={wrap ? 'soft' : 'off'}
           aria-autocomplete="list"
           aria-describedby="sql-completion-status"
         />
