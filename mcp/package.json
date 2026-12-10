@@ -1,0 +1,16 @@
+{
+  "name": "cairn-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A read-only MCP server for the public API of a Cairn instance",
+  "type": "module",
+  "bin": {
+    "cairn-mcp": "./src/main.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}
