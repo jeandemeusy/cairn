@@ -4,6 +4,7 @@ import { badRequest, notFound } from '@/lib/api/errors';
 import {
   integerParam,
   audienceFor,
+  readCache,
   route,
   suppliedFromSearch,
 } from '@/lib/api/handler';
@@ -73,11 +74,6 @@ export const GET = route(async (request: Request, context: Context) => {
   });
   if (!editor) page.networks = readerNetworks(page.networks);
   return json(request, page, {
-    headers: {
-      'cache-control':
-        query.visibility === 'private'
-          ? 'no-store'
-          : 'public, max-age=15, stale-while-revalidate=60',
-    },
+    headers: readCache(audience, query.visibility === 'private'),
   });
 });

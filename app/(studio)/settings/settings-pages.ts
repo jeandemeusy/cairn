@@ -1,5 +1,6 @@
 import {
   Activity,
+  KeyRound,
   ListChecks,
   Users,
   PackageOpen,
@@ -16,6 +17,8 @@ export type SettingsPage = {
   editorOnly: boolean;
   /** Only administrators; everyone else sees it locked. */
   adminOnly?: boolean;
+  /** Any signed-in account, viewers included; the public sees it locked. */
+  memberOnly?: boolean;
 };
 
 /**
@@ -29,6 +32,14 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     title: 'Lineage',
     text: 'What every chart is made from, and what would change with it: tables, fragments, queries, charts and dashboards, and how they read each other.',
     editorOnly: false,
+  },
+  {
+    href: '/settings/tokens',
+    icon: KeyRound,
+    title: 'API tokens',
+    text: 'Read-only tokens for scripts and other tools. A token reads what your account reads, and can change nothing.',
+    editorOnly: false,
+    memberOnly: true,
   },
   {
     href: '/settings/runs',

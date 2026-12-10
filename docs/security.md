@@ -58,6 +58,23 @@ requests from the app's own origin only; no framing), `nosniff`, a strict
 referrer policy, `Cross-Origin-Opener-Policy` and, in production, HSTS
 (`next.config.ts`).
 
+## API tokens
+
+A read-only token (see [API](./api.md#api-tokens)) is a bearer secret for one
+account, stored hashed and revocable. It reads what that account reads and is
+refused on every method but `GET` and `HEAD`, on the account and token routes
+and on the administrator routes, whoever owns it, so a leaked token cannot
+change anything or make another token. It is looked up on every request:
+disabling the account, changing its role, an end date or revoking it applies on
+the next one. Disabling an account, a password reset and a new environment
+password for the super admin revoke every token the account held, so taking an
+account back also takes back what was made from it. An account holds at most 25
+active tokens. Token requests are not rate limited, as signed-in sessions are
+not. Making and revoking are
+audited as `token.create` and `token.revoke`, and the secret is in no log or
+audit entry. A token sits in a header, so keep it out of URLs, shell history and
+shared logs.
+
 ## Read-only, three times over
 
 Queries are stored, versioned and run by the application, against your data

@@ -1,6 +1,11 @@
 import { limitReader } from '@/lib/api/rate-limit';
 import { badRequest, notFound } from '@/lib/api/errors';
-import { audienceFor, route, varsFromSearch } from '@/lib/api/handler';
+import {
+  audienceFor,
+  readCache,
+  route,
+  varsFromSearch,
+} from '@/lib/api/handler';
 import { json } from '@/lib/http';
 import { dashboardTargets, resolveVariables } from '@/lib/viz/dashboard-data';
 import { requireDashboard } from '@/lib/viz/store';
@@ -35,11 +40,6 @@ export const GET = route(async (request: Request, context: Context) => {
     audience,
   );
   return json(request, result, {
-    headers: {
-      'cache-control':
-        dashboard.visibility === 'private'
-          ? 'no-store'
-          : 'public, max-age=15, stale-while-revalidate=60',
-    },
+    headers: readCache(audience, dashboard.visibility === 'private'),
   });
 });

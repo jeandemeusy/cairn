@@ -160,9 +160,27 @@ export async function requireEditor(request: Request): Promise<Principal> {
   return principal;
 }
 
+/**
+ * A signed-in account of any role, by session: for what an account does about
+ * itself, such as its tokens. An API token is refused, so a leaked one cannot
+ * make another.
+ */
+export async function requireSession(request: Request): Promise<Principal> {
+  assertSameOrigin(request);
+  const principal = await currentPrincipal(request);
+  if (!principal) throw new HttpError(401, 'Sign in first.');
+  if (principal.viaToken) {
+    throw new HttpError(403, 'Sign in with a session to do this, not a token.');
+  }
+  return principal;
+}
+
 /** The administrator guard: whoever manages the accounts. */
 export async function requireAdmin(request: Request): Promise<Principal> {
   const principal = await requireEditor(request);
+  if (principal.viaToken) {
+    throw new HttpError(403, 'Sign in with a session to do this, not a token.');
+  }
   if (principal.role !== 'admin') {
     throw new HttpError(403, 'Only an administrator can do this.');
   }
@@ -176,7 +194,11 @@ export async function requireAdmin(request: Request): Promise<Principal> {
 export async function optionalMember(
   request: Request,
 ): Promise<Principal | null> {
-  return currentPrincipal(request).catch(() => null);
+  return currentPrincipal(request).catch((error: unknown) => {
+    // A token that is wrong or misused is an answer, not a signed-out caller.
+    if (error instanceof HttpError) throw error;
+    return null;
+  });
 }
 
 /**
@@ -189,6 +211,27 @@ export async function optionalEditor(
 ): Promise<Principal | null> {
   const principal = await optionalMember(request);
   return principal && canEdit(principal) ? principal : null;
+}
+
+/**
+ * Cache headers for a read whose body depends on who asked.
+ *
+ * Only an answer for the public may be shared: it is the same for everyone. A
+ * signed-in reader, by cookie or by token, gets more (private tiles, failure
+ * detail), so their answer is never stored by a shared cache; and an item that
+ * is private is not stored at all. `Vary` says what the answer depends on.
+ */
+export function readCache(
+  audience: Audience,
+  restricted: boolean,
+): Record<string, string> {
+  const vary = 'Authorization, Cookie';
+  if (restricted) return { 'cache-control': 'no-store', vary };
+  if (audience !== 'public') return { 'cache-control': 'private, no-store', vary };
+  return {
+    'cache-control': 'public, max-age=15, stale-while-revalidate=60',
+    vary,
+  };
 }
 
 /**

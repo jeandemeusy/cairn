@@ -310,7 +310,9 @@ export function Sidebar() {
                         locked={
                           page.adminOnly
                             ? member?.role !== 'admin'
-                            : page.editorOnly && user === null
+                            : page.memberOnly
+                              ? !member
+                              : page.editorOnly && user === null
                         }
                       />
                     </li>

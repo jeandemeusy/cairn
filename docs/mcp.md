@@ -51,5 +51,5 @@ An answer is cut at 60,000 characters.
 - Private items are invisible. A chart on a private query answers with its
   definition but no SQL, and says why.
 - Anonymous reads are rate limited by Cairn. The server reports the wait.
-- Access to private items needs read-only API tokens, which Cairn does not have
-  yet.
+- Access to private items needs a read-only [API token](./api.md#api-tokens),
+  which this server does not send yet.
