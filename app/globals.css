@@ -1483,7 +1483,7 @@ main {
 /* Chart and table tiles: a compact header, the plot, a quiet note. */
 .chart-card.menu-mode:not(.metric) {
   min-height: 0;
-  padding: 16px 20px 10px;
+  padding: 16px 20px 12px;
 }
 
 .chart-card.menu-mode .chart-title {
