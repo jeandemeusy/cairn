@@ -5817,6 +5817,8 @@ a.settings-card {
   margin: 0;
   padding: 28px 24px;
   color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 /* Search: the sidebar's field, and the palette it opens. */
@@ -8556,6 +8558,8 @@ a.settings-card {
 .token-empty {
   margin: 0;
   color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .token-empty code {
