@@ -4087,9 +4087,16 @@ a.settings-card {
 }
 
 .dashboard-edit-hint {
-  margin: 12px 0 18px;
+  margin: 0 0 20px;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Right under the toolbar it explains, not a paragraph of its own. */
+.edit-bar + .dashboard-edit-hint {
+  margin-top: -8px;
+  padding-inline: 14px;
 }
 
 .var-chip {
@@ -4742,7 +4749,7 @@ a.settings-card {
 
 .dashboard-cell.is-compact > .chart-card.menu-mode.metric {
   gap: 2px;
-  padding: 12px 16px;
+  padding: 12px 20px;
 }
 
 .dashboard-cell.is-compact > .chart-card.menu-mode.metric > span {
@@ -4750,12 +4757,13 @@ a.settings-card {
 }
 
 .dashboard-cell.is-compact > .chart-card.menu-mode.metric > p {
-  display: block;
+  /* One line, always the same room: a caption that wraps to one, two or three
+     lines must not move the footer of its tile. The rest is in the tooltip. */
   min-height: 0;
-  flex-shrink: 0;
-  overflow: visible;
-  -webkit-line-clamp: unset;
+  height: 1.35em;
+  margin-top: 2px;
   font-size: 11px;
+  -webkit-line-clamp: 1;
 }
 
 .dashboard-cell.is-compact .tile-meta {
@@ -5715,6 +5723,12 @@ a.settings-card {
 
 .query-table td.nowrap {
   white-space: nowrap;
+}
+
+.query-table .private-mark {
+  margin-left: 8px;
+  color: var(--muted);
+  vertical-align: -1px;
 }
 
 .badge.private {

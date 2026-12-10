@@ -1271,8 +1271,8 @@ export function DashboardView({
 
       {editing && (
         <p className="dashboard-edit-hint">
-          Hover a tile to move or resize it. Use the arrow keys on a handle for
-          precise changes.
+          Drag a tile to move it, or its edges to resize it. The arrow keys on a
+          handle make precise changes.
         </p>
       )}
 

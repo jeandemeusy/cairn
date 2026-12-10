@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Lock, Plus } from 'lucide-react';
 
 import { api, ApiError, type QuerySummary } from '../api';
 import { LockedLink } from '../locked-link';
@@ -139,7 +139,6 @@ export function QueryList() {
             <tr>
               <th scope="col">Title</th>
               <th scope="col">Kind</th>
-              {mixed && <th scope="col">Visibility</th>}
               <th scope="col">Refresh</th>
               <th scope="col">Version</th>
               <th scope="col">Updated</th>
@@ -150,7 +149,15 @@ export function QueryList() {
               <tr key={query.id} className={query.archivedAt ? 'archived' : ''}>
                 <td>
                   <Link href={`/queries/${query.slug}`}>
-                    <strong>{query.title}</strong>
+                    <strong>
+                      {query.title}
+                      {mixed && query.visibility === 'private' && (
+                        <span className="private-mark" title="Private">
+                          <Lock size={13} aria-hidden="true" />
+                          <span className="sr-only">Private</span>
+                        </span>
+                      )}
+                    </strong>
                     <small>{query.slug}</small>
                   </Link>
                   {query.description && (
@@ -163,13 +170,6 @@ export function QueryList() {
                 >
                   {query.kind}
                 </td>
-                {mixed && (
-                  <td className="badges">
-                    <span className={`badge ${query.visibility}`}>
-                      {query.visibility}
-                    </span>
-                  </td>
-                )}
                 <td>{every(query.refreshSeconds)}</td>
                 <td>{query.version ? `v${query.version}` : '—'}</td>
                 <td className="quiet-cell nowrap">{age(query.updatedAt)}</td>
