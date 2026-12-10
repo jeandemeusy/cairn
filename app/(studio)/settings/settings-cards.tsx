@@ -13,7 +13,9 @@ export function SettingsCards() {
       {SETTINGS_PAGES.map((page) => {
         const locked = page.adminOnly
           ? member?.role !== 'admin'
-          : page.editorOnly && user === null;
+          : page.memberOnly
+            ? !member
+            : page.editorOnly && user === null;
         return (
           <LockedLink
             key={page.href}
@@ -27,9 +29,11 @@ export function SettingsCards() {
               <span className="item-card-kind">
                 {page.adminOnly
                   ? 'Admins'
-                  : page.editorOnly
-                    ? 'Editors'
-                    : 'Everyone'}
+                  : page.memberOnly
+                    ? 'Signed in'
+                    : page.editorOnly
+                      ? 'Editors'
+                      : 'Everyone'}
               </span>
               <ArrowUpRight
                 className="settings-card-arrow"

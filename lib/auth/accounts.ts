@@ -6,6 +6,7 @@ import type { PoolClient } from 'pg';
 
 import { HttpError, badRequest, notFound } from '../api/errors';
 import { appDb, transaction } from '../db/app';
+import { revokeTokens } from './api-tokens';
 import { recordAudit, type Actor } from './audit';
 import { hashPassword } from './password';
 import {
@@ -303,6 +304,8 @@ export async function updateAccount(
       );
       if (disabled) {
         await client.query('DELETE FROM sessions WHERE user_id = $1', [id]);
+        // Enabling it again must not bring back what was made before.
+        await revokeTokens(client, id);
       }
       await recordAudit(
         client,
@@ -419,6 +422,8 @@ export async function acceptLink(
     await client.query('DELETE FROM sessions WHERE user_id = $1', [
       link.user_id,
     ]);
+    // A new password is how a stolen account is taken back: its tokens go too.
+    await revokeTokens(client, link.user_id);
     const label = link.email ?? link.username;
     await recordAudit(
       client,

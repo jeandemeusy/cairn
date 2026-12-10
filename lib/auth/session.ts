@@ -6,6 +6,7 @@ import type { PoolClient } from 'pg';
 
 import { HttpError } from '../api/errors';
 import { appDb } from '../db/app';
+import { bearerToken, principalForToken } from './api-tokens';
 import { parseHash, verifyNothing, verifyPassword } from './password';
 
 /**
@@ -28,6 +29,8 @@ export type Principal = {
   /** What they sign in with; none for the environment-managed account. */
   email: string | null;
   role: Role;
+  /** Acting through an API token, not a session: it may read and nothing else. */
+  viaToken?: boolean;
 };
 
 /** Whether the account may change stored state. A viewer may not. */
@@ -123,6 +126,15 @@ export async function syncEnvUsers(): Promise<void> {
       `${HASH_VARIABLES[0]} and ${HASH_VARIABLES[1]} are both set and differ: ${HASH_VARIABLES[0]} is used. Remove the old one.`,
     );
   }
+  // A new password for the account the environment manages ends its tokens, as
+  // a reset does for any other: that is how a stolen account is taken back.
+  await db.query(
+    `UPDATE api_tokens SET revoked_at = now()
+      WHERE revoked_at IS NULL AND user_id IN (
+        SELECT id FROM users
+         WHERE username = $1 AND managed_by_env AND password_hash IS DISTINCT FROM $2::text)`,
+    [DEFAULT_USERNAME, hash],
+  );
   await db.query(
     `INSERT INTO users (username, display_name, password_hash, role, managed_by_env, disabled_at)
      VALUES ($1, 'Super admin', $2, 'admin', TRUE, CASE WHEN $2::text IS NULL THEN now() END)
@@ -316,10 +328,21 @@ function readCookie(request: Request, name: string): string | null {
   return null;
 }
 
-/** The signed-in user, or null. Never throws for a missing or stale cookie. */
+/**
+ * The signed-in user, or null. Never throws for a missing or stale cookie.
+ *
+ * A request that carries `Authorization: Bearer` is an API token's, and only
+ * that: its cookie, if any, is not looked at, and a token that is wrong, or is
+ * used for anything but a read, is refused rather than treated as signed out.
+ */
 export async function currentPrincipal(
   request: Request,
 ): Promise<Principal | null> {
+  const bearer = bearerToken(request);
+  if (bearer !== null) {
+    await ensureEnvUsers();
+    return principalForToken(bearer, request);
+  }
   const token = readCookie(request, sessionCookieName());
   if (!token) return null;
   // A restart that unset the password must end its sessions before the first

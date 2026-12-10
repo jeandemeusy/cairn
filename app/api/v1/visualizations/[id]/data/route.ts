@@ -1,7 +1,12 @@
 import { seesEverything } from '@/lib/auth/audience';
 import { limitReader } from '@/lib/api/rate-limit';
 import { notFound } from '@/lib/api/errors';
-import { audienceFor, route, varsFromSearch } from '@/lib/api/handler';
+import {
+  audienceFor,
+  readCache,
+  route,
+  varsFromSearch,
+} from '@/lib/api/handler';
 import { forReader, readerNetworks } from '@/lib/api/reader';
 import { json } from '@/lib/http';
 import { visualizationData } from '@/lib/viz/dashboard-data';
@@ -36,11 +41,6 @@ export const GET = route(async (request: Request, context: Context) => {
   });
   if (!editor) data.networks = readerNetworks(data.networks);
   return json(request, data, {
-    headers: {
-      'cache-control':
-        visualization.queryVisibility === 'private'
-          ? 'no-store'
-          : 'public, max-age=15, stale-while-revalidate=60',
-    },
+    headers: readCache(audience, visualization.queryVisibility === 'private'),
   });
 });

@@ -177,12 +177,15 @@ export function request(
     cookie?: string;
     origin?: string | null;
     ip?: string;
+    /** An API token, sent as `Authorization: Bearer`. */
+    bearer?: string;
   } = {},
 ): Request {
   const headers = new Headers({ host: 'cairn.test' });
   if (options.body !== undefined)
     headers.set('content-type', 'application/json');
   if (options.cookie) headers.set('cookie', options.cookie);
+  if (options.bearer) headers.set('authorization', `Bearer ${options.bearer}`);
   if (options.origin !== null && method !== 'GET') {
     headers.set('origin', options.origin ?? 'https://cairn.test');
   }

@@ -6,9 +6,39 @@ Reads are public for `public` and `unlisted` queries; `private` ones answer 404
 unless signed in. Everything that runs SQL ad hoc or changes state requires a
 session.
 
+## API tokens
+
+A script or tool that is not a browser can read as a signed-in account with a
+read-only token. Any account makes its own under **Settings → API tokens**; the
+secret is shown once. Send it on every request:
+
+```
+curl -H "Authorization: Bearer cairn_t_…" https://cairn.example.org/api/v1/dashboards
+```
+
+A token reads what its account reads, private items included, and only that:
+
+- Any method but `GET` and `HEAD` answers `403`, so nothing changes and no SQL
+  runs, whoever owns the token.
+- Account, token and other administrator routes answer `403` too: sign in with a
+  session for those.
+- A token that is unknown, revoked, expired or whose account is disabled answers
+  `401`, the same for every reason. Revoking, disabling or demoting applies on
+  the next request.
+- Disabling an account, setting a new password through a reset link, and
+  changing the super admin's password in the environment all revoke every token
+  the account held, so enabling it again does not bring them back.
+- A request whose `Authorization: Bearer` value starts with `cairn_t_` is read as
+  that token alone; its cookie, if any, is ignored. Any other bearer value, such
+  as one an authenticating proxy adds, is left alone.
+- Answers made for a signed-in reader, by token or by cookie, are sent
+  `Cache-Control: private, no-store`, with `Vary: Authorization, Cookie`, so a
+  shared cache never keeps them. Only answers for the public are `public`.
+
 | Route | |
 |---|---|
 | `POST /api/v1/auth/login` `{password}` · `POST /api/v1/auth/logout` · `GET /api/v1/auth/session` | Sign in and out. |
+| `GET·POST /api/v1/auth/tokens` `{label?, expiresInDays?}` · `DELETE /api/v1/auth/tokens/:id` | The signed-in account's own API tokens: list, make (the secret is in the answer once), revoke. By session only. |
 | `GET /api/v1/networks` | Data source ids and labels. |
 | `GET·POST /api/v1/lists` · `PATCH·DELETE /api/v1/lists/:name` · `POST /api/v1/lists/:name/values` · `DELETE …/values/:id` | Lists and their values. Editors only. |
 | `GET /api/v1/schema?network=` | Tables and columns the source's role can read. |
