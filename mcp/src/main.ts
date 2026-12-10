@@ -4,12 +4,14 @@
  *
  *   CAIRN_URL=https://cairn.example.org node mcp/src/main.ts
  *
- * It reads the instance's public API and nothing else: no credentials are sent,
- * so private queries, charts and dashboards are not visible to it.
+ * It reads the instance's JSON API with GET requests and nothing else. Without
+ * CAIRN_TOKEN it sends no credentials and sees what an anonymous visitor sees.
+ * With a read-only API token (cairn_t_...) it sees what the token's account
+ * sees, private items included. The token is never printed.
  */
 import { createInterface } from 'node:readline';
 
-import { createClient } from './api.ts';
+import { createClient, parseToken } from './api.ts';
 import { handleLine } from './protocol.ts';
 import { tools } from './tools.ts';
 
@@ -25,7 +27,15 @@ try {
   process.exit(1);
 }
 
-const server = { name: 'cairn', version: '0.1.0', tools, client: createClient(url) };
+let token: string | undefined;
+try {
+  token = parseToken(process.env.CAIRN_TOKEN, url);
+} catch (error) {
+  process.stderr.write(`${(error as Error).message}\n`);
+  process.exit(1);
+}
+
+const server = { name: 'cairn', version: '0.1.0', tools, client: createClient(url, fetch, token) };
 
 const lines = createInterface({ input: process.stdin });
 let pending = 0;
