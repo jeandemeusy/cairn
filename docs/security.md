@@ -1,13 +1,15 @@
 # Security
 
-The editor password, sessions and the proxy in front, and how Cairn keeps its queries read-only.
+The super admin password, sessions and the proxy in front, and how Cairn keeps its queries read-only.
 
 ## Editing, sessions and the proxy
 
 Signing in takes one password, which lets you edit: `npm run hash-password` prints the hash
-to put in `CAIRN_EDITOR_PASSWORD_HASH`; the password itself is never stored.
-Changing the variable and restarting rotates it; unsetting it disables editing
-and ends every session. Underneath it is one `editor` account in a `users`
+to put in `CAIRN_SUPER_ADMIN_PASSWORD_HASH` (its former name,
+`CAIRN_EDITOR_PASSWORD_HASH`, is read only while the new one is absent); the
+password itself is never stored.
+Changing the variable and restarting rotates it; unsetting it (both, if the old
+one is still set) disables the account and ends its sessions. Underneath it is one `super-admin` account in a `users`
 table — sessions, authorship and rate limiting all key on a user — so more
 editors are more rows, not a redesign.
 
@@ -32,8 +34,11 @@ through the environment. Each of these changes is written to an audit log,
 which Settings, Users shows, in the transaction that makes the change.
 
 People sign in with their email and password. Leaving the email empty signs in
-as the environment-managed account with the shared password, which stays as the
-way in when no one else can be.
+as the environment-managed account, the **super admin**, with the shared
+password, which stays as the way in when no one else can be. The super admin is
+an `admin` like any other, with one difference: it can be changed only through
+the environment, never demoted or disabled from Settings. It is a name for that
+account, not a role above `admin`.
 
 Sessions are `HttpOnly`, `SameSite=Strict` cookies (`__Host-` and `Secure` in
 production) backed by the database, so every replica honours them. Ten failed

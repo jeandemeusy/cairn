@@ -53,7 +53,7 @@ export function LoginForm({ next }: { next: string }) {
           <input
             type="email"
             autoComplete="username"
-            placeholder="Leave empty for the shared editor password"
+            placeholder="Leave empty to sign in as the super admin"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- the page's only purpose

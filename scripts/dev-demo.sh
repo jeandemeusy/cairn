@@ -43,12 +43,12 @@ node --import ./test/loader.mjs scripts/import-example-bundle.ts
 echo
 if [ -e .env.local ]; then
   echo ".env.local exists and was left alone. It must hold these lines (keep your"
-  echo "own CAIRN_EDITOR_PASSWORD_HASH):"
+  echo "own CAIRN_SUPER_ADMIN_PASSWORD_HASH, or CAIRN_EDITOR_PASSWORD_HASH):"
   echo
   printf '%s\n' "$LINES"
   echo
   echo "Start the app with: npm run dev"
-  echo "Sign in with your existing editor password."
+  echo "Sign in with your existing super admin password."
 else
   PASSWORD=$(od -An -tx1 -N9 /dev/urandom | tr -d ' \n')
   HASH=$(printf '%s' "$PASSWORD" | node scripts/hash-password.mjs)
@@ -56,11 +56,11 @@ else
     umask 077
     {
       printf '%s\n' "$LINES"
-      printf 'CAIRN_EDITOR_PASSWORD_HASH=%s\n' "$HASH"
+      printf 'CAIRN_SUPER_ADMIN_PASSWORD_HASH=%s\n' "$HASH"
     } >.env.local
   )
   echo "Wrote .env.local."
   echo
   echo "Start the app with: npm run dev"
-  echo "Open http://localhost:3000/ and sign in with the editor password: $PASSWORD"
+  echo "Open http://localhost:3000/ and sign in with the super admin password: $PASSWORD"
 fi

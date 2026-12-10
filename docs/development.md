@@ -8,7 +8,7 @@ The quick start in the README does this for you with `npm run dev:demo`. By hand
 
 ```bash
 npm run dev:db -- --blokli   # a local PostgreSQL, with a made-up Blokli index to query
-npm run hash-password        # choose the editor password; prints its hash
+npm run hash-password        # choose the super admin password; prints its hash
 ```
 
 Put what `dev:db` prints, and the hash, in `.env.local`:
@@ -18,7 +18,7 @@ APP_DATABASE_URL=postgresql://cairn:…@127.0.0.1:54329/cairn
 APP_CHARTS_DATABASE_URL=postgresql://cairn_charts:…@127.0.0.1:54329/cairn
 APP_FRAGMENTS_DATABASE_URL=postgresql://cairn_fragments:…@127.0.0.1:54329/cairn
 DATA_SOURCES='[{"id":"piz-palu-prod","label":"Demo (piz-palu-prod)","databaseUrl":"postgresql://blokli_reader:…@127.0.0.1:54329/blokli_demo"}]'
-CAIRN_EDITOR_PASSWORD_HASH=scrypt:15:8:1:…
+CAIRN_SUPER_ADMIN_PASSWORD_HASH=scrypt:15:8:1:…
 ```
 
 The local database is set up like a real deployment: the app connects as

@@ -676,6 +676,7 @@ export function Tile({
               <ChartLegend items={legend} />
             </div>
           )}
+          {!broken && note}
           {(search || footer || rowCount !== undefined) && (
             <div className="tile-foot">
               {rowCount !== undefined && (
@@ -701,7 +702,6 @@ export function Tile({
               </div>
             </div>
           )}
-          {!broken && note}
         </>
       )}
 

@@ -348,7 +348,7 @@ export function Sidebar() {
                     .toUpperCase()}
                 </span>
                 <span className="sidebar-who-text">
-                  <strong>{member.email ?? 'Shared editor'}</strong>
+                  <strong>{member.email ?? 'Super admin'}</strong>
                   <small>{member.role}</small>
                 </span>
               </div>

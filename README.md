@@ -24,7 +24,7 @@ dashboards, sessions — in a database of its own.
 - **Bundles** carry a dashboard, its charts and its queries to another Cairn
   as one file.
 
-Everyone can read what is public; editing needs the editor password. The
+Everyone can read what is public; editing needs an account; the super admin signs in with a password. The
 in-app **Guide** (`/guide`) explains all of it to users; this file is for
 whoever deploys and develops it.
 
@@ -38,7 +38,7 @@ npm run dev
 
 `dev:demo` starts the local PostgreSQL (or reuses it), rebuilds a made-up
 Blokli index as the data source `piz-palu-prod`, writes `.env.local` with a
-random editor password it prints, and imports
+random super admin password it prints, and imports
 [`examples/bundles/gnosis-vpn.json`](./examples/bundles/gnosis-vpn.json). It
 never overwrites an existing `.env.local`: it prints the lines to add instead.
 Open <http://localhost:3000/> and sign in with the printed password. A database
@@ -47,7 +47,7 @@ the app warn about it, naming the variable.
 
 To deploy, run the container image `ghcr.io/jeandemeusy/cairn` and set the
 variables in [Configuration](./docs/configuration.md): at least `DATA_SOURCES`,
-`APP_DATABASE_URL` and `CAIRN_EDITOR_PASSWORD_HASH`. Setting up a local
+`APP_DATABASE_URL` and `CAIRN_SUPER_ADMIN_PASSWORD_HASH`. Setting up a local
 environment by hand, and the toolchain, tests and container build, are in
 [Development](./docs/development.md).
 
@@ -56,7 +56,7 @@ environment by hand, and the toolchain, tests and container build, are in
 | | |
 |---|---|
 | [Configuration](./docs/configuration.md) | Data sources, the app database, run limits. |
-| [Security](./docs/security.md) | The editor password, sessions, the proxy, and why queries stay read-only. |
+| [Security](./docs/security.md) | The super admin password, sessions, the proxy, and why queries stay read-only. |
 | [Writing queries](./docs/queries.md) | Placeholders, parameters, lists, fragments and stored fragments. |
 | [Charts and dashboards](./docs/charts-and-dashboards.md) | Steps, SQL charts, variables, the dashboard grid. |
 | [Bundles](./docs/bundles.md) | Moving dashboards between Cairns as one file. |

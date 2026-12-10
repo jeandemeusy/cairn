@@ -153,7 +153,7 @@ describe(
           undefined,
         );
         assert.deepEqual((await body(session)).user, {
-          username: 'editor',
+          username: 'super-admin',
           email: null,
           role: 'admin',
         });
@@ -358,7 +358,7 @@ describe(
         }
         assert.equal(listed.length, 1);
         assert.equal(listed[0].kind, 'preview');
-        assert.equal(listed[0].startedBy, 'editor');
+        assert.equal(listed[0].startedBy, 'super-admin');
 
         const started = Date.now();
         const cancel = await routes.cancel.POST(
