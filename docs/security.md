@@ -6,10 +6,10 @@ The super admin password, sessions and the proxy in front, and how Cairn keeps i
 
 Signing in takes one password, which lets you edit: `npm run hash-password` prints the hash
 to put in `CAIRN_SUPER_ADMIN_PASSWORD_HASH` (its former name,
-`CAIRN_EDITOR_PASSWORD_HASH`, still works, and the new one wins when both are
-set); the password itself is never stored.
-Changing the variable and restarting rotates it; unsetting it disables the
-account and ends its sessions. Underneath it is one `super-admin` account in a `users`
+`CAIRN_EDITOR_PASSWORD_HASH`, is read only while the new one is absent); the
+password itself is never stored.
+Changing the variable and restarting rotates it; unsetting it (both, if the old
+one is still set) disables the account and ends its sessions. Underneath it is one `super-admin` account in a `users`
 table — sessions, authorship and rate limiting all key on a user — so more
 editors are more rows, not a redesign.
 

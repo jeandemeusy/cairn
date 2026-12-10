@@ -50,9 +50,16 @@ const HASH_VARIABLES = [
   'CAIRN_EDITOR_PASSWORD_HASH',
 ] as const;
 
-/** The name of the variable the hash is read from: the first one that is set. */
+/**
+ * The name of the variable the hash is read from: the first one that is present,
+ * even when blank. A blank new variable therefore disables the account instead of
+ * handing the decision back to a stale old one.
+ */
 export function hashVariable(): (typeof HASH_VARIABLES)[number] {
-  return HASH_VARIABLES.find((name) => process.env[name]?.trim()) ?? HASH_VARIABLES[0];
+  return (
+    HASH_VARIABLES.find((name) => process.env[name] !== undefined) ??
+    HASH_VARIABLES[0]
+  );
 }
 
 const SESSION_HOURS = 12;
@@ -110,6 +117,12 @@ export async function syncEnvUsers(): Promise<void> {
         : `${variable} is not a valid hash; generate one with \`npm run hash-password\``,
     );
   }
+  const [current, former] = HASH_VARIABLES.map((name) => process.env[name]?.trim());
+  if (current !== undefined && former && current !== former) {
+    console.warn(
+      `${HASH_VARIABLES[0]} and ${HASH_VARIABLES[1]} are both set and differ: ${HASH_VARIABLES[0]} is used. Remove the old one.`,
+    );
+  }
   await db.query(
     `INSERT INTO users (username, display_name, password_hash, role, managed_by_env, disabled_at)
      VALUES ($1, 'Super admin', $2, 'admin', TRUE, CASE WHEN $2::text IS NULL THEN now() END)
@@ -119,6 +132,19 @@ export async function syncEnvUsers(): Promise<void> {
        updated_at = now()
      WHERE users.managed_by_env`,
     [DEFAULT_USERNAME, hash],
+  );
+  // Any other environment-managed row is a leftover, for instance the `editor`
+  // that a replica still on the previous image creates while a rollout or a
+  // rollback is in flight. Nothing manages it any more, so it must not stay a way in.
+  await db.query(
+    `WITH stray AS (
+       UPDATE users
+          SET password_hash = NULL, disabled_at = COALESCE(disabled_at, now()), updated_at = now()
+        WHERE managed_by_env AND username <> $1
+        RETURNING id
+     )
+     DELETE FROM sessions WHERE user_id IN (SELECT id FROM stray)`,
+    [DEFAULT_USERNAME],
   );
   if (!hash) {
     await db.query(

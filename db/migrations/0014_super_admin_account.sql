@@ -9,24 +9,29 @@
 DO $$
 DECLARE
   env_id uuid;
+  moved_id uuid;
   spare text;
   n integer := 2;
 BEGIN
   SELECT id INTO env_id FROM users WHERE username = 'editor' AND managed_by_env;
-  IF env_id IS NULL THEN
-    RETURN;
-  END IF;
 
   -- An invited account whose email began with `super-admin@` may hold the name:
-  -- it moves aside to the first free `super-admin-N`.
-  IF EXISTS (SELECT 1 FROM users WHERE username = 'super-admin' AND id <> env_id) THEN
+  -- it moves aside to the first free `super-admin-N`, and so do its audit entries.
+  -- This happens even when there is no `editor` row, so the environment-managed
+  -- account can always be created under its name.
+  SELECT id INTO moved_id FROM users WHERE username = 'super-admin' AND NOT managed_by_env;
+  IF moved_id IS NOT NULL THEN
     LOOP
       spare := 'super-admin-' || n;
       EXIT WHEN NOT EXISTS (SELECT 1 FROM users WHERE username = spare);
       n := n + 1;
     END LOOP;
-    UPDATE users SET username = spare, updated_at = now()
-     WHERE username = 'super-admin' AND id <> env_id;
+    UPDATE users SET username = spare, updated_at = now() WHERE id = moved_id;
+    UPDATE audit_log SET actor = spare WHERE actor_id = moved_id;
+  END IF;
+
+  IF env_id IS NULL THEN
+    RETURN;
   END IF;
 
   UPDATE users

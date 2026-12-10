@@ -17,8 +17,10 @@ CAIRN_SUPER_ADMIN_PASSWORD_HASH=scrypt:15:8:1:…
 ```
 
 - `CAIRN_SUPER_ADMIN_PASSWORD_HASH` is the hash of the super admin's password
-  (`npm run hash-password`). Its former name, `CAIRN_EDITOR_PASSWORD_HASH`, still
-  works; when both are set, the new one wins.
+  (`npm run hash-password`). Its former name, `CAIRN_EDITOR_PASSWORD_HASH`, is
+  read only while the new variable is absent; when the new one is present, even
+  empty, the old one is ignored, and Cairn warns if they differ. Remove the old
+  variable when you rename it, and unset both to disable the account.
 - `id` is lowercase letters, digits and dashes, unique; `label` is what the
   pickers show.
 - `databaseUrl` is a PostgreSQL connection string, for a **read-only** role
