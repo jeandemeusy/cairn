@@ -4,6 +4,8 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
 import {
@@ -443,10 +445,98 @@ describe(
       const role = entries.find(
         (entry: Json) => entry.action === 'account.role',
       );
-      assert.equal(role.actor, 'editor');
+      assert.equal(role.actor, 'super-admin');
       assert.deepEqual(Object.keys(role.detail).sort(), ['from', 'to']);
       const links = JSON.stringify(entries);
       assert.ok(!links.includes('token='), 'no link is written to the log');
+    });
+
+    it('names the environment-managed account super-admin', async () => {
+      const db = await lib.app.appDb();
+      const { rows } = await db.query(
+        `SELECT username, display_name, role FROM users WHERE managed_by_env`,
+      );
+      assert.deepEqual(rows, [
+        { username: 'super-admin', display_name: 'Super admin', role: 'admin' },
+      ]);
+    });
+
+    it('gives an invited address that begins like it the next free name', async () => {
+      const [result] = (
+        await json(
+          await invite([{ email: 'super-admin@example.org', role: 'viewer' }]),
+        )
+      ).results;
+      assert.equal(result.ok, true);
+      const db = await lib.app.appDb();
+      const { rows } = await db.query(
+        `SELECT username FROM users WHERE email = 'super-admin@example.org'`,
+      );
+      assert.equal(rows[0].username, 'super-admin-2');
+    });
+
+    it('reads the new password variable first and still accepts the old one', async () => {
+      const session = await import('../lib/auth/session');
+      const old = process.env.CAIRN_EDITOR_PASSWORD_HASH;
+      const other = 'another long password for the new variable';
+      try {
+        assert.equal(session.hashVariable(), 'CAIRN_EDITOR_PASSWORD_HASH');
+        process.env.CAIRN_SUPER_ADMIN_PASSWORD_HASH =
+          await lib.password.hashPassword(other);
+        assert.equal(session.hashVariable(), 'CAIRN_SUPER_ADMIN_PASSWORD_HASH');
+        await session.syncEnvUsers();
+        assert.equal((await signIn(undefined, other)).status, 200);
+        assert.equal((await signIn(undefined, ENV_PASSWORD)).status, 401);
+      } finally {
+        delete process.env.CAIRN_SUPER_ADMIN_PASSWORD_HASH;
+        process.env.CAIRN_EDITOR_PASSWORD_HASH = old;
+        await session.syncEnvUsers();
+      }
+      assert.equal(session.hashVariable(), 'CAIRN_EDITOR_PASSWORD_HASH');
+      assert.equal((await signIn(undefined, ENV_PASSWORD)).status, 200);
+    });
+
+    it('migrates an account still called editor, moving a holder of the name aside', async () => {
+      const db = await lib.app.appDb();
+      const { rows } = await db.query<{ id: string }>(
+        `UPDATE users SET username = 'editor', display_name = 'Editor'
+          WHERE managed_by_env RETURNING id`,
+      );
+      const id = rows[0].id;
+      await db.query(
+        `INSERT INTO users (username, display_name, role) VALUES ('super-admin', 'Taken', 'viewer')`,
+      );
+      await db.query(
+        `INSERT INTO audit_log (actor_id, actor, action) VALUES ($1, 'editor', 'test.before')`,
+        [id],
+      );
+      const sql = await readFile(
+        path.join(process.cwd(), 'db', 'migrations', '0014_super_admin_account.sql'),
+        'utf8',
+      );
+      await db.query(sql);
+      const named = await db.query(
+        `SELECT username, display_name FROM users WHERE id = $1`,
+        [id],
+      );
+      assert.deepEqual(named.rows, [
+        { username: 'super-admin', display_name: 'Super admin' },
+      ]);
+      const moved = await db.query(
+        `SELECT username FROM users WHERE display_name = 'Taken'`,
+      );
+      assert.match(moved.rows[0].username, /^super-admin-\d+$/);
+      const entry = await db.query(
+        `SELECT actor FROM audit_log WHERE action = 'test.before'`,
+      );
+      assert.equal(entry.rows[0].actor, 'super-admin');
+      // Running it again changes nothing.
+      await db.query(sql);
+      assert.equal(
+        (await signIn(undefined, ENV_PASSWORD)).status,
+        200,
+        'the renamed account still signs in',
+      );
     });
   },
 );

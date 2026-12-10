@@ -13,9 +13,12 @@ DATA_SOURCES='[
 APP_DATABASE_URL=postgresql://cairn:…@app-db:5432/cairn
 APP_CHARTS_DATABASE_URL=postgresql://cairn_charts:…@app-db:5432/cairn
 APP_FRAGMENTS_DATABASE_URL=postgresql://cairn_fragments:…@app-db:5432/cairn
-CAIRN_EDITOR_PASSWORD_HASH=scrypt:15:8:1:…
+CAIRN_SUPER_ADMIN_PASSWORD_HASH=scrypt:15:8:1:…
 ```
 
+- `CAIRN_SUPER_ADMIN_PASSWORD_HASH` is the hash of the super admin's password
+  (`npm run hash-password`). Its former name, `CAIRN_EDITOR_PASSWORD_HASH`, still
+  works; when both are set, the new one wins.
 - `id` is lowercase letters, digits and dashes, unique; `label` is what the
   pickers show.
 - `databaseUrl` is a PostgreSQL connection string, for a **read-only** role

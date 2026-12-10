@@ -14,8 +14,9 @@ import { parseHash, verifyNothing, verifyPassword } from './password';
  * Editing is gated by a session, and a session is opened by `authenticate`.
  * Accounts are rows an administrator manages (lib/auth/accounts.ts), who sign
  * in with their email and a password they set from a link. One account,
- * `editor`, stays managed by CAIRN_EDITOR_PASSWORD_HASH: signed into with the
- * password alone, it is the way in when no one else can be.
+ * `super-admin`, stays managed by CAIRN_SUPER_ADMIN_PASSWORD_HASH (or the
+ * older CAIRN_EDITOR_PASSWORD_HASH): signed into with the password alone, it
+ * is the way in when no one else can be.
  */
 
 /** What an account may do: a viewer reads, an editor edits, an admin also manages accounts. */
@@ -36,8 +37,23 @@ export function canEdit(principal: Pick<Principal, 'role'>): boolean {
 
 export type Credentials = { username?: string; password: string };
 
-/** The account the password-only sign-in opens. */
-export const DEFAULT_USERNAME = 'editor';
+/** The account the password-only sign-in opens. It was called `editor` before 0014. */
+export const DEFAULT_USERNAME = 'super-admin';
+
+/**
+ * The variables that carry its password hash, preferred first. The second is the
+ * name this account's variable had before it was renamed, and keeps working so a
+ * deployment can change it when it likes.
+ */
+const HASH_VARIABLES = [
+  'CAIRN_SUPER_ADMIN_PASSWORD_HASH',
+  'CAIRN_EDITOR_PASSWORD_HASH',
+] as const;
+
+/** The name of the variable the hash is read from: the first one that is set. */
+export function hashVariable(): (typeof HASH_VARIABLES)[number] {
+  return HASH_VARIABLES.find((name) => process.env[name]?.trim()) ?? HASH_VARIABLES[0];
+}
 
 const SESSION_HOURS = 12;
 const WINDOW_MINUTES = 15;
@@ -65,7 +81,7 @@ export function sessionCookieName(): string {
 let bootstrapped: Promise<void> | undefined;
 
 /**
- * Keeps the `editor` account in step with CAIRN_EDITOR_PASSWORD_HASH.
+ * Keeps the `super-admin` account in step with its password hash variable.
  *
  * The environment is the source of truth for this one account: changing the
  * variable and restarting rotates the password, and unsetting it disables the
@@ -84,17 +100,19 @@ export function ensureEnvUsers(): Promise<void> {
 /** The unmemoized sync behind `ensureEnvUsers`, run once per process. */
 export async function syncEnvUsers(): Promise<void> {
   const db = await appDb();
-  const hash = process.env.CAIRN_EDITOR_PASSWORD_HASH?.trim() || null;
+  const variable = hashVariable();
+  const hash = process.env[variable]?.trim() || null;
   if (hash && !parseHash(hash)) {
     throw new Error(
       hash.startsWith('scrypt') && !hash.includes(':')
-        ? 'CAIRN_EDITOR_PASSWORD_HASH looks truncated: the old `scrypt$…` form gets its `$` parts expanded by the env loader. Generate a new one with `npm run hash-password`.'
-        : 'CAIRN_EDITOR_PASSWORD_HASH is not a valid hash; generate one with `npm run hash-password`',
+        ? variable +
+            ' looks truncated: the old `scrypt$…` form gets its `$` parts expanded by the env loader. Generate a new one with `npm run hash-password`.'
+        : `${variable} is not a valid hash; generate one with \`npm run hash-password\``,
     );
   }
   await db.query(
     `INSERT INTO users (username, display_name, password_hash, role, managed_by_env, disabled_at)
-     VALUES ($1, 'Editor', $2, 'admin', TRUE, CASE WHEN $2::text IS NULL THEN now() END)
+     VALUES ($1, 'Super admin', $2, 'admin', TRUE, CASE WHEN $2::text IS NULL THEN now() END)
      ON CONFLICT (username) DO UPDATE SET
        password_hash = EXCLUDED.password_hash,
        disabled_at = CASE WHEN EXCLUDED.password_hash IS NULL THEN COALESCE(users.disabled_at, now()) END,

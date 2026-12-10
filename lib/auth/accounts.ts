@@ -8,7 +8,12 @@ import { HttpError, badRequest, notFound } from '../api/errors';
 import { appDb, transaction } from '../db/app';
 import { recordAudit, type Actor } from './audit';
 import { hashPassword } from './password';
-import { openSession, type Principal, type Role } from './session';
+import {
+  hashVariable,
+  openSession,
+  type Principal,
+  type Role,
+} from './session';
 
 /**
  * The accounts an administrator manages: who may sign in, with which role.
@@ -270,7 +275,7 @@ export async function updateAccount(
     if (before.managed_by_env) {
       throw new HttpError(
         409,
-        'This account is managed by the environment; change CAIRN_EDITOR_PASSWORD_HASH instead.',
+        `This account is managed by the environment; change ${hashVariable()} instead.`,
       );
     }
     const label = before.email ?? before.username;
@@ -332,7 +337,7 @@ export async function issueLink(
     if (account.managed_by_env) {
       throw new HttpError(
         409,
-        'This account is managed by the environment; change CAIRN_EDITOR_PASSWORD_HASH instead.',
+        `This account is managed by the environment; change ${hashVariable()} instead.`,
       );
     }
     if (account.disabled_at) {
