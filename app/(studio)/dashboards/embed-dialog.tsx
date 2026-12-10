@@ -17,7 +17,10 @@ type Embed = {
   lastUsedAt: string | null;
 };
 
-type Listed = { embeds: Embed[]; frameOrigins: string[] };
+type Listed = {
+  embeds: Embed[];
+  frame: { mode: 'any' | 'list' | 'none'; origins: string[] };
+};
 
 const EXPIRY = [
   { value: '', label: 'Never' },
@@ -157,7 +160,7 @@ export function EmbedDialog({
   const isEnded = (embed: Embed) => embed.revokedAt !== null || embed.expired;
   const live = mine.filter((embed) => !isEnded(embed));
   const ended = mine.filter(isEnded);
-  const origins = listed?.frameOrigins ?? [];
+  const frame = listed?.frame;
   // Neubrutal is the default and is always light, so it adds nothing to the address.
   const query = new URLSearchParams();
   if (look === 'editorial') {
@@ -218,19 +221,22 @@ export function EmbedDialog({
       </div>
 
       <div className="modal-body embed-body">
-        <ul className={`embed-facts${listed && origins.length === 0 ? ' is-none' : ''}`}>
+        <ul className={`embed-facts${frame?.mode === 'none' ? ' is-none' : ''}`}>
           <li>
             <Globe size={15} aria-hidden="true" />
-            {listed === null ? (
+            {frame === undefined ? (
               <span>Checking which sites may frame it…</span>
-            ) : origins.length === 0 ? (
+            ) : frame.mode === 'any' ? (
+              <span>Can be shown on any site.</span>
+            ) : frame.mode === 'none' ? (
               <span>
-                No site may frame a link yet. Set <code>CAIRN_EMBED_ORIGINS</code> on the server.
+                Framing is turned off, so a link cannot be shown anywhere. Change{' '}
+                <code>CAIRN_EMBED_ORIGINS</code> on the server.
               </span>
             ) : (
               <span>
                 Shown only on{' '}
-                {origins.map((origin, index) => (
+                {frame.origins.map((origin, index) => (
                   <span key={origin}>
                     {index > 0 && ', '}
                     <code>{origin}</code>

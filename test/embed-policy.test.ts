@@ -4,7 +4,12 @@ import { describe, it } from 'node:test';
 
 import { NextRequest } from 'next/server';
 import nextConfig from '../next.config';
-import { embedOrigins, frameAncestors, isEmbedPath } from '../lib/embed/origins';
+import {
+  embedOrigins,
+  embedPolicy,
+  frameAncestors,
+  isEmbedPath,
+} from '../lib/embed/origins';
 import { contentSecurityPolicy, proxy } from '../proxy';
 
 // Next's own matcher, the one `headers()` sources are compiled with.
@@ -40,6 +45,7 @@ describe('embed origins', () => {
     }
     assert.deepEqual(embedOrigins(undefined), []);
     assert.deepEqual(embedOrigins(''), []);
+    assert.deepEqual(embedOrigins('*'), [], 'a list never holds the wildcard');
   });
 
   it('is the embed route only', () => {
@@ -55,8 +61,37 @@ describe('embed origins', () => {
     assert.equal(frameAncestors('/embed/abc', origins), origins);
     assert.equal(frameAncestors('/dashboards/x', origins), "'none'");
     assert.equal(frameAncestors('/api/v1/dashboards', origins), "'none'");
-    assert.equal(frameAncestors('/embed/abc', undefined), "'none'", 'unset: not even an embed');
-    assert.equal(frameAncestors('/embed/abc', '*'), "'none'");
+    assert.equal(frameAncestors('/embed/abc', 'none'), "'none'");
+  });
+
+  it('allows any site by default, and says so explicitly', () => {
+    for (const value of [undefined, '', '  ', ',', '*', ' * ', 'https://a.example.org,*']) {
+      assert.deepEqual(embedPolicy(value).mode, 'any', String(value));
+      assert.equal(frameAncestors('/embed/abc', value), '*', String(value));
+    }
+  });
+
+  it('never opens framing on the other routes, whatever the setting', () => {
+    for (const value of [undefined, '*', 'https://wiki.example.org']) {
+      for (const path of ['/', '/dashboards/x', '/api/v1/dashboards', '/embedded', '/settings']) {
+        assert.equal(frameAncestors(path, value), "'none'", `${path} with ${value}`);
+      }
+    }
+  });
+
+  it('can be turned off, and a typo does not open it', () => {
+    for (const value of ['none', ' None ', 'none,https://a.example.org']) {
+      assert.equal(embedPolicy(value).mode, 'none', value);
+      assert.equal(frameAncestors('/embed/abc', value), "'none'", value);
+    }
+    for (const value of ['wiki.example.org', 'https://*.org', 'https://a.example.org;x', 'foo']) {
+      assert.equal(embedPolicy(value).mode, 'none', value);
+      assert.equal(frameAncestors('/embed/abc', value), "'none'", value);
+    }
+    assert.deepEqual(embedPolicy('https://wiki.example.org'), {
+      mode: 'list',
+      origins: ['https://wiki.example.org'],
+    });
   });
 });
 
@@ -67,6 +102,21 @@ describe('the Content-Security-Policy', () => {
       contentSecurityPolicy('n', 'https://wiki.example.org https://*.example.com'),
       /frame-ancestors https:\/\/wiki\.example\.org https:\/\/\*\.example\.com$/,
     );
+  });
+
+  it('lets any site frame an embed by default, and nothing else', () => {
+    const before = process.env.CAIRN_EMBED_ORIGINS;
+    delete process.env.CAIRN_EMBED_ORIGINS;
+    try {
+      const policy = (path: string) =>
+        proxy(new NextRequest(`https://cairn.test${path}`)).headers.get('content-security-policy');
+      assert.match(policy('/embed/cairn_e_x')!, /frame-ancestors \*$/);
+      for (const path of ['/', '/dashboards/gnosis-vpn', '/api/v1/dashboards']) {
+        assert.match(policy(path)!, /frame-ancestors 'none'$/, path);
+      }
+    } finally {
+      if (before !== undefined) process.env.CAIRN_EMBED_ORIGINS = before;
+    }
   });
 
   it('is set per request by the proxy, from the environment', () => {

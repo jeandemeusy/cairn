@@ -52,15 +52,20 @@ The choice the visitor made inside Cairn is never used for an embed.
 
 ## Which sites may frame it
 
-Set `CAIRN_EMBED_ORIGINS` (see [Configuration](./configuration.md)) to the
-origins that may show the frame (use `https` in production), for example
-`https://wiki.example.org,https://*.example.org`. It becomes the
-`frame-ancestors` of `/embed/*` and nothing else: every other page and route
-keeps `X-Frame-Options: DENY` and `frame-ancestors 'none'`. Unset or invalid
-values mean nothing can be framed, and the dialog says so.
+By default any site may. `CAIRN_EMBED_ORIGINS` (see
+[Configuration](./configuration.md)) narrows that to a list of origins (use
+`https` in production), for example
+`https://wiki.example.org,https://*.example.org`, or turns framing off with
+`none`. It becomes the `frame-ancestors` of `/embed/*` and nothing else: every
+other page and route keeps `X-Frame-Options: DENY` and
+`frame-ancestors 'none'`. A value with no valid origin in it also turns framing
+off, so a typo never opens it. The dialog says which of these applies.
 
-This limits where a browser will show the frame; it does not make the link
-secret from the people who can see the page it is embedded in.
+This only limits where a browser will show the frame. The link is what gives
+access: anyone who has it can open the embed page directly, and the page has no
+session and nothing to act on. With the default, a leaked link can be shown on
+any site, and revoking it is the only way to stop that. List your sites if you
+want a second barrier.
 
 ## Not yet
 

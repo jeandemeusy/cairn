@@ -1,5 +1,5 @@
 import { noStore, readBody, requireEditor, route } from '@/lib/api/handler';
-import { embedOrigins } from '@/lib/embed/origins';
+import { embedPolicy } from '@/lib/embed/origins';
 import { createEmbedToken, listEmbedTokens } from '@/lib/embed/tokens';
 import { requireDashboard } from '@/lib/viz/store';
 
@@ -14,8 +14,8 @@ export const GET = route(async (request: Request, context: Context) => {
   await requireDashboard(slug, 'editor');
   return noStore(request, {
     embeds: await listEmbedTokens(slug),
-    // Where a link may be framed, so the dialog can say when no site may yet.
-    frameOrigins: embedOrigins(process.env.CAIRN_EMBED_ORIGINS),
+    // Where a link may be framed, so the dialog can say so.
+    frame: embedPolicy(process.env.CAIRN_EMBED_ORIGINS),
   });
 });
 
