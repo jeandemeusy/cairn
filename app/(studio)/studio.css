@@ -4775,6 +4775,22 @@ a.settings-card {
   margin-bottom: auto;
 }
 
+/* The figure's room is what is left between the title block, the caption and the
+   footer. A figure sized by the tile's width alone overflowed it in wide, short
+   tiles and pushed their footer below the neighbours'; its size is also capped
+   by the room the tile's height leaves. */
+.dashboard-cell > .chart-card.menu-mode.metric > .tile-meta {
+  margin-top: 2px;
+}
+
+.dashboard-cell > .chart-card.menu-mode.metric > strong {
+  font-size: clamp(
+    16px,
+    12cqi,
+    min(58px, calc((var(--tile-height, 180px) - 145px) / 1.05))
+  );
+}
+
 /* Keep narrow metric titles, values and controls legible when notes wrap. */
 .dashboard-cell > .chart-card.menu-mode.metric > span,
 .dashboard-cell > .chart-card.menu-mode.metric > strong,
