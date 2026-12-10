@@ -1810,6 +1810,36 @@ button.chip {
   pointer-events: none;
 }
 
+/* Wrapped: both layers break after the same number of characters, and the painted
+   one leaves room for the textarea's scrollbar so its rows end where the
+   textarea's do. The gutter numbers each logical line once, as tall as its rows. */
+.sql-editor.wraps .sql-paint,
+.sql-editor.wraps .sql-input {
+  overflow-wrap: anywhere;
+  white-space: break-spaces;
+  word-break: break-all;
+}
+
+.sql-editor.wraps .sql-paint {
+  padding-right: calc(var(--sql-padding) + var(--sql-scrollbar, 0px));
+}
+
+.sql-editor.wraps .sql-input {
+  overflow-x: hidden;
+}
+
+/* A fade at the right edge says a line goes on past it. */
+.sql-editor.has-more::after {
+  position: absolute;
+  top: 0;
+  right: var(--sql-scrollbar, 0);
+  bottom: 0;
+  width: 28px;
+  background: linear-gradient(to right, transparent, var(--surface));
+  content: '';
+  pointer-events: none;
+}
+
 .sql-input {
   width: 100%;
   height: 100%;
@@ -4720,9 +4750,11 @@ a.settings-card {
 }
 
 .dashboard-cell.is-compact > .chart-card.menu-mode.metric > p {
+  display: block;
   min-height: 0;
   flex-shrink: 0;
   overflow: visible;
+  -webkit-line-clamp: unset;
   font-size: 11px;
 }
 
@@ -4743,8 +4775,13 @@ a.settings-card {
 }
 
 .dashboard-cell > .chart-card.menu-mode.metric > p {
-  overflow: auto;
+  /* Two lines at most, the rest in the tooltip: a third line in a narrow tile
+     would lift that tile's figure above its neighbours'. */
+  display: -webkit-box;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* Resizing a tile while editing: grips on its right edge, bottom edge and
@@ -5093,6 +5130,20 @@ a.settings-card {
   margin-left: -8px;
   padding: 2px 8px;
   border-bottom-style: solid;
+
+  /* `.inline-edit` resets the font to the surrounding text's; the title keeps the
+     page title's, so it does not shrink when editing starts. */
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: var(--display-weight);
+  line-height: 1.15;
+}
+
+[data-style='neubrutal'] .title-input.inline-edit {
+  font-size: 40px;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-transform: uppercase;
 }
 
 .description-edit {
@@ -5161,7 +5212,9 @@ a.settings-card {
 .dashboard-cell.editing,
 .dashboard-heading.editing {
   border-radius: var(--tile-radius);
-  outline: 2px solid transparent;
+
+  /* Dashed at rest, so every tile reads as movable without hovering it first. */
+  outline: 2px dashed color-mix(in srgb, var(--ink) 14%, transparent);
   outline-offset: 3px;
   transition:
     outline-color 120ms ease,
@@ -5171,7 +5224,7 @@ a.settings-card {
 .dashboard-cell.editing:hover,
 .dashboard-heading.editing:hover,
 .dashboard-heading.editing:focus-within {
-  outline-color: color-mix(in srgb, var(--ink) 18%, transparent);
+  outline-color: color-mix(in srgb, var(--ink) 40%, transparent);
 }
 
 .dashboard-cell.editing.selected {
@@ -5662,11 +5715,6 @@ a.settings-card {
 
 .query-table td.nowrap {
   white-space: nowrap;
-}
-
-.badge.official {
-  background: color-mix(in srgb, var(--accent, #4f509b) 12%, transparent);
-  color: color-mix(in srgb, var(--accent, #4f509b) 80%, var(--ink));
 }
 
 .badge.private {

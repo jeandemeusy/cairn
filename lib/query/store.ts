@@ -40,7 +40,6 @@ export type QueryRecord = {
   description: string;
   kind: Kind;
   visibility: Visibility;
-  official: boolean;
   combine: Combine;
   /**
    * The data sources it may run on, authoritative over what dashboards offer;
@@ -70,7 +69,6 @@ type Row = {
   description: string;
   kind: Kind;
   visibility: Visibility;
-  official: boolean;
   combine: Combine;
   networks: string[] | null;
   refresh_seconds: number | null;
@@ -91,7 +89,7 @@ type Row = {
 };
 
 const SELECT = `
-  SELECT q.id, q.slug, q.title, q.description, q.kind, q.visibility, q.official,
+  SELECT q.id, q.slug, q.title, q.description, q.kind, q.visibility,
          q.combine, q.networks, q.refresh_seconds, q.timeout_seconds, q.row_limit,
          parent.slug AS forked_from,
          author.username AS created_by, q.created_at, q.updated_at, q.archived_at,
@@ -113,7 +111,6 @@ function toRecord(row: Row): QueryRecord {
     description: row.description,
     kind: row.kind,
     visibility: row.visibility,
-    official: row.official,
     combine: row.combine,
     networks: row.networks?.length ? row.networks : null,
     refreshSeconds: row.refresh_seconds,
@@ -186,7 +183,7 @@ export async function listQueries(options: {
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const { rows } = await db.query<Row>(
-    `${SELECT} ${where} ORDER BY q.official DESC, q.updated_at DESC`,
+    `${SELECT} ${where} ORDER BY q.updated_at DESC`,
     values,
   );
   return rows.map(toRecord);
@@ -561,12 +558,6 @@ export async function updateQuery(
   if (limits.rowLimit !== undefined) set('row_limit', limits.rowLimit);
   const networks = networksOf(input);
   if (networks !== undefined) set('networks', networks);
-  if ('official' in input) {
-    if (typeof input.official !== 'boolean') {
-      throw badRequest('official must be a boolean');
-    }
-    set('official', input.official);
-  }
   for (const key of ['sql', 'parameters', 'slug', 'kind']) {
     if (key in input) {
       throw badRequest(

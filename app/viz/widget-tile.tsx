@@ -315,7 +315,7 @@ export function WidgetTile({
               <span className="tile-hidden-tag">{waiting}</span>
             </span>
           }
-          note={note ? <p>{note}</p> : undefined}
+          note={note ? <p title={note}>{note}</p> : undefined}
           noteText={note}
           menu
           expanded={expanded}
@@ -329,7 +329,7 @@ export function WidgetTile({
         title={title}
         status={status}
         figure={payload.state === 'loading' ? '…' : figure}
-        note={text ? <p>{text}</p> : undefined}
+        note={text ? <p title={text}>{text}</p> : undefined}
         noteText={text}
         rows={csv}
         source={source}

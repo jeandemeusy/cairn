@@ -31,7 +31,7 @@ export const GET = route(async (request: Request, context: Context) => {
 
 /**
  * Changes a query's metadata: title, description, visibility, combine,
- * refreshSeconds, official. SQL changes go through /versions.
+ * refreshSeconds. SQL changes go through /versions.
  */
 export const PATCH = route(async (request: Request, context: Context) => {
   await requireEditor(request);

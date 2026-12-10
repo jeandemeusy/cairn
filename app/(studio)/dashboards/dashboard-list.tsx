@@ -11,7 +11,6 @@ import { useNav } from '../nav';
 import { useSession } from '../session';
 
 type Summary = Omit<DashboardRecord, 'widgets'> & {
-  official: boolean;
   charts: number;
   folderId: string | null;
 };
@@ -217,7 +216,7 @@ export function DashboardList() {
             </span>
           ) : undefined
         }
-        meta={`${dashboard.charts} chart${dashboard.charts === 1 ? '' : 's'} · updated ${updatedOn(dashboard.updatedAt)}${dashboard.official ? ' · from a bundle' : ''}`}
+        meta={`${dashboard.charts} chart${dashboard.charts === 1 ? '' : 's'} · updated ${updatedOn(dashboard.updatedAt)}`}
         actions={
           user && folders.length > 0 ? (
             <FolderMenu

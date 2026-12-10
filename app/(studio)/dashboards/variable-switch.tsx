@@ -15,13 +15,20 @@ export function VariableSwitch({
   onChange,
   showLabel = false,
 }: {
-  variable: Pick<DashboardVariable, 'label' | 'options' | 'labels'>;
+  variable: Pick<DashboardVariable, 'label' | 'options' | 'labels' | 'type'>;
   value: string | undefined;
   onChange: (value: string) => void;
   showLabel?: boolean;
 }) {
   return (
-    <fieldset className="network-switch">
+    <fieldset
+      className="network-switch"
+      title={
+        variable.type === 'range'
+          ? 'The period the charts on this dashboard cover'
+          : undefined
+      }
+    >
       <legend className={showLabel ? undefined : 'sr-only'}>{variable.label}</legend>
       {(variable.options ?? []).map((option) => (
         <button

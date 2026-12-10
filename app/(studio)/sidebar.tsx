@@ -37,7 +37,6 @@ import { SETTINGS_PAGES } from './settings/settings-pages';
 type DashboardLink = {
   slug: string;
   title: string;
-  official: boolean;
   folderId: string | null;
 };
 type DashboardFolder = { id: string; name: string };

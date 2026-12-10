@@ -17,6 +17,9 @@ function age(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
+const FRAGMENT_HINT =
+  'SQL saved to be reused by other queries, standing in for a table or a value.';
+
 function every(seconds: number | null): string {
   if (!seconds) return '—';
   if (seconds % 86_400 === 0) return `${seconds / 86_400} d`;
@@ -43,6 +46,13 @@ export function QueryList() {
       .catch((failure: ApiError) => setError(failure));
     // The session decides what the list holds, so it is re-read on sign-in.
   }, [user, archived]);
+
+  // The visibility column says something only when the list holds more than one
+  // level; when everything is private, a pill on every row is noise.
+  const mixed = useMemo(
+    () => new Set((queries ?? []).map((query) => query.visibility)).size > 1,
+    [queries],
+  );
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -129,7 +139,7 @@ export function QueryList() {
             <tr>
               <th scope="col">Title</th>
               <th scope="col">Kind</th>
-              <th scope="col">Visibility</th>
+              {mixed && <th scope="col">Visibility</th>}
               <th scope="col">Refresh</th>
               <th scope="col">Version</th>
               <th scope="col">Updated</th>
@@ -147,15 +157,19 @@ export function QueryList() {
                     <p className="studio-muted">{query.description}</p>
                   )}
                 </td>
-                <td className="quiet-cell">{query.kind}</td>
-                <td className="badges">
-                  <span className={`badge ${query.visibility}`}>
-                    {query.visibility}
-                  </span>
-                  {query.official && (
-                    <span className="badge official">official</span>
-                  )}
+                <td
+                  className="quiet-cell"
+                  title={query.kind === 'fragment' ? FRAGMENT_HINT : undefined}
+                >
+                  {query.kind}
                 </td>
+                {mixed && (
+                  <td className="badges">
+                    <span className={`badge ${query.visibility}`}>
+                      {query.visibility}
+                    </span>
+                  </td>
+                )}
                 <td>{every(query.refreshSeconds)}</td>
                 <td>{query.version ? `v${query.version}` : '—'}</td>
                 <td className="quiet-cell nowrap">{age(query.updatedAt)}</td>

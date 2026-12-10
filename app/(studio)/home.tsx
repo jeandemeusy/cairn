@@ -12,7 +12,6 @@ import { useSession } from './session';
 const RECENT_SHOWN = 5;
 
 type Dashboard = Omit<DashboardRecord, 'widgets'> & {
-  official: boolean;
   charts?: number;
 };
 export function Home() {
