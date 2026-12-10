@@ -303,6 +303,8 @@ export type TileProps = {
   badge?: ReactNode;
   /** Row count shown beside the search, as a table's own summary of itself. */
   rowCount?: number;
+  /** All the rows, when the count shown is a filtered part of them. */
+  rowTotal?: number;
   /** Filter box under the table, for the table variants. */
   search?: {
     value: string;
@@ -448,6 +450,7 @@ export function Tile({
   eyebrow,
   badge,
   rowCount,
+  rowTotal,
   search,
   status,
   legend,
@@ -687,7 +690,10 @@ export function Tile({
               {menu && statusStrip}
               {rowCount !== undefined && (
                 <span className="tile-rows">
-                  {new Intl.NumberFormat('en-US').format(rowCount)} rows
+                  {new Intl.NumberFormat('en-US').format(rowCount)}
+                  {rowTotal !== undefined &&
+                    ` of ${new Intl.NumberFormat('en-US').format(rowTotal)}`}{' '}
+                  rows
                 </span>
               )}
               {search && (
