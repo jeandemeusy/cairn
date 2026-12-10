@@ -14,6 +14,7 @@ import {
 
 import { api, ApiError } from '../../api';
 import { useSession } from '../../session';
+import { initialsOf } from '../../initials';
 
 type Role = 'viewer' | 'editor' | 'admin';
 
@@ -99,11 +100,7 @@ const withoutKey = <T,>(record: Record<string, T>, key: string) =>
 
 const label = (account: Account) => account.email ?? account.username;
 
-const initials = (account: Account) =>
-  label(account)
-    .replace(/[^a-z0-9]/gi, '')
-    .slice(0, 2)
-    .toUpperCase();
+const initials = (account: Account) => initialsOf(label(account));
 
 const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['day', 86_400_000],

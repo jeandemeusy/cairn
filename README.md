@@ -63,4 +63,5 @@ environment by hand, and the toolchain, tests and container build, are in
 | [Bundles](./docs/bundles.md) | Moving dashboards between Cairns as one file. |
 | [Search, lineage, guide and sharing](./docs/search-and-sharing.md) | Finding things and choosing who a link opens for. |
 | [API](./docs/api.md) | The public JSON routes. |
+| [MCP server](./docs/mcp.md) | Reading a Cairn's public data from an assistant. |
 | [Development](./docs/development.md) | Local setup, toolchain, tests, container publishing. |
