@@ -24,6 +24,7 @@ import { StyleSwitch, ThemeSwitch } from '../style';
 import { api } from './api';
 import { SearchButton } from './search';
 import { setFolded, useFolded, useNav } from './nav';
+import { initialsOf } from './initials';
 import { useSession } from './session';
 import { LockedLink } from './locked-link';
 import { SETTINGS_PAGES } from './settings/settings-pages';
@@ -341,10 +342,7 @@ export function Sidebar() {
                 title={`Signed in as ${member.email ?? member.username} (${member.role})`}
               >
                 <span className="sidebar-who-avatar" aria-hidden="true">
-                  {(member.email ?? member.username)
-                    .replace(/[^a-z0-9]/gi, '')
-                    .slice(0, 2)
-                    .toUpperCase()}
+                  {initialsOf(member.email ?? member.username)}
                 </span>
                 <span className="sidebar-who-text">
                   <strong>{member.email ?? 'Super admin'}</strong>
