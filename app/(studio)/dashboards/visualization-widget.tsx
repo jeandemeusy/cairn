@@ -17,6 +17,8 @@ type VisualizationWidgetProps = {
   onExpand: (id: string | null) => void;
   /** Follows the widget's link with a clicked row; stable across renders. */
   onLink?: (link: TileLink, row: Record<string, unknown>) => void;
+  /** Opens the dialog that makes embed links for this chart; editors only. */
+  onEmbed?: (chart: { id: string; title: string }) => void;
   /** Its query is being run, or its chart recomputed for new variables. */
   busy?: 'running' | 'updating';
   sources?: string;
@@ -39,6 +41,7 @@ export const VisualizationWidget = memo(
     before.sources === after.sources &&
     before.waiting === after.waiting &&
     Boolean(before.onLink) === Boolean(after.onLink) &&
+    before.onEmbed === after.onEmbed &&
     (before.expanded === before.widget.id) ===
       (after.expanded === after.widget.id) &&
     // Only a tile fetching its own data (while editing) reads the variables.
@@ -58,6 +61,7 @@ function VisualizationWidgetTile({
   expanded,
   onExpand,
   onLink,
+  onEmbed,
   busy,
   sources,
   waiting,
@@ -117,6 +121,11 @@ function VisualizationWidgetTile({
       expanded={expanded}
       onExpand={onExpand}
       onSelect={onSelect}
+      onEmbed={
+        onEmbed
+          ? () => onEmbed({ id: visualization.id, title: widget.options.title ?? visualization.title })
+          : undefined
+      }
       // Every figure leads to the query it is computed from — unless that
       // query is private and the viewer could not open it anyway.
       source={

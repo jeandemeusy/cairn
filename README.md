@@ -59,6 +59,7 @@ environment by hand, and the toolchain, tests and container build, are in
 | [Security](./docs/security.md) | The super admin password, sessions, the proxy, and why queries stay read-only. |
 | [Writing queries](./docs/queries.md) | Placeholders, parameters, lists, fragments and stored fragments. |
 | [Charts and dashboards](./docs/charts-and-dashboards.md) | Steps, SQL charts, variables, the dashboard grid. |
+| [Embeds](./docs/embeds.md) | Showing one chart on another site with a revocable link. |
 | [Bundles](./docs/bundles.md) | Moving dashboards between Cairns as one file. |
 | [Search, lineage, guide and sharing](./docs/search-and-sharing.md) | Finding things and choosing who a link opens for. |
 | [API](./docs/api.md) | The public JSON routes. |

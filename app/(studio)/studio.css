@@ -8066,3 +8066,365 @@ a.settings-card {
     gap: 2px;
   }
 }
+
+/* The dialog that makes the links showing one chart on another site. */
+.embed-dialog {
+  width: min(720px, calc(100vw - 32px));
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.embed-title h2 {
+  margin: 0;
+}
+
+.embed-title p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.embed-body {
+  display: grid;
+  gap: 14px;
+  max-height: calc(88vh - 120px);
+  overflow-y: auto;
+  padding: 2px 2px 4px;
+}
+
+.embed-body h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.embed-lead {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.embed-facts {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-alt);
+  color: var(--muted-2);
+}
+
+.embed-facts li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+}
+
+.embed-facts li + li {
+  border-top: 1px solid var(--line);
+}
+
+.embed-facts svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.embed-facts.is-none li:first-child {
+  color: var(--danger-ink);
+}
+
+.embed-facts.is-none li:first-child svg {
+  color: var(--danger-ink);
+}
+
+.embed-facts code,
+.embed-body code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.embed-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.embed-row > .embed-field {
+  flex: 1;
+}
+
+.embed-row.is-top > .embed-field:last-child {
+  flex: 0 0 200px;
+}
+
+.embed-row.is-look > .embed-field:first-child {
+  flex: 0 0 210px;
+}
+
+.embed-row.is-look .studio-button {
+  flex: none;
+}
+
+.embed-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.embed-toggle {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--muted-2);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.embed-toggle:hover {
+  color: var(--ink);
+}
+
+.embed-form {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.embed-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.embed-field > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-2);
+}
+
+.embed-fresh {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface-alt);
+}
+
+.embed-fresh header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.embed-once {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--warn-halo);
+  color: var(--warn-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.embed-fieldhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+}
+
+.embed-fieldhead .studio-button {
+  padding-block: 2px;
+  font-size: 12px;
+}
+
+.embed-fresh .studio-input {
+  width: 100%;
+  font-size: 12px;
+  background: var(--surface);
+}
+
+.embed-fresh textarea {
+  resize: none;
+  white-space: pre-wrap;
+  word-break: break-all;
+  line-height: 1.5;
+
+  /* As tall as the code, wherever the address wraps; rows is the fallback. */
+  field-sizing: content;
+}
+
+.embed-seg {
+  display: flex;
+  gap: 2px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 3px;
+  border: var(--control-border) solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-alt);
+}
+
+.embed-seg label {
+  position: relative;
+  flex: 1;
+  display: grid;
+}
+
+.embed-seg input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.embed-seg span {
+  padding: 5px 8px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
+  color: var(--muted-2);
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.embed-seg input:hover:not(:checked, :disabled) + span {
+  color: var(--ink);
+}
+
+.embed-seg input:checked:not(:disabled) + span {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 0 0 1px var(--line);
+}
+
+.embed-seg input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.embed-seg:disabled {
+  opacity: 0.5;
+}
+
+.embed-seg:disabled input {
+  cursor: not-allowed;
+}
+
+.embed-links {
+  display: grid;
+  gap: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.embed-count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+.embed-empty {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.embed-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.embed-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.embed-list li:last-child {
+  border-bottom: 0;
+}
+
+.embed-list li.is-ended .embed-item > strong,
+.embed-list li.is-ended .embed-item-head strong {
+  color: var(--muted);
+}
+
+.embed-item {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.embed-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.embed-item-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.embed-item small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.embed-state {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--surface-alt);
+  color: var(--muted-2);
+}
+
+.embed-state.is-active {
+  background: var(--ok-halo);
+  color: var(--ok-ink);
+}
+
+.embed-revoke {
+  flex: none;
+  color: var(--danger-ink);
+}
+
+@media (width <= 600px) {
+  .embed-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .embed-row.is-top > .embed-field:last-child,
+  .embed-row.is-look > .embed-field:first-child {
+    flex: none;
+  }
+}

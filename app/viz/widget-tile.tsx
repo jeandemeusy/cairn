@@ -179,8 +179,18 @@ export function WidgetTile({
   detailChart,
   detailNetwork,
   detailSources,
+  plain = false,
+  onEmbed,
 }: {
   id: string;
+  /**
+   * Draws the figure and nothing that reaches back into the app: no link to the
+   * query, no "Why this value?". For a tile shown on another site, where there
+   * is no session for those to use.
+   */
+  plain?: boolean;
+  /** Adds "Embed…" to the tile's menu, for editors. */
+  onEmbed?: () => void;
   title: string;
   source?: { href: string; label: string; resultsHref?: string };
   /** The query it is drawn from, shown muted after the title. */
@@ -339,11 +349,12 @@ export function WidgetTile({
         note={text ? <p title={text}>{text}</p> : undefined}
         noteText={text}
         rows={csv}
-        source={source}
-        details={details}
+        source={plain ? undefined : source}
+        details={plain ? undefined : details}
         subtitle={subtitle}
         freshness={freshness}
         menu
+        onEmbed={onEmbed}
         expanded={expanded}
         onExpand={onExpand}
       />
@@ -409,11 +420,12 @@ export function WidgetTile({
           : undefined
       }
       note={note ? <p className="tile-note">{note}</p> : undefined}
-      source={source}
-      details={details}
+      source={plain ? undefined : source}
+      details={plain ? undefined : details}
       subtitle={subtitle}
       freshness={freshness}
       menu
+      onEmbed={onEmbed}
       expanded={expanded}
       onExpand={onExpand}
     >
