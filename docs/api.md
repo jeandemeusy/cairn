@@ -39,6 +39,7 @@ A token reads what its account reads, private items included, and only that:
 |---|---|
 | `POST /api/v1/auth/login` `{password}` · `POST /api/v1/auth/logout` · `GET /api/v1/auth/session` | Sign in and out. |
 | `GET·POST /api/v1/auth/tokens` `{label?, expiresInDays?}` · `DELETE /api/v1/auth/tokens/:id` | The signed-in account's own API tokens: list, make (the secret is in the answer once), revoke. By session only. |
+| `POST /mcp` | The [MCP server](./mcp.md#remote-over-http) over HTTP: one JSON-RPC message per request, read-only, by API token (or anonymous). Not under `/api/v1`; `GET` answers `405`, a request with an `Origin` header `403`. |
 | `GET /api/v1/networks` | Data source ids and labels. |
 | `GET·POST /api/v1/lists` · `PATCH·DELETE /api/v1/lists/:name` · `POST /api/v1/lists/:name/values` · `DELETE …/values/:id` | Lists and their values. Editors only. |
 | `GET /api/v1/schema?network=` | Tables and columns the source's role can read. |

@@ -52,6 +52,7 @@
                   "db"
                   "instrumentation.ts"
                   "lib"
+                  "mcp"
                   "public"
                   "next.config.ts"
                   "proxy.ts"

@@ -69,11 +69,46 @@ disabling the account, changing its role, an end date or revoking it applies on
 the next one. Disabling an account, a password reset and a new environment
 password for the super admin revoke every token the account held, so taking an
 account back also takes back what was made from it. An account holds at most 25
-active tokens. Token requests are not rate limited, as signed-in sessions are
-not. Making and revoking are
+active tokens. Token requests to the API are not rate limited, as signed-in sessions are
+not; the MCP endpoint limits them (below). Making and revoking are
 audited as `token.create` and `token.revoke`, and the secret is in no log or
 audit entry. A token sits in a header, so keep it out of URLs, shell history and
 shared logs.
+
+## MCP endpoint
+
+`POST /mcp` (see [MCP server](./mcp.md#remote-over-http)) lets an assistant read
+a Cairn with only an address and a token. It exposes what the API exposes to the
+same caller and nothing more: its tools call the API's read routes inside the
+process, as a `GET` carrying the caller's `Authorization` header and address
+headers, so the audience, the cache headers and the rate limit are the API's.
+No tool runs SQL or changes anything, and none can reach a route that is not in
+the table in `lib/mcp/client.ts`, which a test checks against the tools.
+
+- **Cookie-free.** Only an API token identifies a caller. The session cookie is
+  never read, so a page on another site has nothing to ride on, and a cookie
+  next to a bad token does not rescue it.
+- **No anonymous fallback.** A token that is unknown, revoked, expired or whose
+  account is disabled answers `401`, as does any `Authorization` value that is
+  not a Cairn token. Without the header the caller is an anonymous visitor.
+- **Browsers refused.** A request with an `Origin` header (or a `Sec-Fetch-Site`
+  other than `none`) answers `403`, which also stops DNS rebinding, and no CORS
+  header is sent, so a browser cannot call it. There is no allowlist.
+- **Token handling.** The token is read from the header only. It is never
+  logged, and anything shaped like a token is blanked in an answer, even when a
+  caller echoes one in an argument. Rate limits remember a hash, not the token.
+- **Limits.** Bodies are at most 64 KiB, one message per request, JSON only; an
+  answer is cut at 60,000 characters. Each address and each token has the
+  `CAIRN_READ_RATE_LIMIT` budget on this endpoint. An address the proxy did not
+  report (see `CAIRN_TRUSTED_PROXIES`) is not limited per address.
+- **Off switch.** `CAIRN_MCP=off` (or `false`, `0`, `no`) answers `404`.
+- **Headers.** A tool's read is made in process and carries only the
+  credential, the host and the client address header (the one
+  `CAIRN_CLIENT_IP_HEADER` names, or `X-Forwarded-For`). The cookie and every
+  other header of the caller are left behind.
+- **Errors.** A failure that is not a plain API answer (a tool that threw on its
+  own input) answers `Internal error`; its text stays in the server.
+- Answers are `Cache-Control: no-store` with `Vary: Authorization`.
 
 ## Embedded tiles
 
