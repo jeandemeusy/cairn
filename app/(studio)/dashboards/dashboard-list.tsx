@@ -20,8 +20,20 @@ type FolderRecord = { id: string; name: string };
 const UPDATED = new Intl.DateTimeFormat('en', {
   day: 'numeric',
   month: 'short',
+});
+const UPDATED_WITH_YEAR = new Intl.DateTimeFormat('en', {
+  day: 'numeric',
+  month: 'short',
   year: 'numeric',
 });
+
+/** "Dec 10" this year, "Dec 10, 2025" before, so a footer stays on one line. */
+function updatedOn(value: string): string {
+  const date = new Date(value);
+  return (
+    date.getFullYear() === new Date().getFullYear() ? UPDATED : UPDATED_WITH_YEAR
+  ).format(date);
+}
 
 /**
  * Moving a dashboard to a folder: an icon that appears with the star, and a
@@ -205,7 +217,7 @@ export function DashboardList() {
             </span>
           ) : undefined
         }
-        meta={`${dashboard.charts} chart${dashboard.charts === 1 ? '' : 's'} · updated ${UPDATED.format(new Date(dashboard.updatedAt))}${dashboard.official ? ' · from a bundle' : ''}`}
+        meta={`${dashboard.charts} chart${dashboard.charts === 1 ? '' : 's'} · updated ${updatedOn(dashboard.updatedAt)}${dashboard.official ? ' · from a bundle' : ''}`}
         actions={
           user && folders.length > 0 ? (
             <FolderMenu

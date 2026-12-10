@@ -268,6 +268,16 @@
   text-decoration: none;
 }
 
+/* On a touch screen the title is a 15px-high target; the padding grows the hit area
+   and the matching negative margin leaves the layout alone. */
+@media (pointer: coarse) {
+  .tile-title-link {
+    display: inline-block;
+    padding-block: 9px;
+    margin-block: -9px;
+  }
+}
+
 .tile-title-link:hover,
 .tile-title-link:focus-visible {
   text-decoration: underline;
@@ -366,6 +376,21 @@
 
 .viz-legend button[aria-pressed='false'] i {
   opacity: 0.25;
+}
+
+/* "Show all" is the way back, not a series: it is muted while everything is shown and
+   plain, underlined and clickable once something is hidden, never struck through. */
+.viz-legend .viz-legend-show-all button {
+  color: var(--muted);
+}
+
+.viz-legend .viz-legend-show-all button[aria-pressed='false'] {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.viz-legend .viz-legend-show-all button[aria-pressed='false'] i {
+  opacity: 1;
 }
 
 .viz-legend .viz-legend-only {

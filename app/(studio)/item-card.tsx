@@ -33,19 +33,35 @@ export function ItemCard({
   actions?: ReactNode;
   extra?: ReactNode;
 }) {
+  const head = (
+    <header className="item-card-head">
+      <span className="item-card-kind">{kind}</span>
+      {badges}
+      {actions}
+      {favorite && <Favorite item={favorite} />}
+    </header>
+  );
+  const heading = (
+    <h3>
+      <Link href={href}>{title}</Link>
+    </h3>
+  );
+
   return (
     <article
       className={`item-card${kind ? "" : " no-kind"}${actions ? " has-actions" : ""}`}
     >
-      <header className="item-card-head">
-        <span className="item-card-kind">{kind}</span>
-        {badges}
-        {actions}
-        {favorite && <Favorite item={favorite} />}
-      </header>
-      <h3>
-        <Link href={href}>{title}</Link>
-      </h3>
+      {kind ? (
+        <>
+          {head}
+          {heading}
+        </>
+      ) : (
+        <div className="item-card-top">
+          {heading}
+          {head}
+        </div>
+      )}
       {description && <p className="item-card-text">{description}</p>}
       <footer className="item-card-foot">
         <span>{meta}</span>
