@@ -33,7 +33,7 @@ export const metadata: Metadata = {
  * storage, and the whole thing is wrapped in a try so a browser that blocks
  * storage renders the default instead of nothing.
  */
-const STYLE_BOOTSTRAP = `try{var s=localStorage.getItem(${JSON.stringify(
+const STYLE_BOOTSTRAP = `try{var s=location.pathname.indexOf('/embed/')===0?new URLSearchParams(location.search).get('style'):localStorage.getItem(${JSON.stringify(
   STYLE_STORAGE_KEY,
 )});if(${JSON.stringify(
   STYLES.map((entry) => entry.id),
@@ -45,9 +45,12 @@ const STYLE_BOOTSTRAP = `try{var s=localStorage.getItem(${JSON.stringify(
 
 /**
  * Light or dark, the same way: the remembered choice, `system` by default,
- * resolved against the system's setting before the first paint.
+ * resolved against the system's setting before the first paint. An embedded
+ * tile ignores the remembered choice, which is the visitor's for the studio,
+ * and takes `?theme=light|dark|system` from its address instead, so the site
+ * that frames it decides.
  */
-const THEME_BOOTSTRAP = `try{var t=localStorage.getItem(${JSON.stringify(
+const THEME_BOOTSTRAP = `try{var e=location.pathname.indexOf('/embed/')===0;var t=e?new URLSearchParams(location.search).get('theme'):localStorage.getItem(${JSON.stringify(
   THEME_STORAGE_KEY,
 )});if(${JSON.stringify(
   THEMES.map((entry) => entry.id),

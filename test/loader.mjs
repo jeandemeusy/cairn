@@ -22,6 +22,11 @@ export async function resolve(specifier, context, next) {
   if (specifier === 'server-only') {
     return { url: 'data:text/javascript,', shortCircuit: true };
   }
+  // Next ships these as CommonJS files without an ESM entry in its exports map;
+  // the bundler finds them, Node needs the extension.
+  if (specifier === 'next/server' || specifier === 'next/headers') {
+    return next(`${specifier}.js`, context);
+  }
   let base = null;
   if (specifier.startsWith('@/')) base = path.join(root, specifier.slice(2));
   else if (

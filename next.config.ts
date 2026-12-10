@@ -8,7 +8,6 @@ const production = process.env.NODE_ENV === 'production';
  */
 const SECURITY_HEADERS = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
-  { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   {
     key: 'Permissions-Policy',
@@ -26,6 +25,14 @@ const SECURITY_HEADERS = [
       ]
     : []),
 ];
+
+/**
+ * Nothing may frame this app, except the embed route, which `proxy.ts` lets the
+ * configured origins frame (`frame-ancestors`). Every route but that one is
+ * sent with `X-Frame-Options: DENY`, for the browsers that read it before the
+ * Content-Security-Policy.
+ */
+const NOT_FRAMEABLE = [{ key: 'X-Frame-Options', value: 'DENY' }];
 
 const nextConfig: NextConfig = {
   // Emits .next/standalone with a self-contained server and only the traced
@@ -53,7 +60,10 @@ const nextConfig: NextConfig = {
   },
 
   async headers() {
-    return [{ source: '/:path*', headers: SECURITY_HEADERS }];
+    return [
+      { source: '/:path*', headers: SECURITY_HEADERS },
+      { source: '/((?!embed(?:/|$)).*)', headers: NOT_FRAMEABLE },
+    ];
   },
 };
 
