@@ -1,9 +1,10 @@
 'use client';
 
 import { Lock } from 'lucide-react';
+import { useState } from 'react';
 
 import type { Encoding, Options, VisualizationConfig, VisualizationType } from '@/lib/viz/config';
-import { asText } from '@/lib/viz/text';
+import { asText, filterRows } from '@/lib/viz/text';
 
 import { Tile, type Freshness, type PanelStatus } from '../tile';
 import { ago } from '../(studio)/time';
@@ -223,6 +224,8 @@ export function WidgetTile({
         }
       : received;
   const empty = waiting ?? 'No matching data. Try another filter or range.';
+  // The text typed in a table's own filter box, which narrows the rows it shows.
+  const [needle, setNeedle] = useState('');
   if (payload.state === 'private') {
     // Laid out like any tile, so it lines up with its neighbours; its actions
     // are hidden (viz.css): there is nothing to enlarge or download.
@@ -265,6 +268,10 @@ export function WidgetTile({
     : null;
   const columns = sample?.columns ?? data?.columns ?? [];
   const rows = sample?.rows ?? data?.rows ?? [];
+  const searchable = spec.type === 'table' && !waiting && rows.length > 0;
+  const term = searchable ? needle.trim().toLowerCase() : '';
+  // Every cell is matched as the text the table shows, whatever the column.
+  const shownRows = filterRows(rows, term);
   const details = <WhyValue data={waiting ? null : data} title={title} query={subtitle} source={source} vars={detailVars ?? {}} config={detailConfig} chart={spec.type === 'number' ? detailChart : undefined} network={detailNetwork} sources={detailSources} busy={busy} />;
   const csv = data && !waiting
     ? () => [
@@ -348,11 +355,13 @@ export function WidgetTile({
       <Missing message="Loading…" height={height} />
     ) : data && !rows.length ? (
       <Missing message={empty} height={height} />
+    ) : term && !shownRows.length ? (
+      <Missing message={`No row contains “${needle.trim()}”.`} height={height} />
     ) : (
       <Chart
         spec={spec}
         columns={columns}
-        rows={rows}
+        rows={shownRows}
         height={height}
         onSelect={onSelect}
       />
@@ -392,7 +401,13 @@ export function WidgetTile({
       status={status}
       chart={isTable ? undefined : body}
       rows={csv}
-      rowCount={isTable ? rows.length : undefined}
+      rowCount={isTable ? shownRows.length : undefined}
+      rowTotal={term ? rows.length : undefined}
+      search={
+        searchable
+          ? { value: needle, onChange: setNeedle, placeholder: 'Filter rows…' }
+          : undefined
+      }
       note={note ? <p className="tile-note">{note}</p> : undefined}
       source={source}
       details={details}

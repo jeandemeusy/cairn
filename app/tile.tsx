@@ -303,6 +303,8 @@ export type TileProps = {
   badge?: ReactNode;
   /** Row count shown beside the search, as a table's own summary of itself. */
   rowCount?: number;
+  /** All the rows, when the count shown is a filtered part of them. */
+  rowTotal?: number;
   /** Filter box under the table, for the table variants. */
   search?: {
     value: string;
@@ -448,6 +450,7 @@ export function Tile({
   eyebrow,
   badge,
   rowCount,
+  rowTotal,
   search,
   status,
   legend,
@@ -683,13 +686,8 @@ export function Tile({
           {(search || footer || rowCount !== undefined) && (
             <div className="tile-foot">
               {/* The pill is the foot's first item, in the bottom left corner as
-                  on every other tile; the row count and the filter follow it. */}
+                  on every other tile; the filter and the row count follow it. */}
               {menu && statusStrip}
-              {rowCount !== undefined && (
-                <span className="tile-rows">
-                  {new Intl.NumberFormat('en-US').format(rowCount)} rows
-                </span>
-              )}
               {search && (
                 <label className="tile-search">
                   <Search size={13} aria-hidden="true" />
@@ -701,6 +699,15 @@ export function Tile({
                     onChange={(event) => search.onChange(event.target.value)}
                   />
                 </label>
+              )}
+              {/* After the filter, so the box keeps its place while the count changes length. */}
+              {rowCount !== undefined && (
+                <span className="tile-rows">
+                  {new Intl.NumberFormat('en-US').format(rowCount)}
+                  {rowTotal !== undefined &&
+                    ` of ${new Intl.NumberFormat('en-US').format(rowTotal)}`}{' '}
+                  rows
+                </span>
               )}
               <div className="tile-foot-end">
                 {footer}
