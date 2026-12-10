@@ -23,7 +23,8 @@ export type SettingsPage = {
 
 /**
  * In the order people reach for them: what is readable by everyone first, then
- * monitoring, then the content that is configured, and administration last.
+ * monitoring, then the content that is configured, then administration, and
+ * last what is about the signed-in account itself.
  */
 export const SETTINGS_PAGES: SettingsPage[] = [
   {
@@ -32,14 +33,6 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     title: 'Lineage',
     text: 'What every chart is made from, and what would change with it: tables, fragments, queries, charts and dashboards, and how they read each other.',
     editorOnly: false,
-  },
-  {
-    href: '/settings/tokens',
-    icon: KeyRound,
-    title: 'API tokens',
-    text: 'Read-only tokens for scripts and other tools. A token reads what your account reads, and can change nothing.',
-    editorOnly: false,
-    memberOnly: true,
   },
   {
     href: '/settings/runs',
@@ -69,5 +62,13 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     text: 'Who may sign in and with which role: viewers read, editors edit, admins manage accounts. Add people by email and hand them a link to choose a password.',
     editorOnly: true,
     adminOnly: true,
+  },
+  {
+    href: '/settings/tokens',
+    icon: KeyRound,
+    title: 'API tokens',
+    text: 'Read-only tokens for scripts and other tools. A token reads what your account reads, and can change nothing.',
+    editorOnly: false,
+    memberOnly: true,
   },
 ];
