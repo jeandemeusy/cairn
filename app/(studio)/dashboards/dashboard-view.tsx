@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react';
 import {
+  Database,
   Globe,
   LayoutGrid,
   Lock,
@@ -79,6 +80,7 @@ import { LockedButton } from '../locked-link';
 import { ShareButton } from '../share';
 import { ago } from '../time';
 import { SavedViews } from './saved-views';
+import { DataDialog } from './data-dialog';
 import { EmbedDialog } from './embed-dialog';
 import { IMAGE_ACCEPT, ImageTile, uploadImage } from './image-tile';
 import { TextTile } from './text-tile';
@@ -167,6 +169,7 @@ export function DashboardView({
   const [networks, setNetworks] = useState<Network[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   // The chart whose embed links are being managed, for an editor.
+  const [showingData, setShowingData] = useState(false);
   const [embedding, setEmbedding] = useState<{ id: string; title: string } | null>(null);
   const [editing, setEditing] = useState(initialEditing);
   const [history, dispatchEdit] = useReducer(editHistory, { present: { draft: null, settings: null }, past: [], future: [] });
@@ -1313,6 +1316,13 @@ export function DashboardView({
         </div>
         {!editing && (
           <div className="workbench-actions">
+            <button
+              type="button"
+              className="studio-button"
+              onClick={() => setShowingData(true)}
+            >
+              <Database size={13} aria-hidden="true" /> Data
+            </button>
             <ShareButton
               what="dashboard"
               visibility={dashboard.visibility}
@@ -1768,6 +1778,9 @@ export function DashboardView({
             </div>
           )}
         </aside>
+      )}
+      {showingData && (
+        <DataDialog slug={slug} onClose={() => setShowingData(false)} />
       )}
       {embedding && (
         <EmbedDialog
