@@ -1,6 +1,6 @@
 # API
 
-The public JSON API.
+The public JSON API. Assistants can read it through the [MCP server](./mcp.md).
 
 Reads are public for `public` and `unlisted` queries; `private` ones answer 404
 unless signed in. Everything that runs SQL ad hoc or changes state requires a
