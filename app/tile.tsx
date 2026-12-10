@@ -662,7 +662,7 @@ export function Tile({
             {sub}
             {!menu && flag}
           </span>
-          <strong>{figureView ?? (details ? <button type="button" className="metric-value-detail" title="Why this value?" aria-label={`Why is ${title} ${figure}?`} onClick={() => detailsDialog.current?.showModal()}>{figure}</button> : figure)}</strong>
+          <strong style={{ '--figure-chars': Math.max(figure.length, 1) } as CSSProperties}>{figureView ?? (details ? <button type="button" className="metric-value-detail" title="Why this value?" aria-label={`Why is ${title} ${figure}?`} onClick={() => detailsDialog.current?.showModal()}>{figure}</button> : figure)}</strong>
           {broken ? (
             <p className="metric-unavailable">
               {status?.reason}
