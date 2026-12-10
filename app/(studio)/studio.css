@@ -4778,7 +4778,9 @@ a.settings-card {
 /* The figure's room is what is left between the title block, the caption and the
    footer. A figure sized by the tile's width alone overflowed it in wide, short
    tiles and pushed their footer below the neighbours'; its size is also capped
-   by the room the tile's height leaves. */
+   by the room the tile's height leaves. Tiles in one row share a height, so the
+   height sets one size for the row; a figure only shrinks below it when its own
+   length would not fit the tile's width. */
 .dashboard-cell > .chart-card.menu-mode.metric > .tile-meta {
   margin-top: 2px;
 }
@@ -4786,8 +4788,12 @@ a.settings-card {
 .dashboard-cell > .chart-card.menu-mode.metric > strong {
   font-size: clamp(
     16px,
-    12cqi,
-    min(58px, calc((var(--tile-height, 180px) - 145px) / 1.05))
+    min(
+      58px,
+      calc((var(--tile-height, 180px) - 145px) / 1.05),
+      calc(100cqi / (var(--figure-chars, 6) * 0.64))
+    ),
+    58px
   );
 }
 
