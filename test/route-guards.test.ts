@@ -232,7 +232,9 @@ describe(
       for (const call of calls) {
         if (PUBLIC.has(call.key) || BY_AUDIENCE.has(call.key)) continue;
         const response = await callAnonymously(call);
-        if (!REFUSED.includes(response.status)) {
+        // A guarded route refuses before it looks anything up: 404 here would
+        // mean the guard runs after the lookup, or is missing.
+        if (![401, 403].includes(response.status)) {
           wrong.push(
             `${call.key} answered ${response.status} to an anonymous request. ` +
               `Guard it, or add it to PUBLIC or BY_AUDIENCE in test/route-guards.test.ts if that is intended.`,

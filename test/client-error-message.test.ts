@@ -11,8 +11,8 @@ describe('messageOf', () => {
     );
   });
 
-  it('returns the message of any other Error', () => {
-    assert.equal(messageOf(new TypeError('boom'), 'Failed'), 'boom');
+  it('keeps the fallback for any other Error, which may name internals', () => {
+    assert.equal(messageOf(new TypeError('boom'), 'Failed'), 'Failed');
   });
 
   it('falls back for anything that is not an Error or has no message', () => {

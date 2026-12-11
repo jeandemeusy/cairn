@@ -62,11 +62,11 @@ export async function api<T>(
 }
 
 /**
- * The message of a failure caught from `api`, or `fallback` for anything that
- * is not an Error and so carries none.
+ * What the server said, for a failure caught from `api`, or `fallback` for any
+ * other failure: an Error that is not an ApiError can name internals.
  */
 export function messageOf(failure: unknown, fallback: string): string {
-  return failure instanceof Error && failure.message
+  return failure instanceof ApiError && failure.message
     ? failure.message
     : fallback;
 }
