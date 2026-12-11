@@ -101,6 +101,51 @@ function styleSeries(
 }
 
 /**
+ * On a date or time axis the right-most point is today, so a chart never
+ * reads as if its last data point happened later than it did. When the data
+ * stops earlier, a point for today is added and returned, empty: lines and
+ * areas then carry their last value to it (see `carryForward`), bars stay
+ * empty. Null when nothing was added.
+ */
+export function extendToToday(
+  data: Array<Record<string, unknown>>,
+  xType: string | undefined,
+  now: Date = new Date(),
+): Record<string, unknown> | null {
+  if (xType !== 'date' && xType !== 'timestamptz' && xType !== 'timestamp')
+    return null;
+  if (!data.length) return null;
+  const times = data.map((point) => Date.parse(String(point.x)));
+  if (times.some(Number.isNaN)) return null;
+  const last = times[times.length - 1];
+  // Only when the rows come in time order: otherwise the point lands mid-chart.
+  if (last !== Math.max(...times)) return null;
+  const today = now.toISOString().slice(0, 10);
+  if (new Date(last).toISOString().slice(0, 10) >= today) return null;
+  const point = { x: xType === 'date' ? today : now.toISOString() };
+  data.push(point);
+  return point;
+}
+
+/** Continue each line and area series flat from its last value to `point`. */
+export function carryForward(
+  data: Array<Record<string, unknown>>,
+  point: Record<string, unknown>,
+  series: DrawnSeries[],
+): void {
+  for (const entry of series) {
+    if (entry.mark === 'bar') continue;
+    for (let at = data.length - 2; at >= 0; at--) {
+      const value = data[at][entry.dataKey];
+      if (value !== null && value !== undefined) {
+        point[entry.dataKey] = value;
+        break;
+      }
+    }
+  }
+}
+
+/**
  * Wide rows for recharts: one object per x value, one key per series.
  *
  * With `series` set, long rows (x, series, value) are pivoted so each distinct
@@ -154,13 +199,13 @@ export function pivot(
         ? [...totals.keys()]
         : [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([key]) => key)
       : ys.map((y) => y.name);
-  return {
-    data: [...byX.values()],
-    series: styleSeries(keys, options, palette, fallbackMark, (key) =>
-      seriesAt >= 0 ? formatCategory(key) : key,
-    ),
-    xType,
-  };
+  const data = [...byX.values()];
+  const styled = styleSeries(keys, options, palette, fallbackMark, (key) =>
+    seriesAt >= 0 ? formatCategory(key) : key,
+  );
+  const today = options.xAxis?.reverse ? null : extendToToday(data, xType);
+  if (today) carryForward(data, today, styled);
+  return { data, series: styled, xType };
 }
 
 /**
