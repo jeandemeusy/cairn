@@ -36,6 +36,7 @@ describe(
       accept: typeof import('../app/api/v1/auth/accept/route');
       users: typeof import('../app/api/v1/admin/users/route');
       logout: typeof import('../app/api/v1/auth/logout/route');
+      ready: typeof import('../app/api/health/ready/route');
     };
     let admin = '';
     let ip = 0;
@@ -117,6 +118,7 @@ describe(
         accept: await import('../app/api/v1/auth/accept/route'),
         users: await import('../app/api/v1/admin/users/route'),
         logout: await import('../app/api/v1/auth/logout/route'),
+        ready: await import('../app/api/health/ready/route'),
       };
       admin = cookieFrom(await signIn(undefined, ENV_PASSWORD));
     });
@@ -231,6 +233,26 @@ describe(
         404,
         'other addresses have their own budget',
       );
+    });
+
+    it('lists the data sources of the readiness probe to editors only', async () => {
+      const anonymous = await routes.ready.GET(
+        request('GET', '/api/health/ready'),
+        undefined,
+      );
+      assert.equal(anonymous.status, 200);
+      const summary = await json(anonymous);
+      assert.equal(summary.status, 'ready');
+      assert.deepEqual(summary.sources, { ok: 1, total: 1 });
+      assert.ok(!JSON.stringify(summary).includes('jura'));
+
+      const editor = await json(
+        await routes.ready.GET(
+          request('GET', '/api/health/ready', { cookie: admin }),
+          undefined,
+        ),
+      );
+      assert.deepEqual(editor.sources, { jura: 'ok' });
     });
 
     it('treats a cookie with malformed percent-encoding as no session', async () => {

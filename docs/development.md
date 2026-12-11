@@ -73,7 +73,10 @@ npm run build && npm start
 ```
 
 `/api/health/live` is for liveness; `/api/health/ready` answers 503 unless the
-app database (when configured) and at least one data source answer.
+app database (when configured) and at least one data source answer. Anyone
+gets the overall status and how many sources are up (`"sources": {"ok": 2,
+"total": 3}`); the state of each named source is only sent to a signed-in
+editor, by session or API token.
 
 ## Tests
 

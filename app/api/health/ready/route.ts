@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { optionalEditor, route } from '@/lib/api/handler';
 import { networks } from '@/lib/query/networks';
 import { runReadOnly } from '@/lib/query/runner';
 
@@ -14,11 +15,20 @@ export const dynamic = 'force-dynamic';
  * pools are small (CAIRN_QUERY_CONCURRENCY). So the answer is computed at
  * most once every few seconds and shared by every caller in between: a flood
  * of health checks cannot starve real queries of connections.
+ *
+ * Anyone can read the overall answer, with how many sources are up out of how
+ * many; which source is which, and its own state, is for signed-in editors
+ * (a session or an API token) only, since it names the networks a deployment
+ * serves.
  */
 
 const FRESH_MS = 10_000;
 
-type Readiness = { status: number; body: Record<string, unknown> };
+type Readiness = {
+  status: number;
+  body: Record<string, unknown>;
+  sources: Record<string, string>;
+};
 
 let latest: { at: number; readiness: Readiness } | undefined;
 let pending: Promise<Readiness> | undefined;
@@ -57,13 +67,13 @@ async function check(): Promise<Readiness> {
     body: {
       status: ready ? 'ready' : 'unavailable',
       app,
-      sources: Object.fromEntries(sources),
       observedAt: new Date().toISOString(),
     },
+    sources: Object.fromEntries(sources),
   };
 }
 
-export async function GET() {
+export const GET = route(async (request: Request) => {
   if (!latest || Date.now() - latest.at > FRESH_MS) {
     pending ??= check().finally(() => {
       pending = undefined;
@@ -71,8 +81,23 @@ export async function GET() {
     const readiness = await pending;
     latest = { at: Date.now(), readiness };
   }
-  return NextResponse.json(latest.readiness.body, {
-    status: latest.readiness.status,
-    headers: { 'cache-control': 'no-store' },
-  });
-}
+  const { status, body, sources } = latest.readiness;
+  const states = Object.values(sources);
+  const detailed = (await optionalEditor(request)) !== null;
+  return NextResponse.json(
+    {
+      ...body,
+      sources: detailed
+        ? sources
+        : {
+            ok: states.filter((state) => state === 'ok').length,
+            total: states.length,
+          },
+    },
+    {
+      status,
+      // The body depends on who asked, so a cache must not share it.
+      headers: { 'cache-control': 'no-store', vary: 'Authorization, Cookie' },
+    },
+  );
+});
