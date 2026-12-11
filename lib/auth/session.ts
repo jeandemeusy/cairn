@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 
 import { HttpError } from '../api/errors';
-import { appDb } from '../db/app';
+import { appDb, transaction } from '../db/app';
 import { bearerToken, principalForToken } from './api-tokens';
 import { parseHash, verifyNothing, verifyPassword } from './password';
 
@@ -120,31 +120,42 @@ export async function syncEnvUsers(): Promise<void> {
         : `${variable} is not a valid hash; generate one with \`npm run hash-password\``,
     );
   }
-  const [current, former] = HASH_VARIABLES.map((name) => process.env[name]?.trim());
+  const [current, former] = HASH_VARIABLES.map((name) =>
+    process.env[name]?.trim(),
+  );
   if (current !== undefined && former && current !== former) {
     console.warn(
       `${HASH_VARIABLES[0]} and ${HASH_VARIABLES[1]} are both set and differ: ${HASH_VARIABLES[0]} is used. Remove the old one.`,
     );
   }
-  // A new password for the account the environment manages ends its tokens, as
-  // a reset does for any other: that is how a stolen account is taken back.
-  await db.query(
-    `UPDATE api_tokens SET revoked_at = now()
-      WHERE revoked_at IS NULL AND user_id IN (
-        SELECT id FROM users
-         WHERE username = $1 AND managed_by_env AND password_hash IS DISTINCT FROM $2::text)`,
-    [DEFAULT_USERNAME, hash],
-  );
-  await db.query(
-    `INSERT INTO users (username, display_name, password_hash, role, managed_by_env, disabled_at)
-     VALUES ($1, 'Super admin', $2, 'admin', TRUE, CASE WHEN $2::text IS NULL THEN now() END)
-     ON CONFLICT (username) DO UPDATE SET
-       password_hash = EXCLUDED.password_hash,
-       disabled_at = CASE WHEN EXCLUDED.password_hash IS NULL THEN COALESCE(users.disabled_at, now()) END,
-       updated_at = now()
-     WHERE users.managed_by_env`,
-    [DEFAULT_USERNAME, hash],
-  );
+  // A new password for the account the environment manages ends its tokens and
+  // its sessions, as a reset does for any other: that is how a stolen account
+  // is taken back. Both go in the transaction that stores the new hash, and
+  // only when the hash really changed, so a restart with the same hash keeps
+  // everyone signed in.
+  const changed = `SELECT id FROM users
+     WHERE username = $1 AND managed_by_env AND password_hash IS DISTINCT FROM $2::text`;
+  await transaction(async (client) => {
+    await client.query(
+      `UPDATE api_tokens SET revoked_at = now()
+        WHERE revoked_at IS NULL AND user_id IN (${changed})`,
+      [DEFAULT_USERNAME, hash],
+    );
+    await client.query(`DELETE FROM sessions WHERE user_id IN (${changed})`, [
+      DEFAULT_USERNAME,
+      hash,
+    ]);
+    await client.query(
+      `INSERT INTO users (username, display_name, password_hash, role, managed_by_env, disabled_at)
+       VALUES ($1, 'Super admin', $2, 'admin', TRUE, CASE WHEN $2::text IS NULL THEN now() END)
+       ON CONFLICT (username) DO UPDATE SET
+         password_hash = EXCLUDED.password_hash,
+         disabled_at = CASE WHEN EXCLUDED.password_hash IS NULL THEN COALESCE(users.disabled_at, now()) END,
+         updated_at = now()
+       WHERE users.managed_by_env`,
+      [DEFAULT_USERNAME, hash],
+    );
+  });
   // Any other environment-managed row is a leftover, for instance the `editor`
   // that a replica still on the previous image creates while a rollout or a
   // rollback is in flight. Nothing manages it any more, so it must not stay a way in.
@@ -204,8 +215,16 @@ export function clientIp(request: Request): string {
   return address && /^[0-9a-f.:]{2,45}$/i.test(address) ? address : 'unknown';
 }
 
-async function assertNotThrottled(ip: string): Promise<void> {
-  const db = await appDb();
+/**
+ * Refuses an address that has failed too often.
+ *
+ * Runs on the client of the transaction that also records the attempt, behind
+ * the advisory locks `reserveAttempt` takes.
+ */
+async function assertNotThrottled(
+  db: Pick<PoolClient, 'query'>,
+  ip: string,
+): Promise<void> {
   const { rows } = await db.query<{ mine: string; everyone: string }>(
     `SELECT
        COUNT(*) FILTER (WHERE ip = $1) AS mine,
@@ -239,6 +258,34 @@ async function assertNotThrottled(ip: string): Promise<void> {
 }
 
 /**
+ * Counts the attempt before any password work and returns its id.
+ *
+ * Counting, checking the budget and recording must not interleave between
+ * requests: if the attempt were recorded only after the (slow) password check,
+ * every request in a burst would see the same count and be verified. So the
+ * transaction takes a lock per address, and one for the global cap, records
+ * the attempt as failed and `authenticate` flips it once the password proved
+ * right. The locks are held for these statements only, not for the hashing.
+ */
+async function reserveAttempt(ip: string, username: string): Promise<string> {
+  return transaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      `login:${ip}`,
+    ]);
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      'login:global',
+    ]);
+    await assertNotThrottled(client, ip);
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO login_attempts (ip, username, succeeded)
+       VALUES ($1, $2, FALSE) RETURNING id::text`,
+      [ip, username.slice(0, 64)],
+    );
+    return rows[0].id;
+  });
+}
+
+/**
  * Checks credentials and opens a session.
  *
  * Returns the session token for the cookie. Every attempt is recorded, and a
@@ -255,7 +302,7 @@ export async function authenticate(
   const username = (credentials.username ?? DEFAULT_USERNAME)
     .trim()
     .toLowerCase();
-  await assertNotThrottled(ip);
+  const attempt = await reserveAttempt(ip, username);
 
   const { rows } = await db.query<{
     id: string;
@@ -273,10 +320,11 @@ export async function authenticate(
     ? await verifyPassword(credentials.password, user.password_hash)
     : await verifyNothing(credentials.password);
 
-  await db.query(
-    'INSERT INTO login_attempts (ip, username, succeeded) VALUES ($1, $2, $3)',
-    [ip, username.slice(0, 64), valid],
-  );
+  if (valid && user) {
+    await db.query('UPDATE login_attempts SET succeeded = TRUE WHERE id = $1', [
+      attempt,
+    ]);
+  }
   if (!valid || !user) throw new HttpError(401, 'Invalid credentials.');
 
   const opened = await openSession(user.id, request, ip);
@@ -322,7 +370,13 @@ function readCookie(request: Request, name: string): string | null {
     const index = part.indexOf('=');
     if (index < 0) continue;
     if (part.slice(0, index).trim() === name) {
-      return decodeURIComponent(part.slice(index + 1).trim());
+      // A cookie the client made up may not be valid percent-encoding: that
+      // is a request without a session, not a server error.
+      try {
+        return decodeURIComponent(part.slice(index + 1).trim());
+      } catch {
+        return null;
+      }
     }
   }
   return null;

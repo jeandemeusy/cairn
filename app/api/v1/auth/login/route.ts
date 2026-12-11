@@ -1,6 +1,6 @@
 import { HttpError, badRequest } from '@/lib/api/errors';
 import { assertSameOrigin, noStore, readBody, route } from '@/lib/api/handler';
-import { authenticate, sessionCookie } from '@/lib/auth/session';
+import { authenticate, endSession, sessionCookie } from '@/lib/auth/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
  * Signs in.
  *
  * `{ "username": "<email>", "password": "…" }` signs in as that account.
- * `{ "password": "…" }` alone signs in as the environment-managed `editor`
+ * `{ "password": "…" }` alone signs in as the environment-managed `super-admin`
  * account, the way in when no one else can be.
  */
 export const POST = route(async (request: Request) => {
@@ -27,6 +27,9 @@ export const POST = route(async (request: Request) => {
     { password, username },
     request,
   );
+  // Signing in again must not leave the session the browser already held
+  // alive behind the new one.
+  await endSession(request);
   return noStore(
     request,
     {
