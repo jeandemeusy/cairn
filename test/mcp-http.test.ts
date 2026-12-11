@@ -443,6 +443,48 @@ describe(
       }
     });
 
+    it('counts an anonymous data call once against the address', async () => {
+      process.env.CAIRN_READ_RATE_LIMIT = '4';
+      lib.limits.resetReadLimits();
+      try {
+        const address = '192.0.2.60';
+        const read = () =>
+          rpc('tools/call', { name: 'get_query_result', arguments: { slug: 'open', network: 'jura', limit: 1 } }, { ip: address });
+        // Twice each, these four would have been refused at the third.
+        for (let n = 0; n < 4; n += 1) {
+          const { status, body } = await read();
+          assert.equal(status, 200, JSON.stringify(body));
+          assert.notEqual((body!.result as Json).isError, true, JSON.stringify(body));
+        }
+        assert.equal((await read()).status, 429, 'the budget is four, not more');
+      } finally {
+        delete process.env.CAIRN_READ_RATE_LIMIT;
+        lib.limits.resetReadLimits();
+      }
+    });
+
+    it('does not let an outside request skip the limit by claiming it was counted', () => {
+      process.env.CAIRN_READ_RATE_LIMIT = '2';
+      lib.limits.resetReadLimits();
+      try {
+        const outside = () =>
+          new Request('https://cairn.test/api/v1/queries/open/results', {
+            headers: { 'x-forwarded-for': '192.0.2.61', 'x-cairn-counted': '1', 'x-mcp-counted': 'true' },
+          });
+        lib.limits.limitReader(outside());
+        lib.limits.limitReader(outside());
+        assert.throws(() => lib.limits.limitReader(outside()), { status: 429 });
+        // Only a request this process marked is skipped, and only itself.
+        const inner = outside();
+        lib.limits.markCounted(inner);
+        lib.limits.limitReader(inner);
+        assert.throws(() => lib.limits.limitReader(outside()), { status: 429 });
+      } finally {
+        delete process.env.CAIRN_READ_RATE_LIMIT;
+        lib.limits.resetReadLimits();
+      }
+    });
+
     it('cuts an answer at the size of the local server', async () => {
       const { render, MAX_CHARS } = await import('../mcp/src/protocol.ts');
       assert.equal(MAX_CHARS, 60_000);

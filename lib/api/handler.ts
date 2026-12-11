@@ -4,6 +4,7 @@ import { audienceOf, type Audience } from '../auth/audience';
 import { canEdit, currentPrincipal, type Principal } from '../auth/session';
 import { json } from '../http';
 import { HttpError, badRequest } from './errors';
+import { redact } from './redact';
 
 /**
  * Shared plumbing for the query-store routes: error mapping, JSON bodies, the
@@ -51,8 +52,8 @@ export function route<C>(handler: Handler<C>): Handler<C> {
         );
       }
       console.error(
-        `${request.method} ${new URL(request.url).pathname}`,
-        error,
+        redact(`${request.method} ${new URL(request.url).pathname}`),
+        redact(error instanceof Error ? (error.stack ?? error.message) : error),
       );
       if (unreachable(error)) {
         return json(

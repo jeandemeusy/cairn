@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { markCounted } from '../api/rate-limit';
 import { ApiError, type Client, type Params } from '../../mcp/src/api.ts';
 
 /** Route handlers differ in the context they take, so it is passed as what they each declare. */
@@ -107,8 +108,11 @@ export function inProcessClient(caller: Request): Client {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
     const { GET } = await found.load();
+    // The endpoint counted this caller's address for the message already.
+    const inner = new Request(url, { method: 'GET', headers: new Headers(headers) });
+    markCounted(inner);
     const response = await GET(
-      new Request(url, { method: 'GET', headers: new Headers(headers) }),
+      inner,
       { params: Promise.resolve(found.params) } as never,
     );
     const text = await response.text();
