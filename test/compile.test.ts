@@ -20,6 +20,16 @@ function fragments(map: Record<string, string>) {
 }
 
 describe('scan', () => {
+  it('ends a line comment at a carriage return, as PostgreSQL does', () => {
+    const sql = 'SELECT 1 --\r; DROP TABLE users; --\nSELECT 2';
+    const code = segments(sql)
+      .filter((segment) => segment.code)
+      .map((segment) => segment.text)
+      .join('');
+    assert.ok(code.includes('DROP TABLE users'), 'text after the \\r is code');
+    assert.ok(code.includes(';'), 'and its semicolon is seen');
+  });
+
   it('separates strings, identifiers, comments and dollar quotes from code', () => {
     const sql = `select 'a''{{x}}', "{{y}}", E'\\'{{z}}' /* {{c /* nested */ }} */ -- {{d}}
       , $tag$ {{e}} $tag$, $$ {{f}} $$, {{g}}`;
