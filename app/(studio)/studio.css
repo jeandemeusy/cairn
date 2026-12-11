@@ -5992,7 +5992,7 @@ a.settings-card {
   color: var(--muted);
 }
 
-.search-item[aria-current='true'] {
+.search-item[aria-selected='true'] {
   background: var(--pressed);
   color: var(--ink);
 }
@@ -6044,7 +6044,7 @@ a.settings-card {
   margin-right: 3px;
 }
 
-[data-style='neubrutal'] .search-item[aria-current='true'] {
+[data-style='neubrutal'] .search-item[aria-selected='true'] {
   background: var(--yellow);
   outline: var(--control-border) solid var(--ink);
 }
