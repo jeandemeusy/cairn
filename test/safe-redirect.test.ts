@@ -41,4 +41,11 @@ describe('safeRedirect', () => {
       assert.equal(safeRedirect(payload), '/');
     }
   });
+
+  it('keeps a path with a malformed escape and refuses one that hides a bad escape next to it', () => {
+    assert.equal(safeRedirect('/100%'), '/100%');
+    assert.equal(safeRedirect('/a%zz'), '/a%zz');
+    for (const payload of ['/%5c%zz', '/%5c%E0', '/%2F%', '/%2f/evil.com'])
+      assert.equal(safeRedirect(payload), '/', payload);
+  });
 });

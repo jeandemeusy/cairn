@@ -20,12 +20,12 @@ export function safeRedirect(value: unknown): string {
   // A second slash, a backslash or a control character right after the first
   // slash, even percent-encoded, is a host in the making if something later
   // decodes the path: refuse it.
-  let decoded = url.pathname;
-  try {
-    decoded = decodeURIComponent(decoded);
-  } catch {
-    return '/';
-  }
+  // Only ASCII escapes can make a slash, backslash or control character, so
+  // those are decoded one by one. A malformed escape (a lone `%`) and any
+  // other byte stay literal, and cannot hide a dangerous escape next to them.
+  const decoded = url.pathname.replace(/%([0-7][0-9a-f])/gi, (_, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
   // oxlint-disable-next-line no-control-regex -- control characters are the point
   if (!/^\/(?![/\\\u0000-\u0020])/.test(decoded)) return '/';
   if (!/^\/(?![/\\])/.test(url.pathname)) return '/';
