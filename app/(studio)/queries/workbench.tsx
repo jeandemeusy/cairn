@@ -3,42 +3,12 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Archive,
-  ChevronDown,
-  Clock,
-  Copy,
-  Database,
-  GitFork,
-  Globe,
-  History,
-  Layers,
-  Lock,
-  MoreHorizontal,
-  PanelLeft,
-  PanelRight,
-  Play,
-  Plus,
-  Puzzle,
-  RefreshCw,
-  Route,
-  Save,
-  Settings2,
-  Shapes,
-  Square,
-  Table2,
-  Timer,
-  Wand2,
-  WandSparkles,
-  WrapText,
-} from 'lucide-react';
+import { PanelRight, Save } from 'lucide-react';
 import {
   api,
   ApiError,
   type ChartHost,
-  type Combine,
   type Dependent,
-  type Kind,
   type Network,
   type Preview,
   type QueryRecord,
@@ -46,35 +16,26 @@ import {
   type QueryVersion,
   type ResultPage,
   type SchemaTable,
-  type Visibility,
 } from '../api';
-import { ResultsTable } from '../results-table';
 import { SlowAdvice } from './slow-advice';
 import { useSession } from '../session';
 import { setPreference, usePreference } from '../preference';
-import {
-  TYPE_ICONS,
-  VisualizationsPanel,
-  type Saved,
-} from './visualizations-panel';
+import { VisualizationsPanel, type Saved } from './visualizations-panel';
 import {
   SqlEditor,
   fitEditorHeight,
   type Completion,
   type SqlEditorHandle,
 } from '../sql-editor';
-import { FUNCTIONS, KEYWORDS } from '../sql-highlight';
-import { ago, took } from '../time';
+import { took } from '../time';
 import {
   type Draft,
   emptyDraft,
   draftOf,
   slugify,
-  when,
   codeOf,
   undeclared,
 } from './workbench-draft';
-import { ChartSuggestion } from './chart-suggestion';
 import { AboutPanel } from './about-panel';
 import { SchemaPanel } from './schema-panel';
 import { ExtractForm } from './extract-form';
@@ -85,7 +46,16 @@ import { HelpTip } from '../help-tip';
 import { formatSql } from '../sql-format';
 import { ShareButton } from '../share';
 import { ErrorBox } from './error-box';
-import { QueryPlan } from './query-plan';
+import { EditorTools } from './editor-tools';
+import { NetworkSwitch, ParamChips } from './editor-foot-controls';
+import { FragmentImpact } from './fragment-impact';
+import { buildCompletions } from './completions';
+import { MetaChips } from './meta-chips';
+import { MoreMenu } from './more-menu';
+import { PreviewResult } from './preview-result';
+import { ResultTabs, type Tab } from './results-tabs';
+import { RunButton } from './run-button';
+import { StoredResult } from './stored-result';
 import { runCost, compactCount, type RunCost } from '@/lib/query/run-cost';
 import type { Suggestion } from '@/lib/viz/suggest';
 
@@ -97,20 +67,7 @@ import type { Suggestion } from '@/lib/viz/suggest';
  * controls are shown; the SQL, results and history read the same way for all.
  */
 
-/** `results`, `versions`, `new` (a new chart) or `chart:<id>`. */
-type Tab = string;
-
 type ResultMode = 'stored' | 'preview';
-
-const REFRESH_OPTIONS: Array<{ label: string; value: number | null }> = [
-  { label: 'Not scheduled', value: null },
-  { label: 'Every minute', value: 60 },
-  { label: 'Every 5 minutes', value: 300 },
-  { label: 'Every 15 minutes', value: 900 },
-  { label: 'Hourly', value: 3_600 },
-  { label: 'Every 6 hours', value: 21_600 },
-  { label: 'Daily', value: 86_400 },
-];
 
 /** The tab and result view a `?tab=` link asks for (older links included). */
 function initialTabOf(
@@ -124,9 +81,6 @@ function initialTabOf(
   if (tab === 'versions') return { tab: 'versions', mode: 'stored' };
   return { tab: 'results', mode: 'stored' };
 }
-
-const STALE_HINT =
-  'The query, or a fragment it uses, changed after this result was stored. Run it again to refresh it.';
 
 export function Workbench({
   slug,
@@ -184,10 +138,23 @@ export function Workbench({
   const schemaOpen = usePreference('cairn.workbench.schema', false);
   const wrapLines = usePreference('cairn.workbench.wrap', false);
   const aboutOpen = usePreference('cairn.workbench.about', true);
-  const [schemaResult, setSchemaResult] = useState<{ network: string; tables: SchemaTable[]; status: 'ready' | 'error' } | null>(null);
+  const [schemaResult, setSchemaResult] = useState<{
+    network: string;
+    tables: SchemaTable[];
+    status: 'ready' | 'error';
+  } | null>(null);
   const schemaNetwork = network === 'all' ? networks[0]?.id : network;
-  const schema = useMemo(() => schemaResult && schemaResult.network === schemaNetwork ? schemaResult.tables : [], [schemaResult, schemaNetwork]);
-  const schemaStatus = schemaResult && schemaResult.network === schemaNetwork ? schemaResult.status : 'loading';
+  const schema = useMemo(
+    () =>
+      schemaResult && schemaResult.network === schemaNetwork
+        ? schemaResult.tables
+        : [],
+    [schemaResult, schemaNetwork],
+  );
+  const schemaStatus =
+    schemaResult && schemaResult.network === schemaNetwork
+      ? schemaResult.status
+      : 'loading';
   const [lists, setLists] = useState<Array<{ name: string; type: string }>>([]);
   const [fragments, setFragments] = useState<QuerySummary[]>([]);
   const [versions, setVersions] = useState<QueryVersion[]>([]);
@@ -345,8 +312,18 @@ export function Workbench({
     api<{ tables: SchemaTable[] }>(
       `/api/v1/schema?network=${encodeURIComponent(schemaNetwork)}`,
     )
-      .then(({ tables }) => { if (live) setSchemaResult({ network: schemaNetwork, tables, status: 'ready' }); })
-      .catch(() => { if (live) setSchemaResult({ network: schemaNetwork, tables: [], status: 'error' }); });
+      .then(({ tables }) => {
+        if (live)
+          setSchemaResult({ network: schemaNetwork, tables, status: 'ready' });
+      })
+      .catch(() => {
+        if (live)
+          setSchemaResult({
+            network: schemaNetwork,
+            tables: [],
+            status: 'error',
+          });
+      });
     return () => {
       live = false;
     };
@@ -707,54 +684,17 @@ export function Workbench({
     }
   };
 
-  const completions = useMemo<Completion[]>(() => {
-    const items: Completion[] = [
-      ...KEYWORDS.map((label) => ({ label, kind: 'keyword' as const })),
-      ...FUNCTIONS.map((label) => ({
-        label,
-        kind: 'function' as const,
-        insert: `${label}(|)`,
-      })),
-      {
-        label: 'source',
-        kind: 'placeholder',
-        detail: 'text: the data source',
-        insert: 'source}}',
-      },
-      ...lists.flatMap((list) => [
-        { label: `list:${list.name}:values`, kind: 'placeholder' as const, detail: `${list.type}[]`, insert: `list:${list.name}:values}}` },
-        { label: `list:${list.name}:names`, kind: 'placeholder' as const, detail: 'text[]: list labels', insert: `list:${list.name}:names}}` },
-      ]),
-      ...draft.parameters.map((parameter) => ({
-        label: parameter.name,
-        kind: 'placeholder' as const,
-        detail: parameter.type,
-        insert: `${parameter.name}}}`,
-      })),
-      ...fragments
-        .filter((fragment) => fragment.slug !== draft.slug)
-        .map((fragment) => ({
-          label: `> ${fragment.slug}`,
-          kind: 'fragment' as const,
-          detail: fragment.expression ? 'fragment · value' : 'fragment',
-          insert: fragment.arguments?.length
-            ? `> ${fragment.slug}(|${fragment.arguments.join(', ')})}}`
-            : `> ${fragment.slug}}}`,
-        })),
-    ];
-    for (const table of schema) {
-      items.push({ label: table.name, kind: 'table', detail: table.kind });
-    }
-    const seen = new Set<string>();
-    for (const table of schema) {
-      for (const column of table.columns) {
-        if (seen.has(column.name)) continue;
-        seen.add(column.name);
-        items.push({ label: column.name, kind: 'column', detail: column.type });
-      }
-    }
-    return items;
-  }, [draft.parameters, draft.slug, fragments, lists, schema]);
+  const completions = useMemo<Completion[]>(
+    () =>
+      buildCompletions({
+        lists,
+        parameters: draft.parameters,
+        slug: draft.slug,
+        fragments,
+        schema,
+      }),
+    [draft.parameters, draft.slug, fragments, lists, schema],
+  );
 
   const columnsByTable = useMemo(
     () =>
@@ -844,28 +784,6 @@ export function Workbench({
     (tab === 'new' && editor && hasStored && !query?.archivedAt) ||
     Boolean(charts?.some((chart) => `chart:${chart.id}` === tab));
 
-  // Roving focus over the result tabs: arrows, Home and End move to a tab and
-  // select it, as the pointer does.
-  const moveBetweenTabs = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
-    if (!keys.includes(event.key)) return;
-    const tabs = [
-      ...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
-    ];
-    const from = tabs.indexOf(event.target as HTMLButtonElement);
-    if (from < 0) return;
-    event.preventDefault();
-    const to =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? tabs.length - 1
-          : (from + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) %
-            tabs.length;
-    tabs[to].focus();
-    tabs[to].click();
-  };
-
   return (
     <main
       className={[
@@ -904,154 +822,22 @@ export function Workbench({
                 }}
               />
             )}
-            <div className="meta-chips">
-              {creating ? (
-                <>
-                  <label className="inline-field">
-                    <span>/queries/</span>
-                    <input
-                      value={draft.slug}
-                      aria-label="Slug"
-                      placeholder="slug"
-                      onChange={(event) => {
-                        setSlugTouched(true);
-                        update('slug', event.target.value);
-                      }}
-                    />
-                  </label>
-                  <label className="chip">
-                    <Shapes size={13} aria-hidden="true" />
-                    <select
-                      value={draft.kind}
-                      aria-label="Kind"
-                      onChange={(event) => {
-                        const kind = event.target.value as Kind;
-                        update('kind', kind);
-                        if (kind === 'fragment') update('refreshSeconds', null);
-                      }}
-                    >
-                      <option value="query">Query</option>
-                      <option value="fragment">Fragment</option>
-                    </select>
-                  </label>
-                </>
-              ) : (
-                <>
-                  <code className="chip mono" title="Slug">
-                    {draft.slug}
-                  </code>
-                  {isFragment && (
-                    <span className="chip">
-                      <Puzzle size={13} aria-hidden="true" /> Fragment
-                    </span>
-                  )}
-                </>
-              )}
-              <label className="chip" title="Who can see it">
-                {draft.visibility === 'private' ? (
-                  <Lock size={13} aria-hidden="true" />
-                ) : (
-                  <Globe size={13} aria-hidden="true" />
-                )}
-                <select
-                  value={draft.visibility}
-                  disabled={readOnly}
-                  aria-label="Visibility"
-                  onChange={(event) =>
-                    update('visibility', event.target.value as Visibility)
-                  }
-                >
-                  <option value="private">Private</option>
-                  <option value="unlisted">Unlisted</option>
-                  <option value="public">Public</option>
-                </select>
-              </label>
-              <label
-                className="chip"
-                title={
-                  draft.kind === 'fragment'
-                    ? 'Store its rows and refresh them this often; queries that use it then read the stored rows'
-                    : 'Scheduled refresh'
-                }
-              >
-                <Timer size={13} aria-hidden="true" />
-                <select
-                  value={draft.refreshSeconds ?? ''}
-                  disabled={readOnly}
-                  aria-label="Refresh"
-                  onChange={(event) =>
-                    update(
-                      'refreshSeconds',
-                      event.target.value
-                        ? Number(event.target.value)
-                        : null,
-                    )
-                  }
-                >
-                  {REFRESH_OPTIONS.map((option) => (
-                    <option key={option.label} value={option.value ?? ''}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {draft.kind === 'query' && (
-                <>
-                  <label
-                    className="chip"
-                    title="With every data source selected: stack their rows, or show it per source only"
-                  >
-                    <Layers size={13} aria-hidden="true" />
-                    <select
-                      value={draft.combine}
-                      disabled={readOnly}
-                      aria-label="All data sources"
-                      onChange={(event) =>
-                        update('combine', event.target.value as Combine)
-                      }
-                    >
-                      <option value="concat">All sources: stacked</option>
-                      <option value="hidden">Per source only</option>
-                    </select>
-                  </label>
-                </>
-              )}
-              {lastRun && (
-                <button
-                  type="button"
-                  className={`chip status ${runFailed ? 'failed' : runStale ? 'stale' : 'fresh'}`}
-                  title={`${runFailed ? 'The last run failed' : runStale ? 'Stale: its inputs changed since' : 'Up to date'} · finished ${when(lastRun.finishedAt)}`}
-                  onClick={() => {
-                    setTab('results');
-                    setResultMode('stored');
-                  }}
-                >
-                  <Clock size={13} aria-hidden="true" />
-                  Last run {ago(lastRun.finishedAt)}
-                  {lastRun.durationMs !== null &&
-                    ` in ${took(lastRun.durationMs)}`}
-                </button>
-              )}
-              {query?.current && (
-                <span
-                  className="chip quiet"
-                  title={`Saved ${when(query.current.createdAt)}`}
-                >
-                  v{query.current.version}
-                  {query.current.createdBy && ` · ${query.current.createdBy}`}
-                  {` · ${ago(query.current.createdAt)}`}
-                </span>
-              )}
-              {query?.forkedFrom && (
-                <Link
-                  className="chip quiet"
-                  href={`/queries/${query.forkedFrom}`}
-                >
-                  <GitFork size={13} aria-hidden="true" /> {query.forkedFrom}
-                </Link>
-              )}
-              {query?.archivedAt && <span className="chip warn">Archived</span>}
-            </div>
+            <MetaChips
+              creating={creating}
+              draft={draft}
+              update={update}
+              onSlugTyped={() => setSlugTouched(true)}
+              readOnly={readOnly}
+              isFragment={isFragment}
+              query={query}
+              lastRun={lastRun}
+              runFailed={runFailed}
+              runStale={runStale}
+              onShowStored={() => {
+                setTab('results');
+                setResultMode('stored');
+              }}
+            />
           </div>
           <div className="workbench-actions">
             {query && slug && (
@@ -1128,152 +914,46 @@ export function Workbench({
               </button>
             )}
             {editor && !creating && !query?.archivedAt && (
-              <div className="menu-anchor">
-                <button
-                  type="button"
-                  className="studio-icon-button"
-                  aria-label="More"
-                  aria-expanded={menuOpen}
-                  onClick={() => setMenuOpen(!menuOpen)}
-                >
-                  <MoreHorizontal size={15} aria-hidden="true" />
-                </button>
-                {menuOpen && (
-                  <div className="menu">
-                    <span className="inline-field">
-                      <GitFork size={14} aria-hidden="true" />
-                      <input
-                        className="studio-input"
-                        value={forkSlug}
-                        placeholder="new-slug"
-                        aria-label="Slug for the fork"
-                        onChange={(event) => setForkSlug(event.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="studio-button"
-                        disabled={!forkSlug}
-                        onClick={() => void fork()}
-                      >
-                        Fork
-                      </button>
-                    </span>
-                    {confirmArchive ? (
-                      <span className="inline-field">
-                        <span>Archive this query? Its history is kept.</span>
-                        <button
-                          type="button"
-                          className="studio-button danger"
-                          onClick={() => void archive()}
-                        >
-                          Archive
-                        </button>
-                        <button
-                          type="button"
-                          className="studio-button"
-                          onClick={() => setConfirmArchive(false)}
-                        >
-                          Cancel
-                        </button>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="studio-button"
-                        onClick={() => setConfirmArchive(true)}
-                      >
-                        <Archive size={13} aria-hidden="true" /> Archive
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+              <MoreMenu
+                open={menuOpen}
+                onToggle={() => setMenuOpen(!menuOpen)}
+                forkSlug={forkSlug}
+                onForkSlug={setForkSlug}
+                onFork={() => void fork()}
+                confirmArchive={confirmArchive}
+                onConfirmArchive={setConfirmArchive}
+                onArchive={() => void archive()}
+              />
             )}
           </div>
         </header>
 
         <ErrorBox error={saveError} />
 
-        {editor && isFragment && sqlDirty && dependents && <details className="fragment-impact studio-card">
-          <summary>Change impact: {dependents.length} dependent {dependents.length === 1 ? 'item' : 'items'}</summary>
-          <p className="studio-muted">Saving a new fragment version makes dependent stored results stale. Scheduled queries will rerun.</p>
-          {dependents.length === 0 ? <p>No dependent queries or fragments.</p> : <ul>{dependents.map((entry) => <li key={entry.slug}><Link href={`/queries/${entry.slug}`}>{entry.title}</Link> {entry.direct ? '(direct)' : '(through another fragment)'}{entry.dashboards.length > 0 && <> · dashboards: {entry.dashboards.map((dashboard, index) => <span key={dashboard.slug}>{index > 0 && ', '}<Link href={`/dashboards/${dashboard.slug}`}>{dashboard.title}</Link></span>)}</>}</li>)}</ul>}
-        </details>}
+        {editor && isFragment && sqlDirty && dependents && (
+          <FragmentImpact dependents={dependents} />
+        )}
 
-        <section id="query-editor" className="card editor-card" aria-label="Query editor">
+        <section
+          id="query-editor"
+          className="card editor-card"
+          aria-label="Query editor"
+        >
           <header className="card-head">
             <h2>
               Query editor <HelpTip topic="templates" />
             </h2>
-            <div className="card-tools">
-              <a className="tool labelled" href="#query-results">Results &amp; charts ↓</a>
-              {editor && (
-                <button
-                  type="button"
-                  className="tool labelled"
-                  aria-pressed={schemaOpen}
-                  title={schemaOpen ? 'Hide the schema' : 'Show the schema'}
-                  aria-label="Schema"
-                  onClick={() =>
-                    setPreference('cairn.workbench.schema', !schemaOpen)
-                  }
-                >
-                  <PanelLeft size={15} aria-hidden="true" />
-                  Schema
-                </button>
-              )}
-              {editor && (
-                <button
-                  type="button"
-                  className="tool"
-                  aria-pressed={wrapLines}
-                  title={wrapLines ? 'Scroll long lines sideways' : 'Wrap long lines'}
-                  aria-label="Wrap long lines"
-                  onClick={() => setPreference('cairn.workbench.wrap', !wrapLines)}
-                >
-                  <WrapText size={15} aria-hidden="true" />
-                </button>
-              )}
-              {editor && !readOnly && (
-                <button
-                  type="button"
-                  className="tool"
-                  onClick={format}
-                  title="Format SQL (Shift+Alt+F)"
-                  aria-label="Format SQL"
-                >
-                  <WandSparkles size={15} aria-hidden="true" />
-                </button>
-              )}
-              {editor && !readOnly && (
-                <button
-                  type="button"
-                  className="tool labelled"
-                  onClick={startExtract}
-                  disabled={!selection.trim()}
-                  title={
-                    selection.trim()
-                      ? 'Save the selected SQL as a reusable fragment'
-                      : 'Select some SQL to save it as a reusable fragment'
-                  }
-                >
-                  <Puzzle size={14} aria-hidden="true" />
-                  Selection to fragment
-                </button>
-              )}
-              {editor && !readOnly && <HelpTip topic="fragments" />}
-              {!creating && (
-                <button
-                  type="button"
-                  className="tool"
-                  title="Versions"
-                  aria-label="Versions"
-                  onClick={() => setTab('versions')}
-                >
-                  <History size={15} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+            <EditorTools
+              editor={editor}
+              readOnly={readOnly}
+              creating={creating}
+              schemaOpen={schemaOpen}
+              wrapLines={wrapLines}
+              hasSelection={Boolean(selection.trim())}
+              onFormat={format}
+              onExtract={startExtract}
+              onVersions={() => setTab('versions')}
+            />
           </header>
           {extractHint && (
             <p className="studio-muted extract-hint">{extractHint}</p>
@@ -1308,81 +988,23 @@ export function Workbench({
           />
           <div className="editor-foot">
             {runnable.length > 1 || network !== 'all' ? (
-              <fieldset className="network-switch">
-                <legend className="sr-only">Data source</legend>
-                {runnable.length > 1 && (
-                  <button
-                    type="button"
-                    aria-pressed={network === 'all'}
-                    className={network === 'all' ? 'active' : ''}
-                    onClick={() => setNetwork('all')}
-                  >
-                    All
-                  </button>
-                )}
-                {runnable.map((entry) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    aria-pressed={network === entry.id}
-                    className={
-                      network === entry.id ||
-                      (runnable.length === 1 && network === 'all')
-                        ? 'active'
-                        : ''
-                    }
-                    onClick={() => setNetwork(entry.id)}
-                  >
-                    {entry.label}
-                  </button>
-                ))}
-              </fieldset>
+              <NetworkSwitch
+                runnable={runnable}
+                network={network}
+                onNetwork={setNetwork}
+              />
             ) : null}
-            <div className="param-chips">
-              {draft.parameters.map((parameter) => (
-                <label key={parameter.name} className="chip param">
-                  <span>{parameter.name}</span>
-                  <input
-                    value={values[parameter.name] ?? ''}
-                    placeholder={
-                      parameter.default === undefined ||
-                      parameter.default === null
-                        ? 'value'
-                        : String(parameter.default as string)
-                    }
-                    aria-label={`Value of ${parameter.name}`}
-                    onChange={(event) =>
-                      setValues((current) => ({
-                        ...current,
-                        [parameter.name]: event.target.value,
-                      }))
-                    }
-                  />
-                </label>
-              ))}
-              {!readOnly && missing.length > 0 && (
-                <button
-                  type="button"
-                  className="chip warn"
-                  onClick={() => setParamsOpen(true)}
-                >
-                  <Wand2 size={13} aria-hidden="true" />
-                  {missing.map((name) => `{{${name}}}`).join(', ')} undeclared
-                </button>
-              )}
-              {(!readOnly || draft.parameters.length > 0) && (
-                <button
-                  type="button"
-                  className="chip ghost"
-                  aria-expanded={paramsOpen}
-                  title="Parameters: names, types and defaults"
-                  onClick={() => setParamsOpen(!paramsOpen)}
-                >
-                  <Settings2 size={13} aria-hidden="true" />
-                  {draft.parameters.length ? 'Parameters' : 'Add a parameter'}
-                </button>
-              )}
-            </div>
+            <ParamChips
+              parameters={draft.parameters}
+              values={values}
+              onValue={(name, value) =>
+                setValues((current) => ({ ...current, [name]: value }))
+              }
+              readOnly={readOnly}
+              missing={missing}
+              paramsOpen={paramsOpen}
+              onParamsOpen={setParamsOpen}
+            />
             <span className="results-spacer" />
             {editor && cost && (
               <span
@@ -1405,115 +1027,23 @@ export function Workbench({
               />
             )}
             {editor && (
-              <div className="split-button menu-anchor">
-                {running ? (
-                  <button
-                    type="button"
-                    className="studio-button primary cancel-run"
-                    onClick={() => void cancelRun('preview')}
-                    disabled={cancelling}
-                    title="Stop this run"
-                  >
-                    <Square size={12} aria-hidden="true" fill="currentColor" />
-                    {cancelling ? 'Cancelling…' : 'Cancel'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="studio-button primary"
-                    onClick={() => void run()}
-                    title={
-                      selection.trim()
-                        ? 'Run only the selected SQL, storing nothing (Cmd/Ctrl+Enter)'
-                        : 'Run and preview, storing nothing (Cmd/Ctrl+Enter)'
-                    }
-                  >
-                    <Play size={14} aria-hidden="true" />
-                    {selection.trim() ? 'Run selection' : 'Run'}
-                  </button>
-                )}
-                {!running && (
-                  <button
-                    type="button"
-                    className="studio-button primary caret"
-                    aria-label="More ways to run"
-                    aria-expanded={runMenu}
-                    onClick={() => setRunMenu(!runMenu)}
-                  >
-                    <ChevronDown size={14} aria-hidden="true" />
-                  </button>
-                )}
-                {runMenu && (
-                  <div className="menu right">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRunMenu(false);
-                        void run();
-                      }}
-                    >
-                      <Play size={13} aria-hidden="true" />
-                      <span>
-                        {selection.trim() ? 'Run selection' : 'Run'}
-                        <small>Preview up to 10,000 rows; nothing stored</small>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRunMenu(false);
-                        void run('plan');
-                      }}
-                    >
-                      <Route size={13} aria-hidden="true" />
-                      <span>
-                        Explain
-                        <small>
-                          How the database would run it, without running it
-                        </small>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRunMenu(false);
-                        void run('analyze');
-                      }}
-                    >
-                      <Timer size={13} aria-hidden="true" />
-                      <span>
-                        Explain and measure
-                        <small>
-                          Runs it, and says where the time went (EXPLAIN
-                          ANALYZE)
-                        </small>
-                      </span>
-                    </button>
-                    {hasStored && !query?.archivedAt && (
-                      <button
-                        type="button"
-                        disabled={storing || sqlDirty}
-                        onClick={() => {
-                          setRunMenu(false);
-                          setTab('results');
-                          setResultMode('stored');
-                          void store();
-                        }}
-                      >
-                        <Database size={13} aria-hidden="true" />
-                        <span>
-                          Run and store
-                          <small>
-                            {sqlDirty
-                              ? 'Save first: stored results come from saved versions'
-                              : 'Replace the stored result its charts are drawn from'}
-                          </small>
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+              <RunButton
+                running={running}
+                cancelling={cancelling}
+                onCancel={() => void cancelRun('preview')}
+                hasSelection={Boolean(selection.trim())}
+                onRun={(explain) => void run(explain)}
+                menuOpen={runMenu}
+                onMenuOpen={setRunMenu}
+                canStore={hasStored && !query?.archivedAt}
+                storing={storing}
+                sqlDirty={sqlDirty}
+                onStore={() => {
+                  setTab('results');
+                  setResultMode('stored');
+                  void store();
+                }}
+              />
             )}
           </div>
           {paramsOpen && (
@@ -1528,83 +1058,34 @@ export function Workbench({
           )}
         </section>
 
-        <section id="query-results" className="card results-card" aria-label="Query results">
-          {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- keys bubble up from the tabs, which are the focusable parts */}
-          <div
-            className="result-tabs"
-            role="tablist"
-            aria-label="Results"
-            onKeyDown={moveBetweenTabs}
-          >
-            <button
-              type="button"
-              role="tab"
-              id="query-tab-results"
-              aria-selected={tab === 'results'}
-              aria-controls="query-tabpanel"
-              tabIndex={tab === 'results' || !tabShown ? 0 : -1}
-              onClick={() => setTab('results')}
-            >
-              <Table2 size={14} aria-hidden="true" /> Query results
-            </button>
-            {charts?.map((chart) => {
-              const Icon = TYPE_ICONS[chart.type];
-              return (
-                <button
-                  key={chart.id}
-                  type="button"
-                  role="tab"
-                  id={`query-tab-chart:${chart.id}`}
-                  aria-selected={tab === `chart:${chart.id}`}
-                  aria-controls="query-tabpanel"
-                  tabIndex={tab === `chart:${chart.id}` ? 0 : -1}
-                  title={chart.title}
-                  onClick={() => setTab(`chart:${chart.id}`)}
-                >
-                  <Icon size={14} aria-hidden="true" />
-                  <span>{chart.title}</span>
-                </button>
-              );
-            })}
-            {!creating && (
-              <button
-                type="button"
-                role="tab"
-                id="query-tab-versions"
-                aria-selected={tab === 'versions'}
-                aria-controls="query-tabpanel"
-                tabIndex={tab === 'versions' ? 0 : -1}
-                onClick={() => setTab('versions')}
-              >
-                <History size={14} aria-hidden="true" /> Versions
-              </button>
-            )}
-            <span className="results-spacer" />
-            {editor && hasStored && !query?.archivedAt && (
-              <button
-                type="button"
-                role="tab"
-                className="new-chart"
-                id="query-tab-new"
-                aria-selected={tab === 'new'}
-                aria-controls="query-tabpanel"
-                tabIndex={tab === 'new' ? 0 : -1}
-                onClick={() => {
-                  setSuggested(null);
-                  setTab('new');
-                }}
-              >
-                <Plus size={14} aria-hidden="true" /> New chart
-              </button>
-            )}
-          </div>
+        <section
+          id="query-results"
+          className="card results-card"
+          aria-label="Query results"
+        >
+          <ResultTabs
+            tab={tab}
+            tabShown={tabShown}
+            charts={charts}
+            creating={creating}
+            canAddChart={editor && hasStored && !query?.archivedAt}
+            onTab={setTab}
+            onNewChart={() => {
+              setSuggested(null);
+              setTab('new');
+            }}
+          />
 
-          <div className="workbench-jump"><a href="#query-editor">↑ Back to SQL</a></div>
+          <div className="workbench-jump">
+            <a href="#query-editor">↑ Back to SQL</a>
+          </div>
           <div
             className="workbench-panel"
             role="tabpanel"
             id="query-tabpanel"
-            aria-labelledby={tabShown ? `query-tab-${tab}` : 'query-tab-results'}
+            aria-labelledby={
+              tabShown ? `query-tab-${tab}` : 'query-tab-results'
+            }
           >
             {tab === 'results' && (
               <>
@@ -1633,190 +1114,37 @@ export function Workbench({
                   </div>
                 )}
                 {hasStored && resultMode === 'stored' ? (
-                  <>
-                    <div className="stored-head">
-                      {stored?.networks.map((entry) => (
-                        <span
-                          key={entry.id}
-                          className={`badge ${entry.status}${entry.stale ? ' warn' : ''}`}
-                          title={
-                            [entry.stale ? STALE_HINT : null, entry.lastAttempt?.error]
-                              .filter(Boolean)
-                              .join(' — ') || undefined
-                          }
-                        >
-                          {entry.id}: {entry.status}
-                          {entry.status === 'ready' &&
-                            ` · ${entry.rowCount?.toLocaleString()} rows · ${when(entry.finishedAt)}`}
-                          {entry.stale && ' · stale'}
-                          {entry.lastAttempt?.status === 'failed' &&
-                            ` · last run failed`}
-                        </span>
-                      ))}
-                      <span className="results-spacer" />
-                      <button
-                        type="button"
-                        className="studio-button"
-                        onClick={() => setStoredRevision((value) => value + 1)}
-                      >
-                        <RefreshCw size={13} aria-hidden="true" /> Reload
-                      </button>
-                      {editor &&
-                        !query?.archivedAt &&
-                        (storing || storedRunning ? (
-                          <button
-                            type="button"
-                            className="studio-button cancel-run"
-                            disabled={cancelling}
-                            title="Stop every run of this query in progress"
-                            onClick={() => void cancelRun('stored')}
-                          >
-                            <Square
-                              size={11}
-                              aria-hidden="true"
-                              fill="currentColor"
-                            />
-                            {cancelling ? 'Cancelling…' : 'Cancel run'}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="studio-button primary"
-                            disabled={sqlDirty}
-                            title={
-                              sqlDirty
-                                ? 'Save first: stored results come from saved versions'
-                                : undefined
-                            }
-                            onClick={() => void store()}
-                          >
-                            <Play size={13} aria-hidden="true" />
-                            Run and store now
-                          </button>
-                        ))}
-                    </div>
-                    {stored?.networks.some(
-                      (entry) => entry.lastAttempt?.error,
-                    ) && (
-                      <ul className="attempt-errors">
-                        {stored.networks
-                          .filter((entry) => entry.lastAttempt?.error)
-                          .map((entry) => (
-                            <li key={entry.id} className="studio-error">
-                              {entry.id}: {entry.lastAttempt?.error}
-                            </li>
-                          ))}
-                      </ul>
-                    )}
-                    <ErrorBox error={storeError} />
-                    <ErrorBox error={storedError} />
-                    {stored && stored.columns.length > 0 && (
-                      <ResultsTable
-                        columns={stored.columns}
-                        rows={stored.rows}
-                        name={`${draft.slug}-v${stored.version}`}
-                      />
-                    )}
-                    {editor && stored && stored.columns.length > 0 && (
-                      <ChartSuggestion
-                        columns={stored.columns}
-                        rowCount={stored.rows.length}
-                        onPick={chartThis}
-                      />
-                    )}
-                    {stored && !stored.columns.length && (
-                      <p className="studio-muted">
-                        Nothing stored yet for these parameters.
-                        {draft.refreshSeconds
-                          ? ' The scheduler will run it shortly.'
-                          : editor
-                            ? ' Run and store it, or set a refresh interval.'
-                            : ''}
-                      </p>
-                    )}
-                    {publicUrl && draft.visibility !== 'private' && (
-                      <p className="studio-muted api-hint">
-                        JSON:{' '}
-                        <code>
-                          {publicUrl}?network={network}
-                        </code>
-                        <button
-                          type="button"
-                          className="studio-icon-button"
-                          aria-label="Copy the API address"
-                          onClick={() =>
-                            void navigator.clipboard?.writeText(
-                              `${window.location.origin}${publicUrl}?network=${network}`,
-                            )
-                          }
-                        >
-                          <Copy size={12} aria-hidden="true" />
-                        </button>
-                      </p>
-                    )}
-                  </>
+                  <StoredResult
+                    stored={stored}
+                    storedError={storedError}
+                    storeError={storeError}
+                    editor={editor}
+                    canRun={!query?.archivedAt}
+                    storing={storing}
+                    storedRunning={storedRunning}
+                    cancelling={cancelling}
+                    onCancel={() => void cancelRun('stored')}
+                    onStore={() => void store()}
+                    onReload={() => setStoredRevision((value) => value + 1)}
+                    sqlDirty={sqlDirty}
+                    slug={draft.slug}
+                    refreshSeconds={draft.refreshSeconds}
+                    visibility={draft.visibility}
+                    network={network}
+                    publicUrl={publicUrl}
+                    onChart={chartThis}
+                  />
                 ) : (
-                  <>
-                    <ErrorBox error={previewError} />
-                    {preview && previewOf.explain && (
-                      <QueryPlan
-                        preview={preview}
-                        analyze={previewOf.explain === 'analyze'}
-                        selection={previewOf.selection}
-                      />
-                    )}
-                    {preview && !previewOf.explain && (
-                      <ResultsTable
-                        columns={preview.columns}
-                        rows={preview.rows}
-                        name={draft.slug || 'preview'}
-                        footer={
-                          <>
-                            {previewOf.selection && (
-                              <span className="badge">Selection only</span>
-                            )}
-                            {preview.truncated && (
-                              <span className="badge warn">
-                                First {preview.rowCount.toLocaleString()} rows
-                              </span>
-                            )}
-                            {preview.networks.map((entry) => (
-                              <span
-                                key={entry.id}
-                                className={`badge${entry.error ? ' warn' : ''}`}
-                                title={entry.error}
-                              >
-                                {entry.id}:{' '}
-                                {entry.error
-                                  ? 'failed'
-                                  : `${entry.rowCount.toLocaleString()} in ${entry.durationMs} ms`}
-                              </span>
-                            ))}
-                          </>
-                        }
-                      />
-                    )}
-                    {editor &&
-                      hasStored &&
-                      !query?.archivedAt &&
-                      preview &&
-                      !previewOf.explain && (
-                        <ChartSuggestion
-                          columns={preview.columns}
-                          rowCount={preview.rowCount}
-                          onPick={chartThis}
-                        />
-                      )}
-                    {!preview && !previewError && (
-                      <p className="studio-muted">
-                        {running
-                          ? 'Running…'
-                          : cancelled
-                            ? 'Run cancelled.'
-                            : 'Run the SQL to preview up to 10,000 rows. Nothing is stored.'}
-                      </p>
-                    )}
-                  </>
+                  <PreviewResult
+                    preview={preview}
+                    previewError={previewError}
+                    previewOf={previewOf}
+                    name={draft.slug || 'preview'}
+                    canChart={editor && hasStored && !query?.archivedAt}
+                    onChart={chartThis}
+                    running={running}
+                    cancelled={cancelled}
+                  />
                 )}
               </>
             )}
@@ -1877,7 +1205,18 @@ export function Workbench({
             )}
           </div>
         </section>
-        {editor && isFragment && slug && !query?.archivedAt && <FragmentTests slug={slug} sql={draft.sql} parameters={draft.parameters} network={network === 'all' && networks.length === 1 ? networks[0].id : network} />}
+        {editor && isFragment && slug && !query?.archivedAt && (
+          <FragmentTests
+            slug={slug}
+            sql={draft.sql}
+            parameters={draft.parameters}
+            network={
+              network === 'all' && networks.length === 1
+                ? networks[0].id
+                : network
+            }
+          />
+        )}
       </section>
 
       {aboutOpen && !creating && (
