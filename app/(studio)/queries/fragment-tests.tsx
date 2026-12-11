@@ -25,6 +25,7 @@ export function FragmentTests({
   >({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const path = `/api/v1/queries/${encodeURIComponent(slug)}/tests`;
   useEffect(() => {
     let live = true;
@@ -129,17 +130,39 @@ export function FragmentTests({
           >
             Run test
           </button>
-          <button
-            className="studio-button"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm(`Delete test “${test.name}”?`))
-                void remove(test);
-            }}
-          >
-            Delete
-          </button>
+          {confirming === test.id ? (
+            <span className="list-confirm">
+              Delete?
+              <button
+                className="studio-button danger"
+                type="button"
+                disabled={busy}
+                aria-label={`Confirm deleting ${test.name}`}
+                onClick={() => {
+                  setConfirming(null);
+                  void remove(test);
+                }}
+              >
+                Delete
+              </button>
+              <button
+                className="studio-button"
+                type="button"
+                onClick={() => setConfirming(null)}
+              >
+                Keep
+              </button>
+            </span>
+          ) : (
+            <button
+              className="studio-button"
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirming(test.id)}
+            >
+              Delete
+            </button>
+          )}
         </div>
       ))}
       {network === 'all' && (
