@@ -6,7 +6,7 @@ import type { PoolClient, QueryConfig } from 'pg';
 
 import { HttpError, badRequest } from '../api/errors';
 import { appDb } from '../db/app';
-import { chartsDb } from '../db/charts';
+import { chartsConfigured, chartsDb } from '../db/charts';
 import type { NetworkConfig } from '../networks';
 import { networks as configuredSources } from '../query/networks';
 import { restrictTargets } from '../query/sources';
@@ -217,8 +217,11 @@ export async function runVisualization(options: {
       `"${query.slug}" runs on ${query.networks?.join(', ')}, not on ${options.targets.map((entry) => entry.id).join(', ')}`,
     );
   }
-  // Refused up front, with the reason, when charts have no safe role.
-  const charts = config.sql ? await chartsDb() : null;
+  // Refused up front, with the reason, when charts have no safe role. Steps
+  // run on that role too whenever one is configured; only a deployment
+  // without APP_CHARTS_DATABASE_URL runs them on the app's connection.
+  const charts =
+    config.sql || chartsConfigured() ? await chartsDb() : null;
   const db = await appDb();
   const multi = targets.length > 1;
 
@@ -254,15 +257,10 @@ export async function runVisualization(options: {
     let declared: Column[] | null = null;
     const tickets: string[] = [];
     const ticketed: string[] = [];
-    if (config.sql) {
-      const marker = `cairn_ticket_${randomBytes(8).toString('hex')}_`;
-      ({ text, values } = expandSql(
-        config.sql,
-        ticketedRelation(located.tables, marker),
-        vars,
-      ));
-      // A ticket for each table the SQL reads; none when it never names
-      // {{result}}, since an unused parameter is an error.
+    const marker = `cairn_ticket_${randomBytes(8).toString('hex')}_`;
+    // A ticket for each table the SQL reads; none when it never names
+    // {{result}}, since an unused parameter is an error.
+    const issue = () => {
       for (const [index, entry] of located.tables.entries()) {
         const slot = `${marker}${index}_`;
         if (!text.includes(slot)) continue;
@@ -272,15 +270,31 @@ export async function runVisualization(options: {
         values.push(ticket);
         text = text.replaceAll(slot, `$${values.length}::text`);
       }
+    };
+    if (config.sql) {
+      ({ text, values } = expandSql(
+        config.sql,
+        ticketedRelation(located.tables, marker),
+        vars,
+      ));
+      issue();
       text = `SELECT * FROM (\n${text}\n) AS visualization LIMIT ${MAX_ROWS + 1}`;
     } else {
+      // On the charts role the stored rows come through a ticket, like
+      // hand-written SQL; the role reads no table itself.
       const built = buildSql(
-        { sql: relation.sql, columns: relation.columns },
+        {
+          sql: charts
+            ? ticketedRelation(located.tables, marker)
+            : relation.sql,
+          columns: relation.columns,
+        },
         config.steps,
         vars,
       );
       ({ sql: text, values } = built);
       declared = built.columns;
+      if (charts) issue();
     }
 
     // A slot first, then the tickets: a chart waiting its turn must not let
