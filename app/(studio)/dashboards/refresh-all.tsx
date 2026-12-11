@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 
 import { api, ApiError } from '../api';
@@ -24,6 +24,7 @@ export function RefreshAll({
   onDone: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const [asking, setAsking] = useState(false);
   const [progress, setProgress] = useState<{ done: number } | null>(null);
   const [problem, setProblem] = useState('');
@@ -90,11 +91,11 @@ export function RefreshAll({
       <dialog
         ref={dialog}
         className="modal confirm-modal"
-        aria-labelledby="refresh-all-title"
+        aria-labelledby={titleId}
         onClose={() => setAsking(false)}
       >
         <div className="modal-head">
-          <h2 id="refresh-all-title">Refresh all</h2>
+          <h2 id={titleId}>Refresh all</h2>
           <button
             type="button"
             aria-label="Close"

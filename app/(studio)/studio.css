@@ -8850,8 +8850,8 @@ a.settings-card {
 
 /*
  * Touch. Small icon buttons and the resize grips are hard to hit with a finger,
- * so on a coarse pointer they get a 40px target. A mouse sees no change: the
- * grips grow only an invisible hit area, not what is drawn.
+ * so on a coarse pointer the icon buttons are drawn at 40px and the grips grow
+ * an invisible hit area. A mouse sees no change.
  */
 @media (pointer: coarse) {
   .tile-tool,

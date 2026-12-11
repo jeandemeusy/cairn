@@ -96,7 +96,7 @@
 
 .viz-share-value small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .viz-table {
@@ -396,7 +396,7 @@
 .viz-legend .viz-legend-only {
   margin-left: 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   opacity: 0;
 }
 

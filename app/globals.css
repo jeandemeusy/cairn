@@ -940,11 +940,11 @@ main {
   max-height: 94vh;
 }
 
-/* While any dialog is open the page behind it does not scroll. The gutter stays
-   reserved so the content does not shift sideways when the scrollbar goes. */
+/* While any dialog is open the page behind it does not scroll. (A reserved
+   scrollbar gutter would shift every short page sideways on classic-scrollbar
+   platforms, so none is reserved: only a page that was scrolling moves.) */
 html:has(dialog[open]) {
   overflow: hidden;
-  scrollbar-gutter: stable;
 }
 
 .modal::backdrop {

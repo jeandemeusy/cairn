@@ -400,6 +400,8 @@ export function DashboardList() {
                         <button
                           className="landing-link"
                           type="button"
+                          // oxlint-disable-next-line jsx-a11y/no-autofocus -- the delete button is gone, so focus lands on the safe choice
+                          autoFocus
                           onClick={() => setDeleting(null)}
                         >
                           Keep

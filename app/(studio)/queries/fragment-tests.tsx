@@ -148,6 +148,8 @@ export function FragmentTests({
               <button
                 className="studio-button"
                 type="button"
+                // oxlint-disable-next-line jsx-a11y/no-autofocus -- the delete button is gone, so focus lands on the safe choice
+                autoFocus
                 onClick={() => setConfirming(null)}
               >
                 Keep
