@@ -772,3 +772,46 @@
   color: var(--muted);
   font-size: 11px;
 }
+
+/* Small controls keep the size they are drawn at; a pseudo-element brings the
+   hit area to 24px (40px on a touch screen) so they are easy to press. */
+.viz-copy,
+.viz-table-sort,
+.viz-legend button,
+.viz-legend .viz-legend-only {
+  position: relative;
+}
+
+.viz-copy::after {
+  position: absolute;
+  inset: -4px;
+  content: '';
+}
+
+.viz-table-sort::after,
+.viz-legend button::after {
+  position: absolute;
+  inset: -4px 0;
+  content: '';
+}
+
+.viz-legend .viz-legend-only::after {
+  position: absolute;
+  inset: -6px -4px;
+  content: '';
+}
+
+@media (pointer: coarse) {
+  .viz-copy::after {
+    inset: -12px;
+  }
+
+  .viz-table-sort::after,
+  .viz-legend button::after {
+    inset: -12px 0;
+  }
+
+  .viz-legend .viz-legend-only::after {
+    inset: -12px -8px;
+  }
+}

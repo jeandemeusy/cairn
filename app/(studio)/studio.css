@@ -8,9 +8,6 @@
 
 .studio {
   --sql-font-size: 13px;
-  --sql-keyword: var(--accent-2);
-  --sql-function: var(--accent-3);
-  --sql-number: var(--accent-3);
   --sql-string: var(--warn-ink);
   --sql-comment: var(--muted);
   --sql-placeholder-bg: var(--yellow);
@@ -6312,6 +6309,7 @@ a.settings-card {
 }
 
 .help-tip-button {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 22px;
@@ -6322,6 +6320,19 @@ a.settings-card {
   background: none;
   color: var(--muted);
   cursor: pointer;
+}
+
+/* 22px drawn; the hit area is 24px, and 40px on a touch screen. */
+.help-tip-button::after {
+  position: absolute;
+  inset: -1px;
+  content: '';
+}
+
+@media (pointer: coarse) {
+  .help-tip-button::after {
+    inset: -9px;
+  }
 }
 
 .help-tip-button:hover,

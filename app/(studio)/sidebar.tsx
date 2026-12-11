@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Database,
@@ -112,6 +112,10 @@ export function Sidebar() {
   const { dashboard, dashboardsRevision } = useNav();
   const folded = useFolded();
   const [open, setOpen] = useState(false);
+  // Set when the drawer is dismissed with Escape or its close button, which is
+  // when focus goes back to the menu button; following a link leaves it where
+  // the navigation puts it.
+  const restoreFocus = useRef(false);
   const [dashboards, setDashboards] = useState<DashboardLink[] | null>(null);
   const [folders, setFolders] = useState<DashboardFolder[]>([]);
   const activeSection = useActiveSection(
@@ -134,26 +138,48 @@ export function Sidebar() {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      restoreFocus.current = true;
+      setOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
   // An open drawer is modal: the page and the bar behind it cannot be reached,
-  // focus moves into it, and it comes back to the menu button when it closes.
+  // focus moves into it, and it comes back to the menu button when it is
+  // dismissed (not when a link closed it: focus belongs to the new page then).
+  // Widening the window turns the drawer back into a sidebar, so the page
+  // behind it must not stay unreachable.
   useEffect(() => {
     if (!open) return;
     const behind = document.querySelectorAll('.studio-main, .mobile-bar');
+    const release = () => {
+      for (const node of behind) node.removeAttribute('inert');
+    };
     for (const node of behind) node.setAttribute('inert', '');
     document.querySelector<HTMLElement>('.sidebar-close')?.focus();
+    const narrow = window.matchMedia('(width <= 900px)');
+    const onWiden = () => {
+      if (narrow.matches) return;
+      release();
+      setOpen(false);
+    };
+    narrow.addEventListener('change', onWiden);
     return () => {
-      for (const node of behind) node.removeAttribute('inert');
-      document.querySelector<HTMLElement>('.mobile-menu')?.focus();
+      narrow.removeEventListener('change', onWiden);
+      release();
+      if (restoreFocus.current)
+        document.querySelector<HTMLElement>('.mobile-menu')?.focus();
+      restoreFocus.current = false;
     };
   }, [open]);
 
   const close = () => setOpen(false);
+  const dismiss = () => {
+    restoreFocus.current = true;
+    setOpen(false);
+  };
   const within = (prefix: string) =>
     pathname === prefix || pathname.startsWith(`${prefix}/`);
   const currentDashboard = pathname.startsWith('/dashboards/')
@@ -227,7 +253,7 @@ export function Sidebar() {
             type="button"
             className="sidebar-icon sidebar-close"
             aria-label="Close navigation"
-            onClick={close}
+            onClick={dismiss}
           >
             <X size={18} aria-hidden="true" />
           </button>
