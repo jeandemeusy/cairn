@@ -15,18 +15,21 @@ import {
   YAxis,
 } from 'recharts';
 
-import type { AxisOptions, Options, SeriesMark } from '@/lib/viz/config';
+import type { Options, SeriesMark } from '@/lib/viz/config';
 
 import { usePalette } from '../../style';
 import { formatCategory, formatValue, toNumber } from '../format';
 import { axisMax, niceTicks, paddedDomain } from '../axis';
 import { pivot, type DrawnSeries } from '../series';
+import {
+  domainOf,
+  tickFormatFor,
+  tipValue,
+  toLinear,
+  tooltipRows,
+  type TipEntry,
+} from '../chart-format';
 import { Missing, index, type VisualizationProps } from './shared';
-
-/** Tooltip rows beyond this are summed into one "and N more" line. */
-const TOOLTIP_ROWS = 12;
-
-type TipEntry = { dataKey?: unknown; value?: unknown };
 
 function ChartTooltip({
   active,
@@ -49,25 +52,9 @@ function ChartTooltip({
 }) {
   const palette = usePalette();
   if (!active || !payload?.length) return null;
-  const byKey = new Map(series.map((entry) => [entry.dataKey, entry]));
-  const rows = payload
-    .map((item) => ({
-      entry: byKey.get(String(item.dataKey)),
-      value: toNumber(item.value),
-    }))
-    .filter(
-      (row): row is { entry: DrawnSeries; value: number } =>
-        row.entry !== undefined && row.value !== null,
-    );
-  // With many series the largest matter: list them first.
-  if (rows.length > TOOLTIP_ROWS) rows.sort((a, b) => b.value - a.value);
-  const shown = rows.slice(0, TOOLTIP_ROWS);
-  const rest = rows.slice(TOOLTIP_ROWS);
-  const sum = rows.reduce((acc, row) => acc + row.value, 0);
+  const { rows, shown, rest, sum } = tooltipRows(payload, series);
   const format = (entry: DrawnSeries | undefined, value: number) =>
-    percent
-      ? formatValue(value, 'percent')
-      : formatValue(value, entry ? formatOf(entry) : undefined);
+    tipValue(value, entry, formatOf, percent);
   return (
     <div className="viz-tip" style={palette.tooltip}>
       <p className="viz-tip-label">{formatCategory(label, xType)}</p>
@@ -183,13 +170,6 @@ function axisLabel(
       };
 }
 
-function domainOf(axis: AxisOptions | undefined, percent: boolean) {
-  if (percent) return [0, 1] as [number, number];
-  const low = axis?.min ?? (axis?.log || axis?.zero === false ? 'auto' : 0);
-  const high = axis?.max ?? 'auto';
-  return [low, high] as [number | 'auto', number | 'auto'];
-}
-
 export const Cartesian = memo(function Cartesian({
   type,
   encoding,
@@ -266,14 +246,8 @@ export const Cartesian = memo(function Cartesian({
       }
     : undefined;
 
-  const tickFormat = (side: 'left' | 'right') => {
-    if (percent && side === 'left') return 'percent' as const;
-    const axis = side === 'left' ? options.yAxis : options.rightAxis;
-    if (axis?.format) return axis.format;
-    return options.format === 'gigabytes' || options.format === 'percent'
-      ? options.format
-      : 'compact';
-  };
+  const tickFormat = (side: 'left' | 'right') =>
+    tickFormatFor(options, side, percent);
   const formatOf = (entry: DrawnSeries) =>
     (entry.axis === 'right' ? options.rightAxis?.format : undefined) ??
     options.format;
@@ -538,24 +512,6 @@ const NO_POINTS: Array<Record<string, unknown>> = [];
  * The points as drawn: shares of each point's total when normalized, and no
  * zeros or negatives on a log scale (which has no place for them).
  */
-/**
- * Points with a numeric x, in x order, for a linear axis; dates and times by
- * their epoch milliseconds. Left as they are when any x is not a number: the
- * axis then stays a category axis's data.
- */
-function toLinear(data: Array<Record<string, unknown>>, temporal: boolean) {
-  const points = data.map((point) => ({
-    ...point,
-    x: temporal
-      ? Number.isNaN(Date.parse(String(point.x)))
-        ? null
-        : Date.parse(String(point.x))
-      : toNumber(point.x),
-  }));
-  if (points.some((point) => point.x === null)) return data;
-  return points.sort((a, b) => (a.x as number) - (b.x as number));
-}
-
 function useMemoData(
   data: Array<Record<string, unknown>>,
   drawn: DrawnSeries[],
