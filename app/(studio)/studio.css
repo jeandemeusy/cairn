@@ -659,7 +659,7 @@ textarea.studio-input {
 .studio-field textarea:focus,
 .studio-input:focus {
   border-color: var(--ink-soft);
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
@@ -1241,6 +1241,12 @@ textarea.studio-input {
 .title-input:focus {
   border-bottom-color: var(--line-strong);
   outline: none;
+}
+
+.title-input:focus {
+  border-bottom-color: var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /* Chips: what the query is, each one a control where it can be changed. */
@@ -2624,7 +2630,8 @@ button.chip {
 .opt-row select:focus {
   border-color: var(--ink);
   background: var(--surface);
-  outline: none;
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
 }
 
 .opt-check {
@@ -3310,6 +3317,7 @@ a.landing-stat:hover > svg {
 
 .landing-filter:focus-within {
   border-color: var(--ink);
+  outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
@@ -5063,6 +5071,12 @@ a.settings-card {
   color: var(--muted);
 }
 
+.chart-picker-search:focus-within,
+.search-field:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
 .chart-picker-search input {
   flex: 1;
   border: 0;
@@ -5146,9 +5160,10 @@ a.settings-card {
 }
 
 .inline-edit:focus {
-  border-color: var(--line-strong);
+  border-color: var(--ink);
   background: var(--surface);
-  outline: none;
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
 }
 
 .page-head-text {
@@ -5419,9 +5434,10 @@ a.settings-card {
 }
 
 .heading-edit:focus {
-  border-color: var(--line-strong);
+  border-color: var(--ink);
   background: var(--surface);
-  outline: none;
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
 }
 
 .heading-note-edit {
@@ -5848,7 +5864,7 @@ a.settings-card {
 }
 
 .sidebar-search:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
@@ -6226,7 +6242,7 @@ a.settings-card {
 }
 
 .lineage-node:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
@@ -6315,7 +6331,7 @@ a.settings-card {
 }
 
 .help-tip-button:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
@@ -8728,4 +8744,38 @@ a.settings-card {
 
 .data-muted {
   color: var(--muted);
+}
+
+/*
+ * Forced colours (Windows high contrast). Box shadows are dropped there, so a
+ * focus ring drawn only as one disappears; these controls keep a transparent
+ * outline, which the browser repaints in a system colour, and name it here.
+ */
+@media (forced-colors: active) {
+  .studio-field input:focus,
+  .studio-field select:focus,
+  .studio-field textarea:focus,
+  .studio-input:focus,
+  .landing-filter:focus-within,
+  .sidebar-search:focus-visible,
+  .lineage-node:focus-visible,
+  .help-tip-button:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .sql-input:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .title-input:focus,
+  .inline-edit:focus,
+  .heading-edit:focus,
+  .opt-row input:focus,
+  .opt-row select:focus,
+  .tile-search:focus-within,
+  .chart-picker-search:focus-within,
+  .search-field:focus-within {
+    outline-color: Highlight;
+  }
 }
