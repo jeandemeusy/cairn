@@ -24,9 +24,9 @@ export type RunCost = {
 };
 
 /** Fewer runs than this say too little to call a time usual. */
-export const MIN_RUNS = 3;
+const MIN_RUNS = 3;
 /** The share of the limit from which the hint warns. */
-export const WARN_FROM = 0.75;
+const WARN_FROM = 0.75;
 
 function percentile(sorted: number[], p: number): number {
   const at = (sorted.length - 1) * p;

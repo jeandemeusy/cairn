@@ -49,7 +49,7 @@ import { fragmentResolver, type QueryRecord } from './store';
  */
 
 /** The column an incremental fragment must expose. */
-export const CURSOR_COLUMN = 'block_number';
+const CURSOR_COLUMN = 'block_number';
 
 const NAME = /^[fs]_[0-9a-z]+_[0-9a-f]{8}$/;
 
@@ -59,12 +59,12 @@ function integer(name: string, fallback: number): number {
 }
 
 /** Blocks below the highest stored that a refresh reads again. */
-export function reorgMargin(): number {
+function reorgMargin(): number {
   return integer('CAIRN_FRAGMENT_REORG_BLOCKS', 1_000);
 }
 
 /** The longest a table is refreshed incrementally before a full rebuild. */
-export function rebuildMs(): number {
+function rebuildMs(): number {
   return integer('CAIRN_FRAGMENT_REBUILD_SECONDS', 86_400) * 1_000;
 }
 

@@ -636,24 +636,3 @@ export async function installedBundles(): Promise<
   );
   return rows;
 }
-
-/**
- * The account that owns what an import creates when nobody is logged in (a
- * command-line import). It has no password and is disabled, so it can own
- * rows but never sign in.
- */
-export async function installerPrincipal(): Promise<Principal> {
-  const db = await appDb();
-  const { rows } = await db.query<{ id: string }>(
-    `INSERT INTO users (username, display_name, role, disabled_at)
-     VALUES ('arrakis-installer', 'Bundles', 'admin', now())
-     ON CONFLICT (username) DO UPDATE SET updated_at = now()
-     RETURNING id`,
-  );
-  return {
-    userId: rows[0].id,
-    username: 'arrakis-installer',
-    email: null,
-    role: 'admin',
-  };
-}

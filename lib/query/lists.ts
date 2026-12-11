@@ -16,7 +16,7 @@ import type { ListType, ResolveList } from './compile';
  * fingerprint) and scheduled ones rerun. Removals are recorded, not deleted.
  */
 
-export const LIST_TYPES: ListType[] = ['text', 'number', 'bytes'];
+const LIST_TYPES: ListType[] = ['text', 'number', 'bytes'];
 
 const NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
@@ -40,7 +40,7 @@ export type List = {
 };
 
 /** A value as stored: checked against the list's type, in one spelling. */
-export function normalizeValue(type: ListType, input: unknown): string {
+function normalizeValue(type: ListType, input: unknown): string {
   const raw =
     typeof input === 'string'
       ? input.trim()
@@ -157,7 +157,7 @@ export async function listLists(): Promise<List[]> {
   }));
 }
 
-export async function getList(name: string): Promise<List> {
+async function getList(name: string): Promise<List> {
   const list = (await listLists()).find((entry) => entry.name === name);
   if (!list) throw notFound(`No list "${name}"`);
   return list;

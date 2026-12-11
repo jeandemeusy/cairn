@@ -25,7 +25,7 @@ import { inProcessClient, readHeaders } from './client';
  * how often it may ask are what the API says.
  */
 
-export const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = 64 * 1024;
 
 const SERVER = { name: 'cairn', version: '0.1.0' };
 

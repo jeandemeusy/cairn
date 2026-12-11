@@ -98,7 +98,7 @@ function applyTheme(choice: ThemeChoice, remember: boolean) {
   for (const listener of listeners) listener();
 }
 
-export function useStyle() {
+function useStyle() {
   const style = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const theme = useSyncExternalStore<Theme>(subscribe, getTheme, () => 'light');
   const setStyle = useCallback((next: StyleName) => apply(next), []);

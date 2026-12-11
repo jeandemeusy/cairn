@@ -317,7 +317,7 @@ const EDITORIAL_DARK: Palette = {
   ],
 };
 
-export const PALETTES: Record<StyleName, Palette> = {
+const PALETTES: Record<StyleName, Palette> = {
   editorial: EDITORIAL,
   neubrutal: NEUBRUTAL,
 };

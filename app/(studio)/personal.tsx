@@ -5,7 +5,7 @@ import { Star } from 'lucide-react';
 
 export type PersonalItem = { kind: 'dashboard' | 'query'; slug: string };
 const key = (name: string) => `cairn.${name}`;
-export function readItems(name: string): PersonalItem[] {
+function readItems(name: string): PersonalItem[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key(name)) ?? '[]');
     return Array.isArray(value)

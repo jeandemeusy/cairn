@@ -79,7 +79,7 @@ const ACTION_TEXT: Record<string, string> = {
 };
 
 /** Parses lines like `a@b.org`, `a@b.org, editor` or `a@b.org editor`. */
-export function parseInvites(
+function parseInvites(
   text: string,
   fallback: Role,
 ): Array<{ email: string; role: string }> {

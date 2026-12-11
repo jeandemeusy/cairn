@@ -32,12 +32,6 @@ export type NetworkConfig = {
   confine?: string;
 };
 
-/** What the browser is told about a data source: never the connection string. */
-export type NetworkSummary = {
-  id: string;
-  label: string;
-};
-
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 function isPostgres(url: string): boolean {

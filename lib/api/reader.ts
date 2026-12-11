@@ -14,8 +14,8 @@ import { HttpError } from './errors';
 /** Statuses whose messages are the app's own, about the reader's request. */
 const OWN_MESSAGES = new Set([400, 404, 408, 409, 429]);
 
-export const READER_FAILURE = 'This could not be loaded right now.';
-export const READER_REFRESH_FAILED = 'The last refresh failed.';
+const READER_FAILURE = 'This could not be loaded right now.';
+const READER_REFRESH_FAILED = 'The last refresh failed.';
 
 /** An error as a reader may see it. */
 export function forReader(error: unknown): HttpError {

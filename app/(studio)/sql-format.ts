@@ -100,7 +100,7 @@ const CALLS = new Set(['any', 'cast', 'array']);
 const TOKEN =
   /(\{\{[\s\S]*?\}\})|(--[^\n]*)|(\/\*[\s\S]*?\*\/)|((?:[EeBbXxUu]&?)?'(?:[^']|'')*'?)|("(?:[^"]|"")*"?)|(\$([A-Za-z_][A-Za-z0-9_]*)?\$[\s\S]*?\$\7\$)|(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\.\d+)|([A-Za-z_][A-Za-z0-9_$]*)|(::)|(\()|(\))|(,)|(;)|(\.)|(\s+)|([^\sA-Za-z0-9_(),;.'"]+)/y;
 
-export function tokenize(sql: string): Token[] {
+function tokenize(sql: string): Token[] {
   const out: Token[] = [];
   let newlineBefore = true;
   const push = (kind: Kind, text: string) => {

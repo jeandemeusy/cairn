@@ -245,11 +245,6 @@ async function assertReadOnlyRole(
   }
 }
 
-/** The role check's verdict for a network, for health reporting. */
-export function roleStatus(networkId: string): string | null | undefined {
-  return roleChecks.get(networkId)?.problem;
-}
-
 export type RunRequest = {
   network: NetworkConfig;
   text: string;

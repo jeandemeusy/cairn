@@ -231,13 +231,6 @@ export type Exit = {
   addedBy: string | null;
 };
 
-export type ExitActivity = {
-  address: string;
-  lastBlock: string | null;
-  lastAt: string | null;
-  redemptions: string;
-};
-
 export type VariableType = 'range' | 'network' | 'text' | 'select';
 
 export type DashboardVariable = {

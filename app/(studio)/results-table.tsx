@@ -28,7 +28,7 @@ function csvCell(value: unknown): string {
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-export function downloadCsv(
+function downloadCsv(
   columns: Column[],
   rows: unknown[][],
   name: string,

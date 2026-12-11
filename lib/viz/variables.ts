@@ -3,7 +3,7 @@ import type { Variable, VariableSource, VariableType } from './dashboard-types';
 import { SLUG, VAR_NAME } from './fields';
 import { asText } from './text';
 
-export function parseVariableSource(
+function parseVariableSource(
   raw: unknown,
   where: string,
 ): VariableSource {

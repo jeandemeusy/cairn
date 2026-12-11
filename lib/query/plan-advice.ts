@@ -6,11 +6,11 @@
  */
 
 /** Estimated rows from which a scan, a join or a result counts as large. */
-export const LARGE_ROWS = 100_000;
+const LARGE_ROWS = 100_000;
 /** Estimated bytes (rows x width) a sort or hash holds above which it likely spills. */
-export const SPILL_BYTES = 16 * 1024 * 1024;
+const SPILL_BYTES = 16 * 1024 * 1024;
 /** Cost below which a scan is too cheap to be worth a remark. */
-export const NOTABLE_COST = 1_000;
+const NOTABLE_COST = 1_000;
 
 export type PlanNode = {
   type: string;

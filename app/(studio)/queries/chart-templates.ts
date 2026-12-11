@@ -23,7 +23,7 @@ export type Template = {
 const COUNT = { fn: 'count' as const, as: 'count' };
 
 /** The time column a chart most likely means: a day if there is one. */
-export function timeColumn(columns: ScopeColumn[]): ScopeColumn | undefined {
+function timeColumn(columns: ScopeColumn[]): ScopeColumn | undefined {
   const temporal = columns.filter((column) => TEMPORAL.includes(column.type));
   return (
     temporal.find((column) => column.type === 'date') ??
@@ -40,7 +40,7 @@ function momentColumn(columns: ScopeColumn[]): ScopeColumn | undefined {
 }
 
 /** A column worth grouping by: text, not the network, not an id-like hash. */
-export function categoryColumn(
+function categoryColumn(
   columns: ScopeColumn[],
 ): ScopeColumn | undefined {
   const text = columns.filter(
@@ -64,7 +64,7 @@ const BLOCKISH = /(^|_)block(_number)?$/i;
  * time column: `block` itself if there is one, else another block-like
  * number that is not the head.
  */
-export function blockColumn(columns: ScopeColumn[]): ScopeColumn | undefined {
+function blockColumn(columns: ScopeColumn[]): ScopeColumn | undefined {
   const blocks = columns.filter(
     (column) => NUMERIC.includes(column.type) && BLOCKISH.test(column.name),
   );
@@ -81,7 +81,7 @@ function headColumn(columns: ScopeColumn[]): ScopeColumn | undefined {
   );
 }
 
-export function numberColumn(columns: ScopeColumn[]): ScopeColumn | undefined {
+function numberColumn(columns: ScopeColumn[]): ScopeColumn | undefined {
   return columns.find(
     (column) => NUMERIC.includes(column.type) && !BLOCKISH.test(column.name),
   );

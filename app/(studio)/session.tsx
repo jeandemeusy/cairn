@@ -109,8 +109,3 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 export function useSession(): SessionState {
   return useContext(SessionContext);
 }
-
-/** True once the check has finished and found an editor. */
-export function useIsEditor(): boolean {
-  return Boolean(useSession().user);
-}

@@ -25,7 +25,7 @@ export const FRAGMENTS_SCHEMA = 'fragments';
 /** The id a run on the stored fragments is listed under. */
 export const FRAGMENTS_SOURCE = 'fragments';
 
-export function fragmentsDatabaseUrl(): string | null {
+function fragmentsDatabaseUrl(): string | null {
   return process.env.APP_FRAGMENTS_DATABASE_URL?.trim() || null;
 }
 

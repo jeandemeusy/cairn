@@ -7,7 +7,7 @@ import { badRequest } from '../api/errors';
 
 export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 
-export const IMAGE_TYPES = [
+const IMAGE_TYPES = [
   'image/png',
   'image/jpeg',
   'image/webp',
