@@ -167,6 +167,57 @@ describe(
     });
 
     describe('steps', () => {
+      it('runs on the charts role, reading through a ticket', async () => {
+        const charts = await import('../lib/db/charts');
+        const pool = await charts.chartsDb();
+        const app = await lib.app.appDb();
+        const original = pool.connect.bind(pool);
+        const appConnect = app.connect.bind(app);
+        let onCharts = 0;
+        let onApp = 0;
+        (pool as unknown as { connect: unknown }).connect = (
+          ...args: unknown[]
+        ) => {
+          if (!args.length) onCharts += 1;
+          return (original as (...a: unknown[]) => unknown)(...args);
+        };
+        (app as unknown as { connect: unknown }).connect = (
+          ...args: unknown[]
+        ) => {
+          // pool.query() connects internally with a callback; only the
+          // run's own checkout of a client has no arguments.
+          if (!args.length) onApp += 1;
+          return (appConnect as (...a: unknown[]) => unknown)(...args);
+        };
+        try {
+          const { status, data } = await preview({
+            steps: [{ op: 'limit', n: 3 }],
+          });
+          assert.equal(status, 200, JSON.stringify(data));
+          assert.equal(data.rows.length, 3);
+        } finally {
+          (pool as unknown as { connect: unknown }).connect = original;
+          (app as unknown as { connect: unknown }).connect = appConnect;
+        }
+        assert.equal(onCharts, 1);
+        assert.equal(onApp, 0);
+      });
+
+      it('is refused, like SQL, while the charts role could do more', async () => {
+        const charts = await import('../lib/db/charts');
+        const own = process.env.APP_CHARTS_DATABASE_URL;
+        try {
+          process.env.APP_CHARTS_DATABASE_URL = process.env.APP_DATABASE_URL;
+          await charts.closeChartsDb();
+          const { status, data } = await preview({ steps: [] });
+          assert.equal(status, 503);
+          assert.match(String(data.error), /SQL charts are off/);
+        } finally {
+          process.env.APP_CHARTS_DATABASE_URL = own;
+          await charts.closeChartsDb();
+        }
+      });
+
       it('passes the stored rows through untouched with no steps', async () => {
         const { status, data } = await preview({ steps: [] });
         assert.equal(status, 200);

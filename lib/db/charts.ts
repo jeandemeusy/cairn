@@ -18,8 +18,9 @@ import { appDb } from './app';
  *
  * Before the first chart runs, and every few minutes after, the role is
  * checked for anything more it could do; SQL charts are refused while it
- * could. Without the variable they are refused too, and step charts, which
- * never run anyone's SQL, are unaffected.
+ * could. Without the variable they are refused too. Step charts read through
+ * the same role when it is configured; without it they run on the app's own
+ * connection, with the app's rights.
  */
 
 const CHECK_MS = 5 * 60_000;
@@ -32,6 +33,11 @@ let pending: Promise<{ role: string; problem: string | null }> | undefined;
 
 function url(): string | null {
   return process.env.APP_CHARTS_DATABASE_URL?.trim() || null;
+}
+
+/** Whether a charts role is configured at all. */
+export function chartsConfigured(): boolean {
+  return url() !== null;
 }
 
 function poolFor(connectionString: string): Pool {

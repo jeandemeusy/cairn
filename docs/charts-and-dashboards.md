@@ -96,7 +96,11 @@ role's one right — calling `chart_access.result_rows`, which the app grants it
 turns that ticket into rows. So a chart reads its own query's result and
 nothing else: not another query's result, not the users or sessions. Without
 the variable, or while the role could do more than that, SQL charts are refused
-with the reason and step charts are unaffected.
+with the reason. Step charts read through the same ticket on the same role
+whenever `APP_CHARTS_DATABASE_URL` is set, so they are refused with the same
+reason while the role is unsafe. Only a deployment that sets no charts role
+runs step charts on the app's own connection, with the app's rights; set the
+variable to avoid that.
 
 ```sql
 -- as a superuser, once
