@@ -48,7 +48,12 @@ jobs:
             echo "Hash already up to date."
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(deps): refresh the nix npm deps hash" -- flake.nix
-          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${HEAD_REF}"
+          # The hash script came from the PR branch and could have planted
+          # hooks or config in .git, so neither the commit nor the push reads
+          # them.
+          git_safe="git -c core.hooksPath=/dev/null"
+          $git_safe \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --no-verify -m "chore(deps): refresh the nix npm deps hash" -- flake.nix
+          $git_safe push --no-verify "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${HEAD_REF}"
