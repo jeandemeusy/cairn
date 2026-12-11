@@ -50,10 +50,8 @@ import {
   api,
   ApiError,
   type DashboardRecord,
-  type DashboardVariable,
   type Network,
   type SavedVisualization,
-  type Visibility,
 } from '../api';
 import { sectionIds, useDashboardSections, useNav } from '../nav';
 import { useSession } from '../session';
@@ -84,45 +82,11 @@ import { DataDialog } from './data-dialog';
 import { EmbedDialog } from './embed-dialog';
 import { IMAGE_ACCEPT, ImageTile, uploadImage } from './image-tile';
 import { TextTile } from './text-tile';
-
-type EditSettings = {
-  title: string;
-  description: string;
-  visibility: Visibility;
-  variables: DashboardVariable[];
-};
-type EditSnapshot = { draft: DraftWidget[] | null; settings: EditSettings | null };
-type EditHistory = { present: EditSnapshot; past: EditSnapshot[]; future: EditSnapshot[] };
-type EditAction =
-  | { type: 'draft'; value: React.SetStateAction<DraftWidget[] | null> }
-  | { type: 'settings'; value: React.SetStateAction<EditSettings | null> }
-  | { type: 'undo' }
-  | { type: 'redo' };
+import { editHistory, type EditSettings } from './edit-history';
 
 /** Smooth scrolling, unless the reader asked for less motion. */
 const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-
-function editHistory(state: EditHistory, action: EditAction): EditHistory {
-  if (action.type === 'undo') {
-    const previous = state.past.at(-1);
-    return previous ? { present: previous, past: state.past.slice(0, -1), future: [state.present, ...state.future] } : state;
-  }
-  if (action.type === 'redo') {
-    const next = state.future[0];
-    return next ? { present: next, past: [...state.past, state.present], future: state.future.slice(1) } : state;
-  }
-  const key = action.type;
-  const old = state.present[key];
-  const value = typeof action.value === 'function'
-    ? (action.value as (current: typeof old) => typeof old)(old)
-    : action.value;
-  if (JSON.stringify(old) === JSON.stringify(value)) return state;
-  const present = { ...state.present, [key]: value };
-  if (!state.present.draft || !state.present.settings || !present.draft || !present.settings)
-    return { present, past: [], future: [] };
-  return { present, past: [...state.past.slice(-99), state.present], future: [] };
-}
 
 /**
  * A dashboard: its variables across the top, its widgets on the grid below.
