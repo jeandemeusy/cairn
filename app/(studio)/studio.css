@@ -6250,6 +6250,8 @@ a.settings-card {
   place-items: center;
   width: 22px;
   height: 22px;
+  min-block-size: 24px;
+  min-inline-size: 24px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
@@ -6258,16 +6260,11 @@ a.settings-card {
   cursor: pointer;
 }
 
-/* 22px drawn; the hit area is 24px, and 40px on a touch screen. */
-.help-tip-button::after {
-  position: absolute;
-  inset: -1px;
-  content: '';
-}
-
+/* 24px at least, and 40px on a touch screen. */
 @media (pointer: coarse) {
-  .help-tip-button::after {
-    inset: -9px;
+  .help-tip .help-tip-button {
+    min-block-size: 40px;
+    min-inline-size: 40px;
   }
 }
 

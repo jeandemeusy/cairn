@@ -123,6 +123,8 @@
 }
 
 .viz-table-sort {
+  display: inline-flex;
+  align-items: center;
   padding: 2px 0;
   border: 0;
   background: none;
@@ -151,6 +153,9 @@
 
 .viz-copy {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 24px;
   margin-left: 5px;
   padding: 2px;
   border: 0;
@@ -159,6 +164,7 @@
   vertical-align: middle;
   cursor: pointer;
   opacity: 0;
+  pointer-events: none;
 }
 
 .viz-table tr:hover .viz-copy,
@@ -394,10 +400,12 @@
 }
 
 .viz-legend .viz-legend-only {
+  min-inline-size: 24px;
   margin-left: 6px;
   color: var(--muted);
   font-size: 11px;
   opacity: 0;
+  pointer-events: none;
 }
 
 .viz-legend li:hover .viz-legend-only,
@@ -773,46 +781,42 @@
   font-size: 11px;
 }
 
-/* Small controls keep the size they are drawn at; a pseudo-element brings the
-   hit area to 24px (40px on a touch screen) so they are easy to press. */
+/* Small controls reach a 24px target (40px on a touch screen) through their
+   own box, never a pseudo-element, so nothing spills out of a scrolling
+   container or covers a neighbour. */
 .viz-copy,
 .viz-table-sort,
-.viz-legend button,
-.viz-legend .viz-legend-only {
-  position: relative;
+.viz-legend button {
+  min-block-size: 24px;
 }
 
-.viz-copy::after {
-  position: absolute;
-  inset: -4px;
-  content: '';
+/* Hidden controls take no clicks until they are shown; they stay focusable,
+   and focusing one shows it. */
+.viz-table tr:hover .viz-copy,
+.viz-table tr:focus-within .viz-copy,
+.viz-legend li:hover .viz-legend-only,
+.viz-legend li:focus-within .viz-legend-only {
+  pointer-events: auto;
 }
 
-.viz-table-sort::after,
-.viz-legend button::after {
-  position: absolute;
-  inset: -4px 0;
-  content: '';
-}
-
-.viz-legend .viz-legend-only::after {
-  position: absolute;
-  inset: -6px -4px;
-  content: '';
+@media (hover: none) {
+  .viz-copy,
+  .viz-legend .viz-legend-only {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 @media (pointer: coarse) {
-  .viz-copy::after {
-    inset: -12px;
+  .viz-copy,
+  .viz-table-sort,
+  .viz-legend button {
+    min-block-size: 40px;
   }
 
-  .viz-table-sort::after,
-  .viz-legend button::after {
-    inset: -12px 0;
-  }
-
-  .viz-legend .viz-legend-only::after {
-    inset: -12px -8px;
+  .viz-copy,
+  .viz-legend .viz-legend-only {
+    min-inline-size: 40px;
   }
 }
 

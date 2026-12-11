@@ -315,6 +315,7 @@ main {
   place-items: center;
   width: 26px;
   height: 22px;
+  min-block-size: 24px;
   padding: 0;
   border: 0;
   border-radius: max(var(--radius-control) - 2px, 0px);
@@ -325,14 +326,6 @@ main {
 
 .theme-switch button:hover {
   color: var(--ink);
-}
-
-/* The buttons are 26x22: the pseudo-element brings the hit area to 24px high
-   without changing what is drawn; a touch screen gets 40px buttons. */
-.theme-switch button::after {
-  position: absolute;
-  inset: -1px 0;
-  content: '';
 }
 
 @media (pointer: coarse) {
