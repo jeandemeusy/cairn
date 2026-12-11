@@ -31,6 +31,17 @@ export function cappedNote(total: number, shown: number): string | null {
     : null;
 }
 
+/**
+ * The series a chart shows: not hidden by its options, nor switched off from
+ * the legend. The drawing, the table and the description all list these.
+ */
+export function visibleSeries(
+  series: DrawnSeries[],
+  off: ReadonlySet<string>,
+): DrawnSeries[] {
+  return series.filter((entry) => !entry.hidden && !off.has(entry.key));
+}
+
 /** The points of a cartesian chart: one row per x, one column per series. */
 export function cartesianTable({
   data,

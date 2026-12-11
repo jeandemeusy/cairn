@@ -7,6 +7,7 @@ import {
   cartesianTable,
   chartLabel,
   sliceTable,
+  visibleSeries,
 } from '../app/viz/chart-table';
 import type { DrawnSeries } from '../app/viz/series';
 
@@ -130,5 +131,20 @@ describe('chartLabel', () => {
   it('copes with no series', () => {
     assert.equal(chartLabel('line', []), 'Line chart');
     assert.equal(chartLabel('mystery', []), 'Chart');
+  });
+});
+
+describe('visibleSeries', () => {
+  it('leaves out series hidden by options and series switched off', () => {
+    const all = [
+      series('a'),
+      { ...series('b'), hidden: true },
+      series('c'),
+      series('d'),
+    ];
+    assert.deepEqual(
+      visibleSeries(all, new Set(['c'])).map((entry) => entry.key),
+      ['a', 'd'],
+    );
   });
 });

@@ -29,7 +29,7 @@ import {
   tooltipRows,
   type TipEntry,
 } from '../chart-format';
-import { cartesianTable, chartLabel } from '../chart-table';
+import { cartesianTable, chartLabel, visibleSeries } from '../chart-table';
 import { markerEvery, markerPath, seriesCues, type Cue } from '../series-cues';
 import { ChartFrame } from './chart-frame';
 import { Missing, index, type VisualizationProps } from './shared';
@@ -251,10 +251,7 @@ export const Cartesian = memo(function Cartesian({
   const [off, setOff] = useState<Set<string>>(() => new Set());
   const pivoted = typeof shaped === 'string' ? null : shaped;
   const series = useMemo(() => pivoted?.series ?? [], [pivoted]);
-  const drawn = useMemo(
-    () => series.filter((entry) => !entry.hidden && !off.has(entry.key)),
-    [series, off],
-  );
+  const drawn = useMemo(() => visibleSeries(series, off), [series, off]);
   const percent = Boolean(options.normalize);
   const log = (side: 'left' | 'right') =>
     !percent &&
@@ -542,9 +539,7 @@ export const Cartesian = memo(function Cartesian({
     </ResponsiveContainer>
   );
 
-  const shownLabels = series
-    .filter((entry) => !entry.hidden)
-    .map((entry) => entry.label);
+  const shownLabels = drawn.map((entry) => entry.label);
   const described = (
     <div
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a drawn chart is SVG, which an <img> cannot hold
