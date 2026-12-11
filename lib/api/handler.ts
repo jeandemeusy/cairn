@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { inspect } from 'node:util';
+
 import { audienceOf, type Audience } from '../auth/audience';
 import { canEdit, currentPrincipal, type Principal } from '../auth/session';
 import { json } from '../http';
@@ -53,7 +55,7 @@ export function route<C>(handler: Handler<C>): Handler<C> {
       }
       console.error(
         redact(`${request.method} ${new URL(request.url).pathname}`),
-        redact(error instanceof Error ? (error.stack ?? error.message) : error),
+        redact(inspect(error, { depth: 3, colors: false })),
       );
       if (unreachable(error)) {
         return json(
