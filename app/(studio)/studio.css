@@ -8847,3 +8847,38 @@ a.settings-card {
     opacity: 0.55;
   }
 }
+
+/*
+ * Touch. Small icon buttons and the resize grips are hard to hit with a finger,
+ * so on a coarse pointer they get a 40px target. A mouse sees no change: the
+ * grips grow only an invisible hit area, not what is drawn.
+ */
+@media (pointer: coarse) {
+  .tile-tool,
+  .studio-icon-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .resize-handle::after {
+    position: absolute;
+    content: '';
+  }
+
+  .resize-handle.right::after {
+    inset: 0 -14px;
+  }
+
+  .resize-handle.bottom::after {
+    inset: -14px 0;
+  }
+
+  .resize-handle.corner::after {
+    inset: -10px;
+  }
+}
+
+/* The page's skip-link target takes focus without drawing a ring round the page. */
+.studio-content:focus {
+  outline: none;
+}

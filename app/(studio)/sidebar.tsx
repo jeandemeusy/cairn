@@ -140,6 +140,19 @@ export function Sidebar() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  // An open drawer is modal: the page and the bar behind it cannot be reached,
+  // focus moves into it, and it comes back to the menu button when it closes.
+  useEffect(() => {
+    if (!open) return;
+    const behind = document.querySelectorAll('.studio-main, .mobile-bar');
+    for (const node of behind) node.setAttribute('inert', '');
+    document.querySelector<HTMLElement>('.sidebar-close')?.focus();
+    return () => {
+      for (const node of behind) node.removeAttribute('inert');
+      document.querySelector<HTMLElement>('.mobile-menu')?.focus();
+    };
+  }, [open]);
+
   const close = () => setOpen(false);
   const within = (prefix: string) =>
     pathname === prefix || pathname.startsWith(`${prefix}/`);
