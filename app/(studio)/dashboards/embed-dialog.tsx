@@ -3,7 +3,7 @@
 import { Check, Copy, Eye, Globe, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { api, ApiError } from '../api';
+import { api, messageOf } from '../api';
 
 type Embed = {
   id: string;
@@ -100,7 +100,7 @@ export function EmbedDialog({
       setListed(await api<Listed>(`/api/v1/dashboards/${slug}/embeds`));
       setError(null);
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : 'Could not load the links.');
+      setError(messageOf(failure, 'Could not load the links.'));
     }
   }, [slug]);
 
@@ -130,7 +130,7 @@ export function EmbedDialog({
       setLabel('');
       await load();
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : 'Could not make the link.');
+      setError(messageOf(failure, 'Could not make the link.'));
     } finally {
       setBusy(false);
     }
@@ -142,7 +142,7 @@ export function EmbedDialog({
       await api(`/api/v1/dashboards/${slug}/embeds/${id}`, { method: 'DELETE' });
       await load();
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : 'Could not end the link.');
+      setError(messageOf(failure, 'Could not end the link.'));
     }
   };
 

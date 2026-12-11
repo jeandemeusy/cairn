@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 
-import { api, ApiError } from '../../api';
+import { api, messageOf } from '../../api';
 import { useSession } from '../../session';
 import { initialsOf } from '../../initials';
 
@@ -79,7 +79,7 @@ const ACTION_TEXT: Record<string, string> = {
 };
 
 /** Parses lines like `a@b.org`, `a@b.org, editor` or `a@b.org editor`. */
-export function parseInvites(
+function parseInvites(
   text: string,
   fallback: Role,
 ): Array<{ email: string; role: string }> {
@@ -165,7 +165,10 @@ export function UserSettings() {
         setAccounts(users.accounts);
         setAudit(log.entries);
       })
-      .catch((failure: ApiError) => live && setError(failure.message));
+      .catch(
+        (failure: unknown) =>
+          live && setError(messageOf(failure, 'The request failed.')),
+      );
     return () => {
       live = false;
     };
@@ -178,7 +181,7 @@ export function UserSettings() {
       await work();
       refresh();
     } catch (failure) {
-      setError((failure as ApiError).message);
+      setError(messageOf(failure, 'The request failed.'));
     }
   };
 
@@ -215,7 +218,7 @@ export function UserSettings() {
       if (results.every((result) => result.ok)) setAdding(false);
       refresh();
     } catch (failure) {
-      setError((failure as ApiError).message);
+      setError(messageOf(failure, 'The request failed.'));
     }
   };
 
@@ -229,7 +232,7 @@ export function UserSettings() {
       setLinks((current) => ({ ...current, [account.id]: link }));
       refresh();
     } catch (failure) {
-      setError((failure as ApiError).message);
+      setError(messageOf(failure, 'The request failed.'));
     }
   };
 

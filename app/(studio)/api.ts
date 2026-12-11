@@ -61,6 +61,16 @@ export async function api<T>(
   return payload as T;
 }
 
+/**
+ * What the server said, for a failure caught from `api`, or `fallback` for any
+ * other failure: an Error that is not an ApiError can name internals.
+ */
+export function messageOf(failure: unknown, fallback: string): string {
+  return failure instanceof ApiError && failure.message
+    ? failure.message
+    : fallback;
+}
+
 /** Shared shapes of the API's answers. */
 
 export type ColumnType =
@@ -219,13 +229,6 @@ export type Exit = {
   label: string;
   addedAt: string;
   addedBy: string | null;
-};
-
-export type ExitActivity = {
-  address: string;
-  lastBlock: string | null;
-  lastAt: string | null;
-  redemptions: string;
 };
 
 export type VariableType = 'range' | 'network' | 'text' | 'select';

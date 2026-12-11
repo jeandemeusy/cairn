@@ -21,7 +21,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import type { Builder } from '@/lib/viz/builder';
 import {
   FORMATS,
   VISUALIZATION_TYPES,
@@ -33,7 +32,7 @@ import {
   type VisualizationConfig,
   type VisualizationType,
 } from '@/lib/viz/config';
-import { buildSql, type Step } from '@/lib/viz/transform';
+import type { Step } from '@/lib/viz/transform';
 
 import { seriesOf } from '../../viz/series';
 import { VisualizationBody } from '../../viz/visualization';
@@ -51,6 +50,16 @@ import {
 } from './chart-options';
 import { adaptBuilder, templates, type Template } from './chart-templates';
 import { StepList, type ScopeColumn } from './step-editor';
+import {
+  NUMERIC,
+  configOf,
+  draftOf,
+  guessEncoding,
+  scopesOf,
+  type Draft,
+  type Mode,
+  type Saved,
+} from './visualization-config';
 import { HelpTip } from '../help-tip';
 
 /**
@@ -63,27 +72,7 @@ import { HelpTip } from '../help-tip';
  * from the stored result, never from the data source, so trying things costs nothing.
  */
 
-export type Saved = {
-  id: string;
-  title: string;
-  type: VisualizationType;
-  config: VisualizationConfig;
-  updatedAt: string;
-};
-
-type Mode = 'builder' | 'steps' | 'sql';
-
-type Draft = {
-  id: string | null;
-  title: string;
-  type: VisualizationType;
-  mode: Mode;
-  builder: Builder;
-  steps: Step[];
-  sql: string;
-  encoding: Encoding;
-  options: Options;
-};
+export type { Saved };
 
 type PreviewData = {
   columns: ScopeColumn[];
@@ -122,30 +111,12 @@ const MODE_LABELS: Record<Mode, string> = {
   sql: 'SQL',
 };
 
-const NUMERIC = ['integer', 'bigint', 'float', 'numeric'];
-
 /**
  * Windows offered when no dashboard defines the variable: days for a time
  * column, blocks for a number column. A dashboard's own definition wins.
  */
 const TIME_WINDOWS = ['24h', '7d', '30d', '31d', '90d', 'all'];
 const BLOCK_WINDOWS = ['all', '10000', '100000', '500000', '2000000'];
-
-function draftOf(saved: Saved): Draft {
-  return {
-    id: saved.id,
-    title: saved.title,
-    type: saved.type,
-    mode: saved.config.sql ? 'sql' : saved.config.builder ? 'builder' : 'steps',
-    builder: saved.config.builder ?? {
-      measures: [{ fn: 'count', as: 'count' }],
-    },
-    steps: saved.config.steps,
-    sql: saved.config.sql ?? 'SELECT *\nFROM {{result}}\nLIMIT 100',
-    encoding: saved.config.encoding,
-    options: saved.config.options,
-  };
-}
 
 function draftFromTemplate(template: Template): Draft {
   return {
@@ -159,66 +130,6 @@ function draftFromTemplate(template: Template): Draft {
     encoding: {},
     options: template.options ?? {},
   };
-}
-
-function configOf(draft: Draft): VisualizationConfig {
-  switch (draft.mode) {
-    case 'builder':
-      return {
-        steps: [],
-        encoding: {},
-        options: draft.options,
-        builder: draft.builder,
-      };
-    case 'sql':
-      return {
-        steps: [],
-        encoding: draft.encoding,
-        options: draft.options,
-        sql: draft.sql,
-      };
-    default:
-      return {
-        steps: draft.steps,
-        encoding: draft.encoding,
-        options: draft.options,
-      };
-  }
-}
-
-/**
- * The columns before each step, computed in the browser with the same code
- * the server builds SQL with. Filter values are swapped for an unset variable
- * first: only the shape matters here, and a literal would need decoding.
- */
-function scopesOf(
-  base: ScopeColumn[],
-  steps: Step[],
-): { scopes: ScopeColumn[][]; errors: Map<number, string> } {
-  const shapeOnly = steps.map((step) =>
-    step.op === 'filter'
-      ? { ...step, value: { var: '__shape' }, optional: true }
-      : step,
-  );
-  const scopes: ScopeColumn[][] = [base];
-  const errors = new Map<number, string>();
-  for (let at = 0; at < steps.length; at += 1) {
-    try {
-      const built = buildSql(
-        { sql: 'SELECT 1', columns: base as never },
-        shapeOnly.slice(0, at + 1),
-        {},
-      );
-      scopes.push(built.columns);
-    } catch (error) {
-      errors.set(
-        at,
-        (error as Error).message.replace(/^Step \d+ \([a-z_]+\): /, ''),
-      );
-      scopes.push(scopes[at]);
-    }
-  }
-  return { scopes, errors };
 }
 
 /** For each variable a filter compares a column with: that column. */
@@ -249,34 +160,6 @@ function variablesOf(mode: Mode, steps: Step[], sql: string): string[] {
       names.add(step.value.var);
   }
   return [...names];
-}
-
-/** Sensible axes for a new type, from the columns the steps produce. */
-function guessEncoding(
-  type: VisualizationType,
-  columns: ScopeColumn[],
-): Encoding {
-  const numbers = columns.filter((column) => NUMERIC.includes(column.type));
-  const others = columns.filter(
-    (column) => !NUMERIC.includes(column.type) && column.name !== 'network',
-  );
-  const x = others[0]?.name ?? columns[0]?.name;
-  const y = numbers[0]?.name ?? columns[1]?.name;
-  switch (type) {
-    case 'number':
-      return { y: y ? [y] : [] };
-    case 'heatmap':
-    case 'cohort':
-      return {
-        row: columns[0]?.name,
-        x: columns[1]?.name,
-        value: numbers.at(-1)?.name,
-      };
-    case 'table':
-      return {};
-    default:
-      return { x, y: y ? [y] : [] };
-  }
 }
 
 function Field({

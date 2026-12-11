@@ -24,10 +24,6 @@ const MIGRATION_LOCK = 0x61_72_72_61; // 'arra'
 let pool: Pool | undefined;
 let ready: Promise<Pool> | undefined;
 
-export function appDatabaseConfigured(): boolean {
-  return Boolean(process.env.APP_DATABASE_URL?.trim());
-}
-
 function migrationsDirectory(): string {
   return path.join(process.cwd(), 'db', 'migrations');
 }

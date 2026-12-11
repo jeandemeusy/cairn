@@ -42,7 +42,7 @@ export type StoredEntry = {
  * incremental refresh moves only `finished_at`. A stored query is always
  * computed in full.
  */
-export function refreshMode(row: {
+function refreshMode(row: {
   kind: 'query' | 'fragment';
   built_at: Date | null;
   finished_at: Date | null;

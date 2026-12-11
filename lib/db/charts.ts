@@ -34,10 +34,6 @@ function url(): string | null {
   return process.env.APP_CHARTS_DATABASE_URL?.trim() || null;
 }
 
-export function chartsDatabaseConfigured(): boolean {
-  return url() !== null;
-}
-
 function poolFor(connectionString: string): Pool {
   pool ??= new Pool({
     connectionString,

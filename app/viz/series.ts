@@ -76,7 +76,7 @@ export function ordered(keys: string[], order: string[] | undefined): string[] {
 }
 
 /** Every series as it will be drawn, with its options applied. */
-export function styleSeries(
+function styleSeries(
   keys: string[],
   options: Options,
   palette: Palette,

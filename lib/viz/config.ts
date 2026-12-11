@@ -119,7 +119,7 @@ export type TableColumnOptions = {
   link?: string;
 };
 
-export const SERIES_MARKS = ['bar', 'line', 'area'] as const;
+const SERIES_MARKS = ['bar', 'line', 'area'] as const;
 export type SeriesMark = (typeof SERIES_MARKS)[number];
 
 export type SeriesStyle = {

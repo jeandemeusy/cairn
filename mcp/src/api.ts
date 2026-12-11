@@ -25,7 +25,7 @@ export type Client = {
 
 const TIMEOUT_MS = 20_000;
 
-export const TOKEN_PREFIX = 'cairn_t_';
+const TOKEN_PREFIX = 'cairn_t_';
 
 const TOKEN_SHAPE = /^cairn_t_[A-Za-z0-9_-]{43}$/;
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);

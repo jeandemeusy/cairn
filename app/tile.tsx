@@ -57,7 +57,7 @@ export type LegendEntry = {
  * as outlined blocks could then only blank them out, losing the colour that is
  * the whole point of a key.
  */
-export function ChartLegend({ items }: { items: LegendEntry[] }) {
+function ChartLegend({ items }: { items: LegendEntry[] }) {
   const left = items.filter((item) => item.align !== 'right');
   const right = items.filter((item) => item.align === 'right');
   const group = (entries: LegendEntry[]) =>
@@ -177,7 +177,7 @@ async function rasterise(
  * the page — so the font is declared on the clone, or every label renders as the
  * default serif.
  */
-export async function exportChart(
+async function exportChart(
   frame: HTMLElement | null,
   title: string,
   palette: Palette,
@@ -282,7 +282,7 @@ async function exportFigure(
 }
 
 /** Serialises rows to CSV. Data panels export their data, not a picture of it. */
-export function exportCsv(rows: string[][], title: string) {
+function exportCsv(rows: string[][], title: string) {
   const csv = rows
     .map((row) =>
       row

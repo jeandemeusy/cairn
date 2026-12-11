@@ -1166,6 +1166,73 @@ describe(
         assert.ok(has(reader, `chart:${daily}`, 'dashboard:usage'));
       });
 
+      it('stores a long layout in order with every field intact', async () => {
+        const created = await routes.dashboards.POST(
+          request('POST', '/api/v1/dashboards', {
+            cookie,
+            body: { slug: 'long-layout', title: 'Long layout' },
+          }),
+          undefined,
+        );
+        assert.equal(created.status, 201);
+        const awkward = ['a "quoted" {brace}, comma', 'back\\slash', 'ünï 🚀', ''];
+        const sent = Array.from({ length: 40 }, (_, index) =>
+          index % 5 === 4
+            ? {
+                kind: 'visualization',
+                visualization: daily,
+                width: 1 + (index % 12),
+                height: 80 + index * 10,
+                options: { title: `Chart ${index}`, requires: 'client' },
+              }
+            : {
+                kind: 'text',
+                text: `${awkward[index % awkward.length]} #${index}`,
+                width: 1 + (index % 12),
+                height: 80 + index * 10,
+                options: { note: `Note "${index}"` },
+              },
+        );
+        const response = await routes.widgets.PUT(
+          request('PUT', '/api/v1/dashboards/long-layout/widgets', {
+            cookie,
+            body: { widgets: sent },
+          }),
+          context({ slug: 'long-layout' }),
+        );
+        assert.equal(response.status, 200);
+        const read = await routes.dashboard.GET(
+          request('GET', '/api/v1/dashboards/long-layout', { cookie }),
+          context({ slug: 'long-layout' }),
+        );
+        const { dashboard } = await body<{
+          dashboard: {
+            widgets: Array<{
+              kind: string;
+              text: string;
+              width: number;
+              height: number;
+              options: Json;
+              visualization: { id: string } | null;
+            }>;
+          };
+        }>(read);
+        assert.equal(dashboard.widgets.length, sent.length);
+        dashboard.widgets.forEach((widget, index) => {
+          const expected = sent[index];
+          assert.equal(widget.kind, expected.kind, `kind at ${index}`);
+          assert.equal(widget.width, expected.width, `width at ${index}`);
+          assert.equal(widget.height, expected.height, `height at ${index}`);
+          assert.deepEqual(widget.options, expected.options, `options at ${index}`);
+          if (expected.kind === 'text') {
+            assert.equal(widget.text, expected.text, `text at ${index}`);
+            assert.equal(widget.visualization, null);
+          } else {
+            assert.equal(widget.visualization?.id, daily);
+          }
+        });
+      });
+
       it('reports a query with nothing stored yet as pending', async () => {
         await routes.queries.POST(
           request('POST', '/api/v1/queries', {

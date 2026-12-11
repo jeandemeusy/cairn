@@ -29,10 +29,10 @@ import { fragmentResolver } from './store';
  */
 
 /** A live stored table of a fragment; a staging table starts with `s_`. */
-export const FRAGMENT_TABLE = /^f_[0-9a-z]+_[0-9a-f]{8}$/;
+const FRAGMENT_TABLE = /^f_[0-9a-z]+_[0-9a-f]{8}$/;
 
 /** What identifies a result of a fragment: it takes no parameters. */
-export const NO_PARAMETERS_HASH = createHash('sha256')
+const NO_PARAMETERS_HASH = createHash('sha256')
   .update(JSON.stringify({}))
   .digest('hex');
 

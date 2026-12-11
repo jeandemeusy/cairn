@@ -42,8 +42,6 @@ export type EmbedToken = {
 export const hashToken = (token: string) =>
   createHash('sha256').update(token).digest();
 
-export const looksLikeToken = (token: string) => SHAPE.test(token);
-
 type Row = {
   id: string;
   label: string;

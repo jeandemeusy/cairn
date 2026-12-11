@@ -7,7 +7,7 @@
  * the process differs from the one in the file; it never returns values.
  */
 
-export const DATABASE_VARIABLES = [
+const DATABASE_VARIABLES = [
   'APP_DATABASE_URL',
   'APP_CHARTS_DATABASE_URL',
   'APP_FRAGMENTS_DATABASE_URL',

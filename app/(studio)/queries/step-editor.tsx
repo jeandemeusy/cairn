@@ -16,7 +16,7 @@ export type ScopeColumn = { name: string; type: string };
 export const NUMERIC = ['integer', 'bigint', 'float', 'numeric'];
 export const TEMPORAL = ['date', 'timestamp', 'timestamptz'];
 
-export const STEP_LABELS: Record<Step['op'], string> = {
+const STEP_LABELS: Record<Step['op'], string> = {
   filter: 'Filter rows',
   range: 'Limit to a range',
   bucket: 'Bucket a time',
@@ -29,7 +29,7 @@ export const STEP_LABELS: Record<Step['op'], string> = {
   limit: 'Limit rows',
 };
 
-export function newStep(op: Step['op'], scope: ScopeColumn[]): Step {
+function newStep(op: Step['op'], scope: ScopeColumn[]): Step {
   const first = scope[0]?.name ?? '';
   const time =
     scope.find((column) => TEMPORAL.includes(column.type))?.name ?? first;
@@ -256,7 +256,7 @@ function Measures({
   );
 }
 
-export function ValueInput({
+function ValueInput({
   value,
   onChange,
 }: {
