@@ -762,6 +762,8 @@ describe(
         'https://[64:ff9b::a9fe:a9fe]/b.json',
         'https://[2002:7f00:1::]/b.json',
         'https://[::7f00:1]/b.json',
+        'https://[::1:0:0:1]/b.json',
+        'https://[::ffff:0:7f00:1]/b.json',
         'https://[::a00:1]/b.json',
         'https://[fec0::1]/b.json',
         'https://198.18.0.1/b.json',
@@ -783,6 +785,8 @@ describe(
         '100.64.0.1',
         '::7f00:1',
         '::808:808',
+        '::1:0:0:1',
+        '::ffff:0:7f00:1',
         'fec0::1',
         'feff::1',
       ])

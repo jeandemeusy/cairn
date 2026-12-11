@@ -66,6 +66,15 @@ for (const [network, prefix] of [
 ] as const)
   NOT_PUBLIC.addSubnet(network, prefix, 'ipv6');
 
+// All of ::/8 is reserved (loopback, IPv4-compatible, SIIT and more). It is
+// kept apart because BlockList matches an IPv4 address against IPv6 rules as
+// its mapped form, which lies inside ::/8; IPv4-mapped addresses are carved
+// out here and judged as the IPv4 address they carry.
+const RESERVED_LOW = new BlockList();
+RESERVED_LOW.addSubnet('::', 8, 'ipv6');
+const IPV4_MAPPED = new BlockList();
+IPV4_MAPPED.addSubnet('::ffff:0:0', 96, 'ipv6');
+
 /**
  * Whether an address is on the public internet. An IPv4-mapped IPv6 address
  * (`::ffff:7f00:1`, `::ffff:127.0.0.1`) is judged as the IPv4 address it
@@ -74,6 +83,12 @@ for (const [network, prefix] of [
 export function publicAddress(address: string): boolean {
   const family = isIP(address);
   if (family === 0) return false;
+  if (
+    family === 6 &&
+    RESERVED_LOW.check(address, 'ipv6') &&
+    !IPV4_MAPPED.check(address, 'ipv6')
+  )
+    return false;
   return !NOT_PUBLIC.check(address, family === 6 ? 'ipv6' : 'ipv4');
 }
 
