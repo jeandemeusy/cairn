@@ -94,8 +94,7 @@ refused before anything is hashed. Changes to who can read a query or a
 dashboard (`query.visibility`, `dashboard.visibility`) and bundle imports and
 removals (`bundle.install`, `bundle.remove`) are audited, without SQL in the
 detail; the audit entry of a bundle change is written right after the change,
-not in the same transaction. `/api/health/ready` gives anyone the overall status and an ok/total
-count of data sources; the list of sources by name is for signed-in editors.
+not in the same transaction.
 
 ## API tokens
 
