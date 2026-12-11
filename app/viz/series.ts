@@ -103,9 +103,9 @@ function styleSeries(
 /**
  * On a date or time axis the right-most point is today, so a chart never
  * reads as if its last data point happened later than it did. When the data
- * stops earlier, a point for today is added and returned, empty: lines and
- * areas then carry their last value to it (see `carryForward`), bars stay
- * empty. Null when nothing was added.
+ * stops earlier, an empty point for today is added: only the axis moves, the
+ * data stays where it was (a line or area stops at its last value, a bar slot
+ * is empty), nothing is filled or set to zero. Null when nothing was added.
  */
 export function extendToToday(
   data: Array<Record<string, unknown>>,
@@ -125,24 +125,6 @@ export function extendToToday(
   const point = { x: xType === 'date' ? today : now.toISOString() };
   data.push(point);
   return point;
-}
-
-/** Continue each line and area series flat from its last value to `point`. */
-export function carryForward(
-  data: Array<Record<string, unknown>>,
-  point: Record<string, unknown>,
-  series: DrawnSeries[],
-): void {
-  for (const entry of series) {
-    if (entry.mark === 'bar') continue;
-    for (let at = data.length - 2; at >= 0; at--) {
-      const value = data[at][entry.dataKey];
-      if (value !== null && value !== undefined) {
-        point[entry.dataKey] = value;
-        break;
-      }
-    }
-  }
 }
 
 /**
@@ -200,12 +182,14 @@ export function pivot(
         : [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([key]) => key)
       : ys.map((y) => y.name);
   const data = [...byX.values()];
-  const styled = styleSeries(keys, options, palette, fallbackMark, (key) =>
-    seriesAt >= 0 ? formatCategory(key) : key,
-  );
-  const today = options.xAxis?.reverse ? null : extendToToday(data, xType);
-  if (today) carryForward(data, today, styled);
-  return { data, series: styled, xType };
+  if (!options.xAxis?.reverse) extendToToday(data, xType);
+  return {
+    data,
+    series: styleSeries(keys, options, palette, fallbackMark, (key) =>
+      seriesAt >= 0 ? formatCategory(key) : key,
+    ),
+    xType,
+  };
 }
 
 /**
