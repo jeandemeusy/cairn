@@ -1,5 +1,11 @@
 import { badRequest } from '@/lib/api/errors';
-import { noStore, readBody, requireEditor, route } from '@/lib/api/handler';
+import {
+  BUNDLE_BODY_MAX_BYTES,
+  noStore,
+  readBody,
+  requireEditor,
+  route,
+} from '@/lib/api/handler';
 import { installBundle, installedBundles } from '@/lib/bundles/install';
 import { bundleFrom } from '@/lib/bundles/request';
 import { nudgeScheduler } from '@/lib/query/scheduler';
@@ -28,7 +34,7 @@ export const GET = route(async (request: Request) => {
  */
 export const POST = route(async (request: Request) => {
   const principal = await requireEditor(request);
-  const body = await readBody(request);
+  const body = await readBody(request, BUNDLE_BODY_MAX_BYTES);
   if (typeof body.digest !== 'string' || !body.digest) {
     throw badRequest('Preview the bundle first, and import with its digest');
   }

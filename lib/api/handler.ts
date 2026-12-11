@@ -82,13 +82,66 @@ export function noStore(
   });
 }
 
-/** Reads a JSON object body, or throws a 400 that says what was wrong. */
+/** The most a JSON body may weigh unless a route allows more: 1 MiB. */
+export const JSON_BODY_MAX_BYTES = 1024 * 1024;
+
+/**
+ * The most a bundle sent for import may weigh: 8 MiB. A bundle fetched from a
+ * URL is capped at 5 MiB, and one that is pasted in carries its images as
+ * base64, which the 1 MiB default would refuse.
+ */
+export const BUNDLE_BODY_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Reads the whole body, refusing with 413 once it passes `limit` bytes.
+ *
+ * `Content-Length` is only a hint the client writes, and a chunked body has
+ * none, so the cap is enforced on the stream itself: reading stops at the
+ * first chunk that crosses it, and nothing past the cap is ever buffered.
+ */
+export async function readBytes(
+  request: Request,
+  limit: number,
+): Promise<Uint8Array> {
+  const tooLarge = () =>
+    new HttpError(413, `The request body is larger than ${limit} bytes.`);
+  const declared = Number(request.headers.get('content-length') ?? 0);
+  if (declared > limit) throw tooLarge();
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+/**
+ * Reads a JSON object body, or throws a 400 that says what was wrong, or a 413
+ * when it is larger than `limit` bytes (1 MiB unless the route says otherwise).
+ */
 export async function readBody(
   request: Request,
+  limit = JSON_BODY_MAX_BYTES,
 ): Promise<Record<string, unknown>> {
+  const bytes = await readBytes(request, limit);
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     throw badRequest('Body must be JSON');
   }
@@ -227,7 +280,8 @@ export function readCache(
 ): Record<string, string> {
   const vary = 'Authorization, Cookie';
   if (restricted) return { 'cache-control': 'no-store', vary };
-  if (audience !== 'public') return { 'cache-control': 'private, no-store', vary };
+  if (audience !== 'public')
+    return { 'cache-control': 'private, no-store', vary };
   return {
     'cache-control': 'public, max-age=15, stale-while-revalidate=60',
     vary,
