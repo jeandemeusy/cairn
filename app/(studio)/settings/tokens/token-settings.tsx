@@ -130,6 +130,8 @@ export function TokenSettings() {
   // The only time the secret is known: the server keeps just a hash of it.
   const [fresh, setFresh] = useState<string | null>(null);
   const [showEnded, setShowEnded] = useState(false);
+  // The token whose revoke is waiting for a second click: it cannot be undone.
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -168,6 +170,7 @@ export function TokenSettings() {
   };
 
   const revoke = async (id: string) => {
+    setConfirming(null);
     setError(null);
     try {
       await api(`/api/v1/auth/tokens/${id}`, { method: 'DELETE' });
@@ -195,16 +198,38 @@ export function TokenSettings() {
           {token.expiresAt ? day(token.expiresAt) : <span className="token-none">Never</span>}
         </td>
         <td className="token-cell-action">
-          {state === 'Active' && (
-            <button
-              type="button"
-              className="studio-button token-revoke"
-              aria-label={`Revoke ${token.label || 'token'}`}
-              onClick={() => void revoke(token.id)}
-            >
-              Revoke
-            </button>
-          )}
+          {state === 'Active' &&
+            (confirming === token.id ? (
+              <span className="list-confirm">
+                Revoke?
+                <button
+                  type="button"
+                  className="studio-button danger"
+                  aria-label={`Confirm revoking ${token.label || 'token'}`}
+                  onClick={() => void revoke(token.id)}
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  className="studio-button"
+                  // oxlint-disable-next-line jsx-a11y/no-autofocus -- the row's button is gone, so focus lands on the safe choice
+                  autoFocus
+                  onClick={() => setConfirming(null)}
+                >
+                  Keep
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="studio-button token-revoke"
+                aria-label={`Revoke ${token.label || 'token'}`}
+                onClick={() => setConfirming(token.id)}
+              >
+                Revoke
+              </button>
+            ))}
         </td>
       </tr>
     );
