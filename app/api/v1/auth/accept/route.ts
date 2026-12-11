@@ -1,5 +1,6 @@
 import { HttpError, badRequest } from '@/lib/api/errors';
 import { assertSameOrigin, noStore, readBody, route } from '@/lib/api/handler';
+import { limitLinkAccept } from '@/lib/api/rate-limit';
 import { acceptLink, previewLink } from '@/lib/auth/accounts';
 import { sessionCookie } from '@/lib/auth/session';
 
@@ -21,6 +22,7 @@ export const GET = route(async (request: Request) => {
 /** Spends the link: sets the password and signs the owner in. */
 export const POST = route(async (request: Request) => {
   assertSameOrigin(request);
+  limitLinkAccept(request);
   const body = await readBody(request);
   if (typeof body.password !== 'string')
     throw badRequest('password is required');

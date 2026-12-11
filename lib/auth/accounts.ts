@@ -394,6 +394,10 @@ export async function acceptLink(
   principal: Principal;
   session: { token: string; expiresAt: Date };
 }> {
+  // A dead link is refused before any hashing: scrypt is deliberately costly,
+  // and a caller with no valid link must not be able to make the server pay
+  // for it. The link is looked up again, locked, in the transaction below.
+  await previewLink(token);
   if (password.length < MIN_PASSWORD_LENGTH) {
     throw badRequest(
       `Choose a password of at least ${MIN_PASSWORD_LENGTH} characters.`,

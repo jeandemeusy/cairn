@@ -201,6 +201,38 @@ describe(
       assert.equal(await whoAmI(first), null);
     });
 
+    it('refuses a dead link before looking at the password, and limits spending links', async () => {
+      const spend = (token: string | null, password: string, address: string) =>
+        routes.accept.POST(
+          request('POST', '/api/v1/auth/accept', {
+            ip: address,
+            body: { token, password },
+          }),
+          undefined,
+        );
+      // A short password would be a 400 for a live link: a 404 shows the link
+      // was checked first, so nothing was hashed for it.
+      assert.equal((await spend('nope', 'short', next())).status, 404);
+      assert.equal(
+        (await spend('nope', 'long enough password', next())).status,
+        404,
+      );
+
+      const address = '203.0.113.201';
+      const statuses: number[] = [];
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        const response = await spend('nope', 'long enough password', address);
+        statuses.push(response.status);
+      }
+      assert.deepEqual(statuses.slice(0, 10), Array(10).fill(404));
+      assert.deepEqual(statuses.slice(10), [429, 429]);
+      assert.equal(
+        (await spend('nope', 'long enough password', next())).status,
+        404,
+        'other addresses have their own budget',
+      );
+    });
+
     it('treats a cookie with malformed percent-encoding as no session', async () => {
       for (const cookie of ['cairn_session=%', 'cairn_session=%E0%A4%A']) {
         const guarded = await routes.users.GET(
