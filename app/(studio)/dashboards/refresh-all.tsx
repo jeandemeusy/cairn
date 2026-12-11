@@ -31,8 +31,12 @@ export function RefreshAll({
   useEffect(() => {
     const node = dialog.current;
     if (!node) return;
-    if (asking && !node.open) node.showModal();
-    else if (!asking && node.open) node.close();
+    if (asking && !node.open) {
+      node.showModal();
+      // The safe choice, not the first control: a stray Enter must not rerun
+      // every tile.
+      node.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
+    } else if (!asking && node.open) node.close();
   }, [asking]);
 
   const start = async () => {
@@ -75,6 +79,9 @@ export function RefreshAll({
           ? `Refreshing ${progress.done}/${runs.length}…`
           : 'Refresh all'}
       </button>
+      <output className="sr-only">
+        {progress ? `Refreshing ${progress.done} of ${runs.length}` : ''}
+      </output>
       {problem && (
         <span className="studio-error" role="alert">
           {problem}
@@ -83,11 +90,11 @@ export function RefreshAll({
       <dialog
         ref={dialog}
         className="modal confirm-modal"
-        aria-label="Refresh all"
+        aria-labelledby="refresh-all-title"
         onClose={() => setAsking(false)}
       >
         <div className="modal-head">
-          <h2>Refresh all</h2>
+          <h2 id="refresh-all-title">Refresh all</h2>
           <button
             type="button"
             aria-label="Close"
@@ -106,6 +113,7 @@ export function RefreshAll({
             <button
               type="button"
               className="studio-button"
+              data-initial-focus
               onClick={() => setAsking(false)}
             >
               Cancel
