@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ListPlus, Plus, Trash2 } from 'lucide-react';
 
-import { api, ApiError } from '../../api';
+import { api, messageOf } from '../../api';
 import { useSession } from '../../session';
 
 type ListType = 'text' | 'number' | 'bytes';
@@ -67,7 +67,10 @@ export function ListSettings() {
         setLists(answer.lists);
         setSources(answer.sources);
       })
-      .catch((failure: ApiError) => live && setError(failure.message));
+      .catch(
+        (failure: unknown) =>
+          live && setError(messageOf(failure, 'The request failed.')),
+      );
     return () => {
       live = false;
     };
@@ -81,7 +84,7 @@ export function ListSettings() {
       refresh();
       return true;
     } catch (failure) {
-      setError((failure as ApiError).message);
+      setError(messageOf(failure, 'The request failed.'));
       return false;
     }
   };

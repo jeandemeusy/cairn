@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { nextRefresh } from '@/lib/viz/provenance-format';
 import type { ChartProvenance } from '@/lib/viz/provenance';
-import { api, ApiError } from '../api';
+import { api, messageOf } from '../api';
 import { ago } from '../time';
 
 /**
@@ -32,9 +32,7 @@ export function DataDialog({
       .then((loaded) => setCharts(loaded.charts))
       .catch((failure: unknown) =>
         setError(
-          failure instanceof ApiError
-            ? failure.message
-            : 'Could not load where the data comes from.',
+          messageOf(failure, 'Could not load where the data comes from.'),
         ),
       );
   }, [slug]);
