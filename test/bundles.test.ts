@@ -174,6 +174,15 @@ describe(
         JSON.stringify(await first.clone().json()),
       );
       const { report } = await body<{ report: Report }>(first);
+      const installed = await (
+        await lib.app.appDb()
+      ).query(
+        `SELECT actor, target, detail FROM audit_log WHERE action = 'bundle.install' AND target = $1`,
+        [example.name],
+      );
+      assert.equal(installed.rowCount, 1);
+      assert.equal(installed.rows[0].detail.created, report.created.length);
+      assert.ok(!JSON.stringify(installed.rows[0].detail).toLowerCase().includes('select'));
       // Everything the bundle holds: its lists, queries, charts and dashboards.
       const items = ['lists', 'queries', 'charts', 'dashboards'].reduce(
         (sum, key) => sum + (example[key] as unknown[]).length,
@@ -752,6 +761,11 @@ describe(
         'https://[::ffff:127.0.0.1]/b.json',
         'https://[64:ff9b::a9fe:a9fe]/b.json',
         'https://[2002:7f00:1::]/b.json',
+        'https://[::7f00:1]/b.json',
+        'https://[::1:0:0:1]/b.json',
+        'https://[::ffff:0:7f00:1]/b.json',
+        'https://[::a00:1]/b.json',
+        'https://[fec0::1]/b.json',
         'https://198.18.0.1/b.json',
         'https://192.0.0.8/b.json',
         'https://2130706433/b.json',
@@ -764,7 +778,18 @@ describe(
       }
       for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111'])
         assert.equal(lib.fetch.publicAddress(address), true, address);
-      for (const address of ['10.1.2.3', 'fd00::1', '::ffff:10.0.0.1', '100.64.0.1'])
+      for (const address of [
+        '10.1.2.3',
+        'fd00::1',
+        '::ffff:10.0.0.1',
+        '100.64.0.1',
+        '::7f00:1',
+        '::808:808',
+        '::1:0:0:1',
+        '::ffff:0:7f00:1',
+        'fec0::1',
+        'feff::1',
+      ])
         assert.equal(lib.fetch.publicAddress(address), false, address);
     });
 
@@ -837,6 +862,13 @@ describe(
         where,
       );
       assert.equal(removed.status, 200);
+      const logged = await (
+        await lib.app.appDb()
+      ).query(
+        `SELECT detail FROM audit_log WHERE action = 'bundle.remove' AND target = 'gnosis-vpn'`,
+      );
+      assert.equal(logged.rowCount, 1);
+      assert.equal(logged.rows[0].detail.kept, 1);
       const listed = await body<{
         bundles: Array<{
           name: string;
