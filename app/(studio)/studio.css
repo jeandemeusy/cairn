@@ -628,7 +628,7 @@
   min-width: 0;
   min-height: 36px;
   padding: 7px 11px;
-  border: var(--control-border) solid var(--line);
+  border: var(--control-border) solid var(--input-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
@@ -651,7 +651,7 @@ textarea.studio-input {
 .studio-field input:hover:not(:disabled, :focus),
 .studio-field select:hover:not(:disabled, :focus),
 .studio-input:hover:not(:disabled, :focus) {
-  border-color: var(--line-strong);
+  border-color: var(--muted);
 }
 
 .studio-field input:focus,
@@ -3309,7 +3309,7 @@ a.landing-stat:hover > svg {
   max-width: 360px;
   margin-bottom: 28px;
   padding: 0 12px;
-  border: var(--control-border) solid var(--line);
+  border: var(--control-border) solid var(--input-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
@@ -5846,7 +5846,7 @@ a.settings-card {
   min-height: 34px;
   margin: 0 8px 6px;
   padding: 6px 8px 6px 10px;
-  border: var(--control-border) solid var(--line);
+  border: var(--control-border) solid var(--input-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);

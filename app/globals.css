@@ -61,8 +61,8 @@
   --ink-soft: #3a3b40;
   --muted: #6c6e74;
   --muted-2: #55575d;
-  --muted-3: #9b9da2;
-  --footer-muted: #7f828a;
+  --muted-3: #6b6e75;
+  --footer-muted: #6b6e75;
 
   /* Accents. Mirrored in `app/chart-theme.ts` for the plots. */
   --yellow: #ffd84d;
@@ -73,6 +73,9 @@
   --line: #e2e2de;
   --line-soft: #eeeeeb;
   --line-strong: #c7c7c2;
+
+  /* The edge of a text field: 3:1 against the page, which a divider is not. */
+  --input-border: #8a8c92;
 
   /* A series with no place in a chart's key still needs a swatch. */
   --swatch-unknown: #b9bbc0;
@@ -154,14 +157,15 @@
   --ink-soft: #cfd0d3;
   --muted: #9a9ca2;
   --muted-2: #b3b5ba;
-  --muted-3: #6f7177;
-  --footer-muted: #7f828a;
+  --muted-3: #8d8f95;
+  --footer-muted: #8d8f95;
   --yellow: #e8c547;
   --accent-2: #ef7a55;
   --accent-3: #7cc9b1;
   --line: #2e3034;
   --line-soft: #26282b;
   --line-strong: #44474c;
+  --input-border: #6f7177;
   --swatch-unknown: #55585e;
   --rule-strong: rgb(255 255 255 / 0.3);
   --rule: rgb(255 255 255 / 0.22);
@@ -366,7 +370,7 @@ main {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  border: var(--control-border) solid var(--line);
+  border: var(--control-border) solid var(--input-border);
   padding: 6px 11px;
   color: var(--muted);
 }
@@ -1174,7 +1178,7 @@ main {
   --muted: #3d3a36;
   --muted-2: #0a0a0a;
   --muted-3: #3d3a36;
-  --footer-muted: #d5d0c8;
+  --footer-muted: #3d3a36;
 
   /* Accents: highlight yellow, then pink and mint. */
   --yellow: #ffd800;
@@ -1185,6 +1189,7 @@ main {
   --line: #0a0a0a;
   --line-soft: #0a0a0a;
   --line-strong: #0a0a0a;
+  --input-border: #0a0a0a;
   --swatch-unknown: #fff;
 
   /* Rules over the accent band, which here are the same black as the rest. */
