@@ -793,6 +793,25 @@ describe(
         assert.equal(lib.fetch.publicAddress(address), false, address);
     });
 
+    /** Makes the audit log refuse an action, to fail a change after its work. */
+    const refuseAudit = async (action: string, run: () => Promise<void>) => {
+      const db = await lib.app.appDb();
+      await db.query(`CREATE FUNCTION refuse_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.action = '${action}' THEN RAISE EXCEPTION 'audit refused'; END IF;
+          RETURN NEW;
+        END $$`);
+      await db.query(
+        'CREATE TRIGGER refuse_audit BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION refuse_audit()',
+      );
+      try {
+        await run();
+      } finally {
+        await db.query('DROP TRIGGER refuse_audit ON audit_log');
+        await db.query('DROP FUNCTION refuse_audit()');
+      }
+    };
+
     it('archives what a newer file of a bundle dropped', async () => {
       const newer = structuredClone(example) as {
         queries: Array<{ slug: string }>;
@@ -821,10 +840,27 @@ describe(
           .sort(),
         ['chart gnosis-vpn/contracts', 'query indexed-contracts'],
       );
+      const archivedCount = async () =>
+        Number(
+          (
+            await (
+              await lib.app.appDb()
+            ).query(
+              `SELECT count(*) AS n FROM queries WHERE slug = 'indexed-contracts' AND archived_at IS NOT NULL`,
+            )
+          ).rows[0].n,
+        );
+      // A failure after the archiving, inside its transaction, undoes it.
+      await refuseAudit('bundle.install', async () => {
+        const failed = await install({ bundle: newer });
+        assert.equal(failed.status, 500);
+        assert.equal(await archivedCount(), 0);
+      });
       const imported = await body<{ report: { archived: string[] } }>(
         await install({ bundle: newer }),
       );
       assert.equal(imported.report.archived.length, 2);
+      assert.equal(await archivedCount(), 1);
       const { rows } = await (
         await lib.app.appDb()
       ).query<{ archived: boolean }>(
@@ -857,10 +893,22 @@ describe(
           (item) => item.kind === 'dashboard' && item.name === 'gnosis-vpn',
         ),
       );
-      const removed = await routes.bundle.DELETE(
-        request('DELETE', '/api/v1/bundles/gnosis-vpn', { cookie }),
-        where,
-      );
+      const remove = () =>
+        routes.bundle.DELETE(
+          request('DELETE', '/api/v1/bundles/gnosis-vpn', { cookie }),
+          where,
+        );
+      // A failure after the archiving, inside its transaction, undoes it.
+      await refuseAudit('bundle.remove', async () => {
+        assert.equal((await remove()).status, 500);
+        const still = await (
+          await lib.app.appDb()
+        ).query(
+          `SELECT 1 FROM dashboards WHERE bundle = 'gnosis-vpn' AND archived_at IS NULL`,
+        );
+        assert.ok(still.rowCount);
+      });
+      const removed = await remove();
       assert.equal(removed.status, 200);
       const logged = await (
         await lib.app.appDb()

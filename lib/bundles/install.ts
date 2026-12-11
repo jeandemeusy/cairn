@@ -596,19 +596,25 @@ export async function installBundle(
     (existing ? report.updated : report.created).push(label);
   }
 
-  const retired = await retire(bundle.name, keptBy(bundle));
+  // The last transaction of the import: what it retires and its audit entry
+  // commit together. Importing is someone else's SQL arriving: the log keeps
+  // who did it and how much, never the SQL.
+  const retired = await retire(
+    bundle.name,
+    keptBy(bundle),
+    async (client, done) => {
+      await recordAudit(client, actorFor(principal), 'bundle.install', bundle.name, {
+        created: report.created.length,
+        updated: report.updated.length,
+        archived: done.archive.length,
+        publish,
+        replace: options.replace === true,
+      });
+    },
+  );
   report.archived = retired.archive.map(
     (item) => `${item.kind} ${item.kind === 'chart' ? item.title : item.name}`,
   );
-  // Importing is someone else's SQL arriving: the log keeps who did it and
-  // how much, never the SQL.
-  await recordAudit(db, actorFor(principal), 'bundle.install', bundle.name, {
-    created: report.created.length,
-    updated: report.updated.length,
-    archived: report.archived.length,
-    publish,
-    replace: options.replace === true,
-  });
   return report;
 }
 
@@ -617,13 +623,13 @@ export async function removeBundle(
   name: string,
   principal: Principal,
 ): Promise<Retirement> {
-  const done = await retire(name);
-  if (done.archive.length || done.keep.length) {
-    await recordAudit(await appDb(), actorFor(principal), 'bundle.remove', name, {
-      archived: done.archive.length,
-      kept: done.keep.length,
+  const done = await retire(name, {}, async (client, plan) => {
+    if (!plan.archive.length && !plan.keep.length) return;
+    await recordAudit(client, actorFor(principal), 'bundle.remove', name, {
+      archived: plan.archive.length,
+      kept: plan.keep.length,
     });
-  }
+  });
   return done;
 }
 

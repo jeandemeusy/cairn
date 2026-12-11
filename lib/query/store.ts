@@ -600,8 +600,11 @@ export async function updateQuery(
  * Archives rather than deletes: results and, later, dashboards may still refer
  * to its versions, and an archived query can be restored by hand.
  */
-export async function archiveQuery(slug: string): Promise<void> {
-  const db = await appDb();
+export async function archiveQuery(
+  slug: string,
+  within?: Pick<PoolClient, 'query'>,
+): Promise<void> {
+  const db = within ?? (await appDb());
   const { rowCount } = await db.query(
     `UPDATE queries SET archived_at = now(), refresh_seconds = NULL, updated_at = now()
      WHERE slug = $1 AND archived_at IS NULL`,

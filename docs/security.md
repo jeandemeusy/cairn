@@ -93,8 +93,12 @@ around it. Spending an account link (`POST /api/v1/auth/accept`) is limited to
 refused before anything is hashed. Changes to who can read a query or a
 dashboard (`query.visibility`, `dashboard.visibility`) and bundle imports and
 removals (`bundle.install`, `bundle.remove`) are audited, without SQL in the
-detail; the audit entry of a bundle change is written right after the change,
-not in the same transaction.
+detail. A removal is one transaction: the archiving and its audit entry commit
+together or not at all. An import creates and updates its items one store call
+at a time, each committed on its own; what it then retires and its `bundle.install`
+entry are written in one final transaction. So a crash during the import can
+leave some items created without an entry (the import can be run again), but
+an import that archives something never does so without its entry.
 
 ## API tokens
 

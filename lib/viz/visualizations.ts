@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { PoolClient } from 'pg';
+
 import { badRequest, notFound } from '../api/errors';
 import { seesPrivate, type Audience } from '../auth/audience';
 import type { Principal } from '../auth/session';
@@ -186,9 +188,12 @@ export async function updateVisualization(
  * Archives a visualization and takes it off every dashboard showing it: a
  * widget pointing at an archived chart would only render an error.
  */
-export async function archiveVisualization(id: string): Promise<void> {
+export async function archiveVisualization(
+  id: string,
+  within?: Pick<PoolClient, 'query'>,
+): Promise<void> {
   if (!UUID.test(id)) throw notFound('No such visualization');
-  await transaction(async (client) => {
+  const work = async (client: Pick<PoolClient, 'query'>) => {
     const { rowCount } = await client.query(
       `UPDATE visualizations SET archived_at = now() WHERE id = $1 AND archived_at IS NULL`,
       [id],
@@ -198,5 +203,8 @@ export async function archiveVisualization(id: string): Promise<void> {
       'DELETE FROM dashboard_widgets WHERE visualization_id = $1',
       [id],
     );
-  });
+  };
+  // Inside the caller's transaction when it has one.
+  if (within) await work(within);
+  else await transaction(work);
 }
