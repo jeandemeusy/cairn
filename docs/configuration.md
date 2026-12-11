@@ -83,8 +83,10 @@ button turns into *Cancel* while a preview runs, and *Run and store* into
 Cairn takes a caller's address from the proxy in front of it, for the login
 throttle and the read rate limit. **`CAIRN_TRUSTED_PROXIES` defaults to `1`,
 which trusts the last `X-Forwarded-For` entry even when no proxy sets it: a
-deployment that is reachable directly must set it to `0`**, or name a header
-the proxy writes with `CAIRN_CLIENT_IP_HEADER`. Details in
+deployment that is reachable directly must not rely on it**: name a header
+the proxy writes with `CAIRN_CLIENT_IP_HEADER`, or give the real number of
+proxies. `0` reads no address: every caller is `unknown`, the read rate limit
+is skipped for it and all logins share one throttle bucket. Details in
 [Security](./security.md). `CAIRN_ALLOWED_ORIGINS` adds hostnames that may make
 state-changing requests when the studio is served from more than one (also in
 [Security](./security.md)). `CAIRN_URL` and `CAIRN_TOKEN` configure the

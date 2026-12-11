@@ -193,8 +193,8 @@ function tokenHash(token: string): Buffer {
  * default) the caller is the entry that many places from the right; anything
  * further left came from the client. CAIRN_CLIENT_IP_HEADER instead names a
  * header the proxy sets outright (`x-real-ip`, `cf-connecting-ip`). With 0
- * proxies, or a header that is missing, every caller shares one bucket and
- * the per-address limit degrades into the global one.
+ * proxies, or a header that is missing, the answer is 'unknown': the rate
+ * limits skip it and the login throttle puts all such callers in one bucket.
  */
 export function clientIp(request: Request): string {
   const named = process.env.CAIRN_CLIENT_IP_HEADER?.trim().toLowerCase();

@@ -32,6 +32,8 @@ request; disabling an account ends its sessions. The last administrator cannot
 be demoted or disabled, and the environment-managed account is changed only
 through the environment. Each of these changes is written to an audit log,
 which Settings, Users shows, in the transaction that makes the change.
+Login attempts (address and username) are kept for audit: successful ones for
+90 days, failed ones for one day.
 
 People sign in with their email and password. Leaving the email empty signs in
 as the environment-managed account, the **super admin**, with the shared
@@ -58,8 +60,12 @@ use `CAIRN_CLIENT_IP_HEADER`). The default of 1 trusts the last entry of
 `X-Forwarded-For`, and when nothing sits in front, the client writes that entry:
 it can then pick its own address, which defeats the per-address login throttle
 and the read rate limit, and lets it lock out any address it names. With `0`,
-every caller shares one bucket, so the per-address limits fall back to the
-global one.
+Cairn reads no address at all and every caller is `unknown`: the read and
+link-accept rate limits skip such callers (they are not limited), and the login
+throttle puts them all in one bucket, so 10 wrong passwords lock every login
+out for a while. A deployment reached directly, or behind a proxy that sets a
+header of its own, should set `CAIRN_CLIENT_IP_HEADER` to that header (or give
+`CAIRN_TRUSTED_PROXIES` the real number of proxies) instead of `0`.
 
 State-changing requests from another origin are refused; set
 `CAIRN_ALLOWED_ORIGINS` if the studio is served from a second hostname.
@@ -87,7 +93,8 @@ around it. Spending an account link (`POST /api/v1/auth/accept`) is limited to
 refused before anything is hashed. Changes to who can read a query or a
 dashboard (`query.visibility`, `dashboard.visibility`) and bundle imports and
 removals (`bundle.install`, `bundle.remove`) are audited, without SQL in the
-detail. `/api/health/ready` gives anyone the overall status and an ok/total
+detail; the audit entry of a bundle change is written right after the change,
+not in the same transaction. `/api/health/ready` gives anyone the overall status and an ok/total
 count of data sources; the list of sources by name is for signed-in editors.
 
 ## API tokens
