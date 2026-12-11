@@ -51,7 +51,7 @@ for (const [network, prefix] of [
 ] as const)
   NOT_PUBLIC.addSubnet(network, prefix, 'ipv4');
 for (const [network, prefix] of [
-  ['::', 128], // unspecified
+  ['::', 96], // unspecified, loopback and the deprecated IPv4-compatible range
   ['::1', 128], // loopback
   ['64:ff9b::', 96], // NAT64, which reaches IPv4 behind it
   ['64:ff9b:1::', 48], // local NAT64
@@ -61,6 +61,7 @@ for (const [network, prefix] of [
   ['2002::', 16], // 6to4, which embeds an IPv4 address
   ['fc00::', 7], // unique local
   ['fe80::', 10], // link local
+  ['fec0::', 10], // deprecated site local
   ['ff00::', 8], // multicast
 ] as const)
   NOT_PUBLIC.addSubnet(network, prefix, 'ipv6');

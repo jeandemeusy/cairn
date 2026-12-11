@@ -752,6 +752,9 @@ describe(
         'https://[::ffff:127.0.0.1]/b.json',
         'https://[64:ff9b::a9fe:a9fe]/b.json',
         'https://[2002:7f00:1::]/b.json',
+        'https://[::7f00:1]/b.json',
+        'https://[::a00:1]/b.json',
+        'https://[fec0::1]/b.json',
         'https://198.18.0.1/b.json',
         'https://192.0.0.8/b.json',
         'https://2130706433/b.json',
@@ -764,7 +767,16 @@ describe(
       }
       for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111'])
         assert.equal(lib.fetch.publicAddress(address), true, address);
-      for (const address of ['10.1.2.3', 'fd00::1', '::ffff:10.0.0.1', '100.64.0.1'])
+      for (const address of [
+        '10.1.2.3',
+        'fd00::1',
+        '::ffff:10.0.0.1',
+        '100.64.0.1',
+        '::7f00:1',
+        '::808:808',
+        'fec0::1',
+        'feff::1',
+      ])
         assert.equal(lib.fetch.publicAddress(address), false, address);
     });
 
