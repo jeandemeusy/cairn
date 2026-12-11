@@ -1,30 +1,9 @@
 'use client';
 
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
-import {
-  Area,
-  Bar,
-  Brush,
-  CartesianGrid,
-  ComposedChart,
-  LabelList,
-  Line,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 
-import type {
-  AxisOptions,
-  Encoding,
-  Options,
-  SeriesMark,
-  VisualizationType,
-} from '@/lib/viz/config';
+import type { Encoding, Options } from '@/lib/viz/config';
 
 import { heatColor } from '../chart-theme';
 import { usePalette } from '../style';
@@ -34,12 +13,39 @@ import {
   formatValue,
   toNumber,
 } from './format';
-import { axisMax, niceTicks, paddedDomain } from './axis';
-import { pivot, shareSeries, type DrawnSeries } from './series';
 import { sortTableRows } from './table-sort';
 import './viz.css';
 import { asText } from '@/lib/viz/text';
 import { tableLink } from '@/lib/viz/links';
+import { shareSeries } from './series';
+import {
+  Missing,
+  index,
+  type Column,
+  type VisualizationProps,
+} from './kinds/shared';
+
+export { Missing };
+export type { Column, VisualizationProps };
+
+// The two kinds drawn with the chart library load on demand: a page without a
+// chart never downloads it, and one with a chart gets it in its own chunk
+// after the page itself.
+const Cartesian = lazy(() =>
+  import('./kinds/cartesian').then((module) => ({ default: module.Cartesian })),
+);
+const PieView = lazy(() =>
+  import('./kinds/pie').then((module) => ({ default: module.PieView })),
+);
+
+/** Stands in for a chart while its code loads, as tall as the chart will be. */
+function ChartLoading({ height }: { height: number }) {
+  return (
+    <output className="viz-missing" style={{ minHeight: height }}>
+      <p>Loading chart</p>
+    </output>
+  );
+}
 
 /**
  * Draws a visualization's rows as its chart type.
@@ -50,596 +56,7 @@ import { tableLink } from '@/lib/viz/links';
  * charts in either visual style.
  */
 
-export type Column = { name: string; type: string };
-
-export type VisualizationProps = {
-  type: VisualizationType;
-  encoding: Encoding;
-  options: Options;
-  columns: Column[];
-  rows: unknown[][];
-  height: number;
-  /** Clicked row, for click-through; undefined when the chart is not linked. */
-  onSelect?: (row: Record<string, unknown>) => void;
-};
-
-function index(columns: Column[], name: string | undefined): number {
-  return name ? columns.findIndex((column) => column.name === name) : -1;
-}
-
-export function Missing({
-  message,
-  height,
-}: {
-  message: string;
-  height: number;
-}) {
-  return (
-    <div className="viz-missing" style={{ minHeight: Math.min(height, 160) }}>
-      <p>{message}</p>
-    </div>
-  );
-}
-
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-/** Tooltip rows beyond this are summed into one "and N more" line. */
-const TOOLTIP_ROWS = 12;
-
-type TipEntry = { dataKey?: unknown; value?: unknown };
-
-function ChartTooltip({
-  active,
-  payload,
-  label,
-  series,
-  xType,
-  formatOf,
-  total,
-  percent,
-}: {
-  active?: boolean;
-  payload?: TipEntry[];
-  label?: unknown;
-  series: DrawnSeries[];
-  xType?: string;
-  formatOf: (entry: DrawnSeries) => Options['format'];
-  total: boolean;
-  percent: boolean;
-}) {
-  const palette = usePalette();
-  if (!active || !payload?.length) return null;
-  const byKey = new Map(series.map((entry) => [entry.dataKey, entry]));
-  const rows = payload
-    .map((item) => ({
-      entry: byKey.get(String(item.dataKey)),
-      value: toNumber(item.value),
-    }))
-    .filter(
-      (row): row is { entry: DrawnSeries; value: number } =>
-        row.entry !== undefined && row.value !== null,
-    );
-  // With many series the largest matter: list them first.
-  if (rows.length > TOOLTIP_ROWS) rows.sort((a, b) => b.value - a.value);
-  const shown = rows.slice(0, TOOLTIP_ROWS);
-  const rest = rows.slice(TOOLTIP_ROWS);
-  const sum = rows.reduce((acc, row) => acc + row.value, 0);
-  const format = (entry: DrawnSeries | undefined, value: number) =>
-    percent
-      ? formatValue(value, 'percent')
-      : formatValue(value, entry ? formatOf(entry) : undefined);
-  return (
-    <div className="viz-tip" style={palette.tooltip}>
-      <p className="viz-tip-label">{formatCategory(label, xType)}</p>
-      <ul>
-        {shown.map(({ entry, value }) => (
-          <li key={entry.dataKey}>
-            <i style={{ background: entry.color }} />
-            <span>{entry.label}</span>
-            <b>{format(entry, value)}</b>
-          </li>
-        ))}
-        {rest.length > 0 && (
-          <li className="viz-tip-more">
-            <i />
-            <span>and {rest.length} more</span>
-            <b>
-              {format(
-                rest[0].entry,
-                rest.reduce((acc, row) => acc + row.value, 0),
-              )}
-            </b>
-          </li>
-        )}
-        {total && rows.length > 1 && (
-          <li className="viz-tip-total">
-            <i />
-            <span>Total</span>
-            <b>{format(rows[0].entry, sum)}</b>
-          </li>
-        )}
-      </ul>
-    </div>
-  );
-}
-
-/** The legend: every series, click one to hide or show it, or all at once. */
-function Legend({
-  series,
-  off,
-  onToggle,
-  onAll,
-  onOnly,
-}: {
-  series: DrawnSeries[];
-  off: Set<string>;
-  onToggle: (key: string) => void;
-  onAll: () => void;
-  onOnly: (key: string) => void;
-}) {
-  const allOn = series.every((entry) => !off.has(entry.key));
-  return (
-    <ul className="viz-legend" aria-label="Series; scroll for more">
-      {series.length > 5 && (
-        <li className="viz-legend-info">
-          {series.length} series · scroll for more
-        </li>
-      )}
-      {series.length > 1 && (
-        <li className="viz-legend-show-all">
-          <button type="button" aria-pressed={allOn} onClick={onAll}>
-            <i className="all" />
-            <span>Show all</span>
-          </button>
-        </li>
-      )}
-      {series.map((entry) => (
-        <li key={entry.key}>
-          <button
-            type="button"
-            aria-pressed={!off.has(entry.key)}
-            title={entry.label}
-            onClick={() => onToggle(entry.key)}
-          >
-            <i style={{ background: entry.color }} />
-            <span>{entry.label}</span>
-          </button>
-          <button
-            type="button"
-            className="viz-legend-only"
-            aria-label={`Show only ${entry.label}`}
-            onClick={() => onOnly(entry.key)}
-          >
-            Only
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function axisLabel(
-  title: string | undefined,
-  side: 'left' | 'right' | 'bottom',
-  palette: ReturnType<typeof usePalette>,
-) {
-  if (!title) return undefined;
-  return side === 'bottom'
-    ? {
-        value: title,
-        position: 'insideBottom' as const,
-        offset: -2,
-        fill: palette.axis.fill,
-        fontSize: 11,
-      }
-    : {
-        value: title,
-        angle: side === 'left' ? -90 : 90,
-        position:
-          side === 'left' ? ('insideLeft' as const) : ('insideRight' as const),
-        style: { textAnchor: 'middle' as const },
-        fill: palette.axis.fill,
-        fontSize: 11,
-      };
-}
-
-function domainOf(axis: AxisOptions | undefined, percent: boolean) {
-  if (percent) return [0, 1] as [number, number];
-  const low = axis?.min ?? (axis?.log || axis?.zero === false ? 'auto' : 0);
-  const high = axis?.max ?? 'auto';
-  return [low, high] as [number | 'auto', number | 'auto'];
-}
-
-const Cartesian = memo(function Cartesian({
-  type,
-  encoding,
-  options,
-  columns,
-  rows,
-  height,
-  onSelect,
-}: VisualizationProps) {
-  const palette = usePalette();
-  const gradientPrefix = useId().replace(/:/g, '');
-  const fallback = (
-    type === 'line' || type === 'area' ? type : 'bar'
-  ) as SeriesMark;
-  const shaped = useMemo(
-    () => pivot(columns, rows, encoding, options, palette, fallback),
-    [columns, rows, encoding, options, palette, fallback],
-  );
-  // Series switched off from the legend: this view only, never saved.
-  const [off, setOff] = useState<Set<string>>(() => new Set());
-  const pivoted = typeof shaped === 'string' ? null : shaped;
-  const series = useMemo(() => pivoted?.series ?? [], [pivoted]);
-  const drawn = useMemo(
-    () => series.filter((entry) => !entry.hidden && !off.has(entry.key)),
-    [series, off],
-  );
-  const percent = Boolean(options.normalize);
-  const log = (side: 'left' | 'right') =>
-    !percent &&
-    Boolean((side === 'left' ? options.yAxis : options.rightAxis)?.log);
-  const linear = Boolean(options.xAxis?.linear);
-  const timeType = ['date', 'timestamptz', 'timestamp'].includes(
-    pivoted?.xType ?? '',
-  );
-  const points = useMemo(
-    () =>
-      linear ? toLinear(pivoted?.data ?? NO_POINTS, timeType) : pivoted?.data,
-    [linear, pivoted, timeType],
-  );
-  const data = useMemoData(
-    points ?? NO_POINTS,
-    drawn,
-    percent,
-    log('left'),
-    log('right'),
-  );
-  if (typeof shaped === 'string')
-    return <Missing message={shaped} height={height} />;
-  const { xType } = shaped;
-  const stacked = Boolean(options.stacked) || percent;
-  // A stacked area keeps a flat fill: a fade would show the layers through each other.
-  const gradient = palette.areaGradient && !stacked;
-  const rightUsed = drawn.some((entry) => entry.axis === 'right');
-
-  const xAt = index(columns, encoding.x);
-  const select = onSelect
-    ? (point: { payload?: Record<string, unknown> } | undefined) => {
-        if (!point?.payload) return;
-        const x = point.payload.x;
-        const row = rows.find(
-          (candidate) =>
-            candidate[xAt] === x ||
-            (linear &&
-              (timeType ? Date.parse(String(candidate[xAt])) : Number(candidate[xAt])) === x),
-        );
-        if (row)
-          onSelect(
-            Object.fromEntries(
-              columns.map((column, at) => [column.name, row[at]]),
-            ),
-          );
-      }
-    : undefined;
-
-  const tickFormat = (side: 'left' | 'right') => {
-    if (percent && side === 'left') return 'percent' as const;
-    const axis = side === 'left' ? options.yAxis : options.rightAxis;
-    if (axis?.format) return axis.format;
-    return options.format === 'gigabytes' || options.format === 'percent'
-      ? options.format
-      : 'compact';
-  };
-  const formatOf = (entry: DrawnSeries) =>
-    (entry.axis === 'right' ? options.rightAxis?.format : undefined) ??
-    options.format;
-  const legendShown =
-    options.legend ?? series.filter((entry) => !entry.hidden).length > 1;
-  const margin = {
-    top: 16,
-    right: rightUsed ? 4 : 12,
-    left: options.yAxis?.title ? 8 : 0,
-    bottom: options.xAxis?.title ? 14 : 0,
-  };
-  const bars = drawn.some((entry) => entry.mark === 'bar');
-  // Round ticks for an automatic axis that starts at zero; otherwise the
-  // chart library picks its own.
-  const ticksFor = (side: 'left' | 'right') => {
-    const axis = side === 'left' ? options.yAxis : options.rightAxis;
-    if (
-      (percent && side === 'left') ||
-      log(side) ||
-      axis?.min !== undefined ||
-      axis?.max !== undefined ||
-      axis?.zero === false
-    )
-      return null;
-    const keys = drawn
-      .filter((entry) => entry.axis === side)
-      .map((entry) => entry.dataKey);
-    const max = axisMax(
-      data,
-      keys,
-      stacked &&
-        drawn.some((entry) => entry.axis === side && entry.mark !== 'line'),
-    );
-    return max === null
-      ? null
-      : niceTicks(max, { volume: tickFormat(side) === 'gigabytes' });
-  };
-  const xDomain =
-    linear && bars
-      ? paddedDomain(
-          data.map((point) => Number(point.x)),
-          timeType,
-          xType === 'date',
-        )
-      : null;
-  const yAxis = (side: 'left' | 'right') => {
-    const axis = side === 'left' ? options.yAxis : options.rightAxis;
-    const ticks = ticksFor(side);
-    return (
-      <YAxis
-        yAxisId={side}
-        orientation={side}
-        axisLine={false}
-        tickLine={false}
-        tick={palette.axis}
-        width={axis?.title ? 76 : 64}
-        scale={log(side) ? 'log' : 'auto'}
-        domain={
-          ticks
-            ? [0, ticks[ticks.length - 1]]
-            : domainOf(axis, percent && side === 'left')
-        }
-        ticks={ticks ?? undefined}
-        allowDataOverflow={axis?.min !== undefined || axis?.max !== undefined}
-        label={axisLabel(axis?.title, side, palette)}
-        tickFormatter={(value: number) => formatValue(value, tickFormat(side))}
-      />
-    );
-  };
-  const valueLabel = (entry: DrawnSeries) =>
-    options.dataLabels ? (
-      <LabelList
-        dataKey={entry.dataKey}
-        position={entry.mark === 'bar' && stacked ? 'inside' : 'top'}
-        fontSize={10}
-        fill={palette.axis.fill}
-        formatter={(value: unknown) =>
-          percent
-            ? formatValue(value, 'percent')
-            : formatValue(value, 'compact')
-        }
-      />
-    ) : null;
-
-  const chart = (
-    <ResponsiveContainer width="100%" height={height}>
-      <ComposedChart
-        data={data}
-        margin={margin}
-        // Negative values stack downward from zero, so a chart can plot one
-        // flow above the axis and another below it.
-        stackOffset="sign"
-        onClick={select ? (state) => select(state as never) : undefined}
-      >
-        <CartesianGrid
-          vertical={false}
-          yAxisId="left"
-          stroke={palette.grid}
-          strokeDasharray={palette.gridDash ?? '2 5'}
-        />
-        <XAxis
-          dataKey="x"
-          type={linear ? 'number' : 'category'}
-          scale={linear && timeType ? 'time' : undefined}
-          domain={linear ? (xDomain ?? ['dataMin', 'dataMax']) : undefined}
-          axisLine={false}
-          tickLine={false}
-          tick={palette.axis}
-          minTickGap={32}
-          reversed={Boolean(options.xAxis?.reverse)}
-          label={axisLabel(options.xAxis?.title, 'bottom', palette)}
-          tickFormatter={(value: unknown) => formatCategory(value, xType)}
-        />
-        {yAxis('left')}
-        {rightUsed && yAxis('right')}
-        <Tooltip
-          cursor={palette.cursor}
-          content={
-            <ChartTooltip
-              series={drawn}
-              xType={xType}
-              formatOf={formatOf}
-              total={Boolean(options.tooltipTotal)}
-              percent={percent}
-            />
-          }
-        />
-        {gradient && (
-          <defs>
-            {drawn.map((entry, index) =>
-              entry.mark === 'area' ? (
-                <linearGradient
-                  key={entry.key}
-                  id={`${gradientPrefix}-${index}`}
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop offset="0%" stopColor={entry.color} stopOpacity={0.4} />
-                  <stop offset="100%" stopColor={entry.color} stopOpacity={0.02} />
-                </linearGradient>
-              ) : null,
-            )}
-          </defs>
-        )}
-        {drawn.map((entry, index) => {
-          const common = {
-            dataKey: entry.dataKey,
-            name: entry.dataKey,
-            yAxisId: entry.axis,
-            isAnimationActive: false,
-          };
-          if (entry.mark === 'bar')
-            return (
-              <Bar
-                key={entry.key}
-                {...common}
-                stackId={stacked ? `bar-${entry.axis}` : undefined}
-                fill={entry.color}
-                stroke={palette.barStroke}
-                strokeWidth={palette.barStrokeWidth}
-                radius={stacked ? 0 : palette.barRadius}
-                // On a time axis a bar is as wide as the gap between points,
-                // which a few distant days make huge.
-                maxBarSize={linear ? 56 : undefined}
-                cursor={select ? 'pointer' : undefined}
-                onClick={select ? (point) => select(point as never) : undefined}
-              >
-                {valueLabel(entry)}
-              </Bar>
-            );
-          if (entry.mark === 'area')
-            return (
-              <Area
-                key={entry.key}
-                {...common}
-                stackId={stacked ? `area-${entry.axis}` : undefined}
-                type={options.step ? 'stepAfter' : 'monotone'}
-                stroke={entry.color}
-                fill={gradient ? `url(#${gradientPrefix}-${index})` : entry.color}
-                fillOpacity={gradient ? 1 : palette.areaOpacity}
-                strokeWidth={palette.lineWidth}
-                dot={false}
-                activeDot={{ r: 4, strokeWidth: 0 }}
-              >
-                {valueLabel(entry)}
-              </Area>
-            );
-          return (
-            <Line
-              key={entry.key}
-              {...common}
-              type={options.step ? 'stepAfter' : 'monotone'}
-              stroke={entry.color}
-              strokeWidth={palette.lineWidth}
-              dot={false}
-              activeDot={{ r: 4, strokeWidth: 0 }}
-              connectNulls
-            >
-              {valueLabel(entry)}
-            </Line>
-          );
-        })}
-        {options.xAxis?.brush && data.length > 2 && (
-          <Brush
-            dataKey="x"
-            height={22}
-            travellerWidth={8}
-            stroke={palette.muted}
-            fill={palette.surface}
-            tickFormatter={(value: unknown) => formatCategory(value, xType)}
-          />
-        )}
-      </ComposedChart>
-    </ResponsiveContainer>
-  );
-
-  if (!legendShown) return chart;
-  const shownSeries = series.filter((entry) => !entry.hidden);
-  return (
-    <div
-      className={`viz-cartesian legend-${options.legendPosition ?? 'auto'}`}
-      style={{ '--viz-height': `${height}px` } as React.CSSProperties}
-    >
-      <div className="viz-cartesian-body">
-        <div className="viz-plot">{chart}</div>
-        <Legend
-          series={shownSeries}
-          off={off}
-          onToggle={(key) => {
-            const next = new Set(off);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
-            setOff(next);
-          }}
-          onAll={() => setOff(new Set())}
-          onOnly={(key) =>
-            setOff(
-              new Set(
-                shownSeries
-                  .filter((entry) => entry.key !== key)
-                  .map((entry) => entry.key),
-              ),
-            )
-          }
-        />
-      </div>
-    </div>
-  );
-});
-
-const NO_POINTS: Array<Record<string, unknown>> = [];
-
-/**
- * The points as drawn: shares of each point's total when normalized, and no
- * zeros or negatives on a log scale (which has no place for them).
- */
-/**
- * Points with a numeric x, in x order, for a linear axis; dates and times by
- * their epoch milliseconds. Left as they are when any x is not a number: the
- * axis then stays a category axis's data.
- */
-function toLinear(data: Array<Record<string, unknown>>, temporal: boolean) {
-  const points = data.map((point) => ({
-    ...point,
-    x: temporal
-      ? Number.isNaN(Date.parse(String(point.x)))
-        ? null
-        : Date.parse(String(point.x))
-      : toNumber(point.x),
-  }));
-  if (points.some((point) => point.x === null)) return data;
-  return points.sort((a, b) => (a.x as number) - (b.x as number));
-}
-
-function useMemoData(
-  data: Array<Record<string, unknown>>,
-  drawn: DrawnSeries[],
-  percent: boolean,
-  logLeft: boolean,
-  logRight: boolean,
-) {
-  return useMemo(() => {
-    if (!percent && !logLeft && !logRight) return data;
-    return data.map((point) => {
-      const out: Record<string, unknown> = { ...point };
-      if (percent) {
-        const left = drawn.filter((entry) => entry.axis === 'left');
-        const sum = left.reduce(
-          (acc, entry) => acc + Math.abs(toNumber(point[entry.dataKey]) ?? 0),
-          0,
-        );
-        for (const entry of left) {
-          const value = toNumber(point[entry.dataKey]);
-          out[entry.dataKey] = value === null || sum === 0 ? null : value / sum;
-        }
-      }
-      for (const entry of drawn) {
-        const log = entry.axis === 'left' ? logLeft : logRight;
-        if (!log) continue;
-        const value = toNumber(out[entry.dataKey]);
-        if (value !== null && value <= 0) out[entry.dataKey] = null;
-      }
-      return out;
-    });
-  }, [data, drawn, percent, logLeft, logRight]);
-}
 
 /** Each label's share of the total, as horizontal bars, largest first. */
 function Share({
@@ -726,252 +143,6 @@ function Share({
         );
       })}
     </ol>
-  );
-}
-
-/** Slices past this are folded into one, so a pie stays readable. */
-const PIE_SLICES = 10;
-
-type Slice = {
-  key: string;
-  label: string;
-  value: number;
-  color: string;
-  /** The row it came from, for click-through; none for the folded rest. */
-  row: unknown[] | null;
-};
-
-/**
- * Each label's share of the total as a pie, or a ring with the total in its
- * middle. Labels are series, as in a share chart: they take the same names,
- * colours and hiding, and the legend hides one for the moment.
- */
-function PieView({
-  encoding,
-  options,
-  columns,
-  rows,
-  height,
-  onSelect,
-}: VisualizationProps) {
-  const palette = usePalette();
-  const [off, setOff] = useState<Set<string>>(() => new Set());
-  const xAt = index(columns, encoding.x);
-  const yAt = index(columns, encoding.y?.[0] ?? encoding.value);
-  if (xAt < 0 || yAt < 0) {
-    return (
-      <Missing
-        message="Choose a label column (x) and a value column (y)."
-        height={height}
-      />
-    );
-  }
-  const styles = new Map(
-    shareSeries(columns, rows, encoding, options, palette).map((entry) => [
-      entry.key,
-      entry,
-    ]),
-  );
-  const byKey = new Map<string, Slice>();
-  for (const row of rows) {
-    const key = asText(row[xAt] ?? 'null');
-    const style = styles.get(key);
-    if (!style || style.hidden) continue;
-    const value = toNumber(row[yAt]) ?? 0;
-    const known = byKey.get(key);
-    if (known) known.value += value;
-    else
-      byKey.set(key, {
-        key,
-        label: style.label,
-        value,
-        // Picked or stable colours stand; the rest are dealt below.
-        color: style.picked || options.stableColors ? style.color : '',
-        row,
-      });
-  }
-  let slices = [...byKey.values()]
-    .filter((slice) => slice.value > 0)
-    .sort((a, b) => b.value - a.value);
-  // Few slices, each its own colour: the style's distinct swatches in turn,
-  // rather than a ramp spread over every label the result has.
-  slices.forEach((slice, at) => {
-    slice.color ||= palette.categorical[at % palette.categorical.length];
-  });
-  if (slices.length > PIE_SLICES) {
-    const rest = slices.slice(PIE_SLICES - 1);
-    slices = [
-      ...slices.slice(0, PIE_SLICES - 1),
-      {
-        key: '\u0000others',
-        label: `${rest.length} others`,
-        value: rest.reduce((sum, slice) => sum + slice.value, 0),
-        color: palette.seriesNeutral,
-        row: null,
-      },
-    ];
-  }
-  if (!slices.length)
-    return <Missing message="Nothing to share out." height={height} />;
-  const shown = slices.filter((slice) => !off.has(slice.key));
-  const total = shown.reduce((sum, slice) => sum + slice.value, 0);
-  const share = (value: number) =>
-    formatValue(total > 0 ? value / total : 0, 'percent');
-  const donut = Boolean(options.donut);
-  const labels = Boolean(options.dataLabels);
-  const select = (slice: Slice | undefined) => {
-    if (!onSelect || !slice?.row) return;
-    const row = slice.row;
-    onSelect(
-      Object.fromEntries(columns.map((column, i) => [column.name, row[i]])),
-    );
-  };
-
-  const chart = (
-    <div className="viz-pie" style={{ height }}>
-      <ResponsiveContainer width="100%" height={height}>
-        <PieChart>
-          <Pie
-            // Each slice carries its own fill.
-            data={shown.map((slice) => ({ ...slice, fill: slice.color }))}
-            className={onSelect ? 'viz-pie-linked' : undefined}
-            dataKey="value"
-            nameKey="label"
-            innerRadius={donut ? '60%' : 0}
-            outerRadius={labels ? '76%' : '90%'}
-            paddingAngle={donut && shown.length > 1 ? 1.5 : 0}
-            stroke={palette.barStroke ?? palette.surface}
-            strokeWidth={palette.barStroke ? palette.barStrokeWidth : 1}
-            isAnimationActive={false}
-            labelLine={false}
-            label={
-              labels
-                ? (props: {
-                    cx: number;
-                    cy: number;
-                    midAngle?: number;
-                    outerRadius: number;
-                    percent?: number;
-                  }) => {
-                    const percent = props.percent ?? 0;
-                    if (percent < 0.03) return null;
-                    const angle = (-(props.midAngle ?? 0) * Math.PI) / 180;
-                    const radius = props.outerRadius + 14;
-                    const x = props.cx + radius * Math.cos(angle);
-                    const y = props.cy + radius * Math.sin(angle);
-                    return (
-                      <text
-                        x={x}
-                        y={y}
-                        fill={palette.axis.fill}
-                        fontSize={11}
-                        fontWeight={palette.axis.fontWeight}
-                        textAnchor={x > props.cx ? 'start' : 'end'}
-                        dominantBaseline="central"
-                      >
-                        {formatValue(percent, 'percent')}
-                      </text>
-                    );
-                  }
-                : false
-            }
-            onClick={(_, at) => select(shown[at])}
-          />
-          <Tooltip
-            content={({ active, payload }) => {
-              const slice = active
-                ? (payload?.[0]?.payload as Slice | undefined)
-                : undefined;
-              if (!slice) return null;
-              return (
-                <div className="viz-tip" style={palette.tooltip}>
-                  <ul>
-                    <li>
-                      <i style={{ background: slice.color }} />
-                      <span>{slice.label}</span>
-                      <b>{formatValue(slice.value, options.format)}</b>
-                    </li>
-                    <li className="viz-tip-total">
-                      <i />
-                      <span>Share</span>
-                      <b>{share(slice.value)}</b>
-                    </li>
-                  </ul>
-                </div>
-              );
-            }}
-          />
-        </PieChart>
-      </ResponsiveContainer>
-      {donut && (
-        <div className="viz-pie-centre" aria-hidden="true">
-          <strong>{formatValue(total, options.format ?? 'compact')}</strong>
-          <span>total</span>
-        </div>
-      )}
-    </div>
-  );
-
-  if (slices.length < 2) return chart;
-  return (
-    <div
-      className={`viz-cartesian legend-${options.legendPosition ?? 'auto'}`}
-      style={{ '--viz-height': `${height}px` } as React.CSSProperties}
-    >
-      <div className="viz-cartesian-body">
-        <div className="viz-plot">{chart}</div>
-        <ul
-          className="viz-legend viz-pie-legend"
-          aria-label="Slices; scroll for more"
-        >
-          {slices.length > 5 && (
-            <li className="viz-legend-info">
-              {slices.length} slices · scroll for more
-            </li>
-          )}
-          <li className="viz-legend-show-all">
-            <button type="button" onClick={() => setOff(new Set())}>
-              Show all
-            </button>
-          </li>
-          {slices.map((slice) => (
-            <li key={slice.key}>
-              <button
-                type="button"
-                aria-pressed={!off.has(slice.key)}
-                title={slice.label}
-                onClick={() => {
-                  const next = new Set(off);
-                  if (next.has(slice.key)) next.delete(slice.key);
-                  else next.add(slice.key);
-                  setOff(next);
-                }}
-              >
-                <i style={{ background: slice.color }} />
-                <span>{slice.label}</span>
-                {!off.has(slice.key) && <small>{share(slice.value)}</small>}
-              </button>
-              <button
-                type="button"
-                className="viz-legend-only"
-                aria-label={`Show only ${slice.label}`}
-                onClick={() =>
-                  setOff(
-                    new Set(
-                      slices
-                        .filter((entry) => entry.key !== slice.key)
-                        .map((entry) => entry.key),
-                    ),
-                  )
-                }
-              >
-                Only
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
   );
 }
 
@@ -1093,7 +264,9 @@ function Grid({
               dominantBaseline="middle"
               fontSize="10"
               style={
-                options.monoLabels ? { fontFamily: 'var(--font-mono)' } : undefined
+                options.monoLabels
+                  ? { fontFamily: 'var(--font-mono)' }
+                  : undefined
               }
               fill={palette.axis.fill}
               fontWeight={palette.axis.fontWeight}
@@ -1309,7 +482,14 @@ function Table({
                   const format = options.formats?.[entry.name];
                   const display = options.tableColumns?.[entry.name];
                   const raw = asText(value);
-                  const link = display?.link ? tableLink(display.link, Object.fromEntries(columns.map((column, i) => [column.name, row[i]]))) : null;
+                  const link = display?.link
+                    ? tableLink(
+                        display.link,
+                        Object.fromEntries(
+                          columns.map((column, i) => [column.name, row[i]]),
+                        ),
+                      )
+                    : null;
                   const full = display?.text
                     ? raw
                     : /^0x[0-9a-f]{16,}$/i.test(raw)
@@ -1340,12 +520,22 @@ function Table({
                       }}
                     >
                       {link ? (
-                        <a className="viz-row-link" href={link.href} target={link.external ? '_blank' : undefined} rel={link.external ? 'noopener noreferrer' : undefined} onClick={(event) => event.stopPropagation()}>{text}</a>
+                        <a
+                          className="viz-row-link"
+                          href={link.href}
+                          target={link.external ? '_blank' : undefined}
+                          rel={
+                            link.external ? 'noopener noreferrer' : undefined
+                          }
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {text}
+                        </a>
                       ) : onSelect &&
-                      entry ===
-                        (shown.find((column) =>
-                          /^0x[0-9a-f]{40,}$/i.test(asText(row[column.at])),
-                        ) ?? shown[0]) ? (
+                        entry ===
+                          (shown.find((column) =>
+                            /^0x[0-9a-f]{40,}$/i.test(asText(row[column.at])),
+                          ) ?? shown[0]) ? (
                         <button
                           type="button"
                           className="viz-row-link"
@@ -1517,11 +707,19 @@ export function VisualizationBody(props: VisualizationProps) {
     case 'line':
     case 'area':
     case 'bar':
-      return <Cartesian {...props} />;
+      return (
+        <Suspense fallback={<ChartLoading height={height} />}>
+          <Cartesian {...props} />
+        </Suspense>
+      );
     case 'share':
       return <Share {...props} />;
     case 'pie':
-      return <PieView {...props} />;
+      return (
+        <Suspense fallback={<ChartLoading height={height} />}>
+          <PieView {...props} />
+        </Suspense>
+      );
     case 'heatmap':
       return <Grid {...props} cohort={false} />;
     case 'cohort':
