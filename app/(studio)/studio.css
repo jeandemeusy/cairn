@@ -8779,3 +8779,71 @@ a.settings-card {
     outline-color: Highlight;
   }
 }
+
+/*
+ * Error, not-found and loading pages. The fallback page stands alone (no
+ * sidebar), the loading placeholder takes the page's own padding.
+ */
+.fallback-page {
+  display: grid;
+  min-height: 100vh;
+  padding: 24px var(--gutter);
+  place-items: center;
+}
+
+.fallback-card {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  width: min(100%, 460px);
+}
+
+.fallback-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: var(--display-weight);
+}
+
+.fallback-card .studio-muted {
+  margin: 0;
+}
+
+.fallback-text {
+  margin: 8px 0 16px;
+}
+
+.fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.loading-title,
+.loading-block {
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.loading-title {
+  width: min(280px, 60%);
+  height: 32px;
+}
+
+.loading-block {
+  height: 240px;
+  margin-top: 20px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-title,
+  .loading-block {
+    animation: loading-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes loading-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
