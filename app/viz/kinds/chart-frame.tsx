@@ -26,7 +26,7 @@ export function ChartFrame({
   children: React.ReactNode;
 }) {
   const [asTable, setAsTable] = useState(false);
-  const label = asTable ? 'Show the chart' : 'Show the data as a table';
+  const label = 'Show the data as a table';
   return (
     <div className="viz-chart-frame">
       <button
