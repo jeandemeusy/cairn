@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { KeyRound } from 'lucide-react';
 
 import { api, ApiError } from '../api';
@@ -14,6 +14,7 @@ export function LoginForm({ next }: { next: string }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const errorId = useId();
 
   const submit = async (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -54,6 +55,8 @@ export function LoginForm({ next }: { next: string }) {
             type="email"
             autoComplete="username"
             placeholder="Leave empty to sign in as the super admin"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- the page's only purpose
@@ -65,13 +68,15 @@ export function LoginForm({ next }: { next: string }) {
           <input
             type="password"
             autoComplete="current-password"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             required
           />
         </label>
         {error && (
-          <p className="studio-error" role="alert">
+          <p id={errorId} className="studio-error" role="alert">
             {error}
           </p>
         )}

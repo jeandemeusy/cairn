@@ -32,6 +32,8 @@ request; disabling an account ends its sessions. The last administrator cannot
 be demoted or disabled, and the environment-managed account is changed only
 through the environment. Each of these changes is written to an audit log,
 which Settings, Users shows, in the transaction that makes the change.
+Login attempts (address and username) are kept for audit: successful ones for
+90 days, failed ones for one day.
 
 People sign in with their email and password. Leaving the email empty signs in
 as the environment-managed account, the **super admin**, with the shared
@@ -51,12 +53,48 @@ The address is the one the proxy in front saw: the entry
 default — one reverse proxy), never what the client wrote further left. Set
 it to the number of proxies the request crosses, or set
 `CAIRN_CLIENT_IP_HEADER` to a header your proxy sets itself (`x-real-ip`,
-`cf-connecting-ip`). State-changing requests from another origin are refused;
-set `CAIRN_ALLOWED_ORIGINS` if the studio is served from a second hostname.
-Every response carries a Content Security Policy (scripts, styles, images and
-requests from the app's own origin only; no framing), `nosniff`, a strict
-referrer policy, `Cross-Origin-Opener-Policy` and, in production, HSTS
-(`next.config.ts`).
+`cf-connecting-ip`).
+
+**A deployment with no proxy in front must set `CAIRN_TRUSTED_PROXIES=0`** (or
+use `CAIRN_CLIENT_IP_HEADER`). The default of 1 trusts the last entry of
+`X-Forwarded-For`, and when nothing sits in front, the client writes that entry:
+it can then pick its own address, which defeats the per-address login throttle
+and the read rate limit, and lets it lock out any address it names. With `0`,
+Cairn reads no address at all and every caller is `unknown`: the read and
+link-accept rate limits skip such callers (they are not limited), and the login
+throttle puts them all in one bucket, so 10 wrong passwords lock every login
+out for a while. A deployment reached directly, or behind a proxy that sets a
+header of its own, should set `CAIRN_CLIENT_IP_HEADER` to that header (or give
+`CAIRN_TRUSTED_PROXIES` the real number of proxies) instead of `0`.
+
+State-changing requests from another origin are refused; set
+`CAIRN_ALLOWED_ORIGINS` if the studio is served from a second hostname.
+Pages and API responses carry a Content Security Policy (scripts, styles,
+images and requests from the app's own origin only; no framing), `nosniff`, a
+strict referrer policy, `Cross-Origin-Opener-Policy` and, in production, HSTS
+(`next.config.ts`). The policy is set by `proxy.ts`, whose matcher skips
+`/_next/static`, `/_next/image` and `/favicon.svg`: those hashed build files
+and the icon carry no policy, as they have no inline script to allow.
+
+Cache headers follow who may see the answer. A route that depends on the
+caller (dashboards, queries, results) sends `public, max-age=15` for the public,
+`private, no-store` for a signed-in reader and `no-store` for a private item,
+all with `Vary: Authorization, Cookie`. Sign-in, account and token routes, and
+errors, send a plain `no-store`, without `Vary`, as they are never shared. An
+uploaded image is `private, max-age=3600` only when it is shown on a public or
+unlisted dashboard; one only an editor can read is `private, no-store`. (Before
+this was fixed every image was `private, max-age=3600`.)
+
+Request bodies are read with a byte cap and refused with `413` past it: 1 MiB
+for JSON, 8 MiB for a bundle sent for import, 2 MiB for an image. The cap is
+applied to the stream, so a missing or false `Content-Length` does not get
+around it. Spending an account link (`POST /api/v1/auth/accept`) is limited to
+10 attempts a minute per address, since it hashes a password; a dead link is
+refused before anything is hashed. Changes to who can read a query or a
+dashboard (`query.visibility`, `dashboard.visibility`) and bundle imports and
+removals (`bundle.install`, `bundle.remove`) are audited, without SQL in the
+detail; the audit entry of a bundle change is written right after the change,
+not in the same transaction.
 
 ## API tokens
 

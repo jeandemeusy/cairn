@@ -1,6 +1,7 @@
 import { notFound } from '@/lib/api/errors';
 import { noStore, requireEditor, route } from '@/lib/api/handler';
-import { planRetirement, retire } from '@/lib/bundles/retire';
+import { removeBundle } from '@/lib/bundles/install';
+import { planRetirement } from '@/lib/bundles/retire';
 import { nudgeScheduler } from '@/lib/query/scheduler';
 
 export const dynamic = 'force-dynamic';
@@ -33,9 +34,9 @@ export const GET = route(async (request: Request, context: Context) => {
  * something outside it still uses. Lists stay, values and all. Editors only.
  */
 export const DELETE = route(async (request: Request, context: Context) => {
-  await requireEditor(request);
+  const principal = await requireEditor(request);
   const name = await bundleName(context);
-  const done = await retire(name);
+  const done = await removeBundle(name, principal);
   if (!done.archive.length && !done.keep.length)
     throw notFound(`No bundle "${name}"`);
   nudgeScheduler();

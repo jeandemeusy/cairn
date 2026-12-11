@@ -5,6 +5,7 @@ import type { PoolClient } from 'pg';
 import { HttpError, badRequest, notFound } from '../api/errors';
 import { seesEverything, seesPrivate, type Audience } from '../auth/audience';
 import type { Principal } from '../auth/session';
+import { actorFor, recordAudit } from '../auth/audit';
 import { appDb, transaction } from '../db/app';
 import { compile, fragmentArguments, type ResolveFragment } from './compile';
 import { isRelation } from './scan';
@@ -520,6 +521,7 @@ export async function saveVersion(
 export async function updateQuery(
   slug: string,
   input: Record<string, unknown>,
+  principal: Principal,
 ): Promise<QueryRecord> {
   const sets: string[] = [];
   const values: unknown[] = [slug];
@@ -569,13 +571,26 @@ export async function updateQuery(
   }
   if (!sets.length) throw badRequest('Nothing to update');
 
-  const db = await appDb();
-  const { rowCount } = await db.query(
-    `UPDATE queries SET ${sets.join(', ')}, updated_at = now()
-     WHERE slug = $1 AND archived_at IS NULL`,
-    values,
-  );
-  if (!rowCount) throw notFound(`No query "${slug}"`);
+  await transaction(async (client) => {
+    // Who can read a query is worth a trace: the entry is written with the
+    // change, and only when the visibility really changes.
+    const { rows: before } = await client.query<{ visibility: string }>(
+      'SELECT visibility FROM queries WHERE slug = $1 AND archived_at IS NULL FOR UPDATE',
+      [slug],
+    );
+    if (!before[0]) throw notFound(`No query "${slug}"`);
+    await client.query(
+      `UPDATE queries SET ${sets.join(', ')}, updated_at = now()
+       WHERE slug = $1 AND archived_at IS NULL`,
+      values,
+    );
+    if (visibility && visibility !== before[0].visibility) {
+      await recordAudit(client, actorFor(principal), 'query.visibility', slug, {
+        from: before[0].visibility,
+        to: visibility,
+      });
+    }
+  });
   const updated = await getQuery(slug);
   if (!updated) throw new Error('query vanished after update');
   return updated;

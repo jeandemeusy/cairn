@@ -61,8 +61,8 @@
   --ink-soft: #3a3b40;
   --muted: #6c6e74;
   --muted-2: #55575d;
-  --muted-3: #9b9da2;
-  --footer-muted: #7f828a;
+  --muted-3: #6b6e75;
+  --footer-muted: #6b6e75;
 
   /* Accents. Mirrored in `app/chart-theme.ts` for the plots. */
   --yellow: #ffd84d;
@@ -73,6 +73,9 @@
   --line: #e2e2de;
   --line-soft: #eeeeeb;
   --line-strong: #c7c7c2;
+
+  /* The edge of a text field: 3:1 against the page, which a divider is not. */
+  --input-border: #8a8c92;
 
   /* A series with no place in a chart's key still needs a swatch. */
   --swatch-unknown: #b9bbc0;
@@ -123,7 +126,7 @@
   --radius-card: 10px;
   --hover: color-mix(in srgb, var(--ink) 6%, transparent);
   --pressed: color-mix(in srgb, var(--ink) 8%, transparent);
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--ink) 10%, transparent);
+  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--ink) 60%, transparent);
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.05);
 
   /* One horizontal inset for every full-width band, so nothing drifts out of line. */
@@ -154,14 +157,15 @@
   --ink-soft: #cfd0d3;
   --muted: #9a9ca2;
   --muted-2: #b3b5ba;
-  --muted-3: #6f7177;
-  --footer-muted: #7f828a;
+  --muted-3: #8d8f95;
+  --footer-muted: #8d8f95;
   --yellow: #e8c547;
   --accent-2: #ef7a55;
   --accent-3: #7cc9b1;
   --line: #2e3034;
   --line-soft: #26282b;
   --line-strong: #44474c;
+  --input-border: #6f7177;
   --swatch-unknown: #55585e;
   --rule-strong: rgb(255 255 255 / 0.3);
   --rule: rgb(255 255 255 / 0.22);
@@ -229,7 +233,7 @@ main {
   align-items: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
@@ -268,7 +272,7 @@ main {
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -355,7 +359,7 @@ main {
 }
 
 .tile-rows {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -366,13 +370,15 @@ main {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  border: var(--control-border) solid var(--line);
+  border: var(--control-border) solid var(--input-border);
   padding: 6px 11px;
   color: var(--muted);
 }
 
 .tile-search:focus-within {
   border-color: var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
 }
 
 .tile-search input {
@@ -458,7 +464,7 @@ main {
 .metric > span {
   order: -1;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   display: flex;
   gap: 8px;
@@ -479,7 +485,7 @@ main {
 
 .metric p {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   margin: 0;
 }
 
@@ -640,7 +646,7 @@ main {
 
 .chart-title span {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
 }
 
@@ -741,7 +747,7 @@ main {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -783,7 +789,7 @@ main {
 .contracts th {
   text-align: left;
   font-weight: 400;
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--warn-ink);
@@ -812,7 +818,7 @@ main {
 }
 
 .contracts code {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink);
 }
 
@@ -934,6 +940,13 @@ main {
   max-height: 94vh;
 }
 
+/* While any dialog is open the page behind it does not scroll. (A reserved
+   scrollbar gutter would shift every short page sideways on classic-scrollbar
+   platforms, so none is reserved: only a page that was scrolling moves.) */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 .modal::backdrop {
   background: var(--overlay);
   backdrop-filter: blur(3px);
@@ -1025,7 +1038,7 @@ main {
   padding: 2px 6px;
   border: 1px solid currentcolor;
   font-family: var(--font-sans);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1056,7 +1069,7 @@ main {
 
 .metric-unavailable {
   color: var(--danger-ink);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   margin: 0;
 }
@@ -1172,7 +1185,7 @@ main {
   --muted: #3d3a36;
   --muted-2: #0a0a0a;
   --muted-3: #3d3a36;
-  --footer-muted: #d5d0c8;
+  --footer-muted: #3d3a36;
 
   /* Accents: highlight yellow, then pink and mint. */
   --yellow: #ffd800;
@@ -1183,6 +1196,7 @@ main {
   --line: #0a0a0a;
   --line-soft: #0a0a0a;
   --line-strong: #0a0a0a;
+  --input-border: #0a0a0a;
   --swatch-unknown: #fff;
 
   /* Rules over the accent band, which here are the same black as the rest. */
@@ -1659,7 +1673,7 @@ main {
   gap: 4px;
   padding: 3px 8px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
 }

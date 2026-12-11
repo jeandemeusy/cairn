@@ -337,7 +337,7 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--accent-2) 14%, var(--surface-alt));
   color: var(--ink-soft);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.03em;
 }
@@ -358,7 +358,7 @@
 
 .sidebar-who-text small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-transform: capitalize;
 }
 
@@ -628,7 +628,7 @@
   min-width: 0;
   min-height: 36px;
   padding: 7px 11px;
-  border: var(--control-border) solid var(--line);
+  border: var(--control-border) solid var(--input-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
@@ -651,7 +651,7 @@ textarea.studio-input {
 .studio-field input:hover:not(:disabled, :focus),
 .studio-field select:hover:not(:disabled, :focus),
 .studio-input:hover:not(:disabled, :focus) {
-  border-color: var(--line-strong);
+  border-color: var(--muted);
 }
 
 .studio-field input:focus,
@@ -659,7 +659,7 @@ textarea.studio-input {
 .studio-field textarea:focus,
 .studio-input:focus {
   border-color: var(--ink-soft);
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
@@ -818,7 +818,7 @@ textarea.studio-input {
   border-radius: var(--radius-pill);
   background: var(--hover);
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.6;
   white-space: nowrap;
@@ -940,7 +940,7 @@ textarea.studio-input {
 .query-table td a small {
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-table td p {
@@ -1053,7 +1053,7 @@ textarea.studio-input {
 .schema-list summary small,
 .schema-list li small {
   color: var(--muted-3);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .schema-list ul,
@@ -1103,7 +1103,7 @@ textarea.studio-input {
 
 .side-section > summary .count {
   color: var(--muted-3);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .side-section .fragment-list {
@@ -1156,7 +1156,7 @@ textarea.studio-input {
   border-radius: max(var(--radius-control) - 2px, 0px);
   color: var(--muted);
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .fragment-list .list-parts button:hover {
@@ -1175,7 +1175,7 @@ textarea.studio-input {
 .schema-description {
   margin: 2px 0 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -1241,6 +1241,12 @@ textarea.studio-input {
 .title-input:focus {
   border-bottom-color: var(--line-strong);
   outline: none;
+}
+
+.title-input:focus {
+  border-bottom-color: var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /* Chips: what the query is, each one a control where it can be changed. */
@@ -1422,7 +1428,7 @@ button.chip {
   display: block;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .split-button {
@@ -1653,7 +1659,7 @@ button.chip {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   text-align: center;
 }
@@ -1704,7 +1710,7 @@ button.chip {
 .about-list small {
   margin-left: auto;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -1928,7 +1934,7 @@ button.chip {
 
 .sql-menu small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Parameters. */
@@ -2094,7 +2100,7 @@ button.chip {
 .results-table th small {
   display: block;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
 }
 
@@ -2114,7 +2120,7 @@ button.chip {
 
 .results-table td.mono {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .results-table td.null {
@@ -2196,7 +2202,7 @@ button.chip {
 
 .version-list small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .version-diff {
@@ -2624,7 +2630,8 @@ button.chip {
 .opt-row select:focus {
   border-color: var(--ink);
   background: var(--surface);
-  outline: none;
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
 }
 
 .opt-check {
@@ -2896,7 +2903,7 @@ button.chip {
   color: var(--muted);
   font: inherit;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -3045,7 +3052,7 @@ button.chip {
   border-radius: var(--radius-control);
   background: var(--surface-alt);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .chip-list .chip button {
@@ -3122,7 +3129,7 @@ button.chip {
 
 .viz-preview-foot {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3154,7 +3161,7 @@ button.chip {
 
 .landing-stat > span {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -3302,7 +3309,7 @@ a.landing-stat:hover > svg {
   max-width: 360px;
   margin-bottom: 28px;
   padding: 0 12px;
-  border: var(--control-border) solid var(--line);
+  border: var(--control-border) solid var(--input-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
@@ -3310,6 +3317,7 @@ a.landing-stat:hover > svg {
 
 .landing-filter:focus-within {
   border-color: var(--ink);
+  outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
@@ -3410,7 +3418,7 @@ a.landing-stat:hover > svg {
 .item-card-kind {
   margin-right: auto;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -3464,7 +3472,7 @@ a.landing-stat:hover > svg {
   padding-top: 12px;
   border-top: 1px solid var(--line-soft);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .item-card-foot svg {
@@ -3695,7 +3703,7 @@ a.settings-card {
 
 .recent-kind {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -3943,7 +3951,7 @@ a.settings-card {
   gap: 3px;
   margin-left: 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .saved-view-actions {
@@ -3953,7 +3961,7 @@ a.settings-card {
   gap: 8px;
   padding: 0 8px 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .saved-view-actions button,
@@ -4074,7 +4082,7 @@ a.settings-card {
 .dashboard-freshness {
   margin-left: auto;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .dashboard-vars .network-switch > legend {
@@ -4277,7 +4285,7 @@ a.settings-card {
 
 .dashboard-text-tile small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .text-tile-content > * {
@@ -4552,7 +4560,7 @@ a.settings-card {
   gap: 4px;
   min-width: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .table-column .table-column-link {
@@ -4652,7 +4660,7 @@ a.settings-card {
 .fragment-list small {
   margin-left: 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
 }
 
@@ -4762,7 +4770,7 @@ a.settings-card {
   min-height: 0;
   height: 1.35em;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 12px;
   -webkit-line-clamp: 1;
 }
 
@@ -5005,7 +5013,7 @@ a.settings-card {
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -5061,6 +5069,12 @@ a.settings-card {
   padding: 12px 14px;
   border-bottom: 1px solid var(--line-soft);
   color: var(--muted);
+}
+
+.chart-picker-search:focus-within,
+.search-field:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }
 
 .chart-picker-search input {
@@ -5121,7 +5135,7 @@ a.settings-card {
 
 .chart-picker-list small {
   color: var(--muted-3);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .chart-picker-list > p {
@@ -5146,9 +5160,10 @@ a.settings-card {
 }
 
 .inline-edit:focus {
-  border-color: var(--line-strong);
+  border-color: var(--ink);
   background: var(--surface);
-  outline: none;
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
 }
 
 .page-head-text {
@@ -5419,9 +5434,10 @@ a.settings-card {
 }
 
 .heading-edit:focus {
-  border-color: var(--line-strong);
+  border-color: var(--ink);
   background: var(--surface);
-  outline: none;
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
 }
 
 .heading-note-edit {
@@ -5830,7 +5846,7 @@ a.settings-card {
   min-height: 34px;
   margin: 0 8px 6px;
   padding: 6px 8px 6px 10px;
-  border: var(--control-border) solid var(--line);
+  border: var(--control-border) solid var(--input-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
@@ -5848,7 +5864,7 @@ a.settings-card {
 }
 
 .sidebar-search:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
@@ -5976,7 +5992,7 @@ a.settings-card {
   color: var(--muted);
 }
 
-.search-item[aria-current='true'] {
+.search-item[aria-selected='true'] {
   background: var(--pressed);
   color: var(--ink);
 }
@@ -6028,7 +6044,7 @@ a.settings-card {
   margin-right: 3px;
 }
 
-[data-style='neubrutal'] .search-item[aria-current='true'] {
+[data-style='neubrutal'] .search-item[aria-selected='true'] {
   background: var(--yellow);
   outline: var(--control-border) solid var(--ink);
 }
@@ -6226,7 +6242,7 @@ a.settings-card {
 }
 
 .lineage-node:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
@@ -6315,7 +6331,7 @@ a.settings-card {
 }
 
 .help-tip-button:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
@@ -6736,7 +6752,7 @@ a.settings-card {
   border-radius: var(--radius-control);
   background: var(--surface-alt);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -6833,7 +6849,7 @@ a.settings-card {
   border-radius: var(--radius-pill);
   background: var(--warn-halo);
   color: var(--warn-ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -7166,7 +7182,7 @@ a.settings-card {
 
 .run-bar-name small {
   color: var(--muted-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -7210,7 +7226,7 @@ a.settings-card {
 }
 
 .run-bar-value small {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .run-bar-limit {
@@ -7227,7 +7243,7 @@ a.settings-card {
   gap: 16px;
   padding: 0 8px;
   color: var(--muted-3);
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -7270,7 +7286,7 @@ a.settings-card {
 
 .run-figures dt {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -7283,7 +7299,7 @@ a.settings-card {
 }
 
 .run-figures small {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -7356,7 +7372,7 @@ a.settings-card {
   padding: 1px 7px;
   border: 1px solid currentcolor;
   border-radius: var(--radius-pill);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -8244,7 +8260,7 @@ a.settings-card {
   border-radius: 999px;
   background: var(--warn-halo);
   color: var(--warn-ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -8347,7 +8363,7 @@ a.settings-card {
   padding: 0 6px;
   border-radius: 999px;
   background: var(--surface-alt);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0;
 }
 
@@ -8409,7 +8425,7 @@ a.settings-card {
   flex: none;
   padding: 0 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--surface-alt);
   color: var(--muted-2);
@@ -8462,7 +8478,7 @@ a.settings-card {
   padding: 0 7px;
   border-radius: 999px;
   background: var(--surface-alt);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -8499,7 +8515,7 @@ a.settings-card {
   border-radius: 999px;
   background: var(--warn-halo);
   color: var(--warn-ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -8625,7 +8641,7 @@ a.settings-card {
   border-radius: 999px;
   background: var(--surface-alt);
   color: var(--muted-2);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -8728,4 +8744,141 @@ a.settings-card {
 
 .data-muted {
   color: var(--muted);
+}
+
+/*
+ * Forced colours (Windows high contrast). Box shadows are dropped there, so a
+ * focus ring drawn only as one disappears; these controls keep a transparent
+ * outline, which the browser repaints in a system colour, and name it here.
+ */
+@media (forced-colors: active) {
+  .studio-field input:focus,
+  .studio-field select:focus,
+  .studio-field textarea:focus,
+  .studio-input:focus,
+  .landing-filter:focus-within,
+  .sidebar-search:focus-visible,
+  .lineage-node:focus-visible,
+  .help-tip-button:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .sql-input:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .title-input:focus,
+  .inline-edit:focus,
+  .heading-edit:focus,
+  .opt-row input:focus,
+  .opt-row select:focus,
+  .tile-search:focus-within,
+  .chart-picker-search:focus-within,
+  .search-field:focus-within {
+    outline-color: Highlight;
+  }
+}
+
+/*
+ * Error, not-found and loading pages. The fallback page stands alone (no
+ * sidebar), the loading placeholder takes the page's own padding.
+ */
+.fallback-page {
+  display: grid;
+  min-height: 100vh;
+  padding: 24px var(--gutter);
+  place-items: center;
+}
+
+.fallback-card {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  width: min(100%, 460px);
+}
+
+.fallback-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: var(--display-weight);
+}
+
+.fallback-card .studio-muted {
+  margin: 0;
+}
+
+.fallback-text {
+  margin: 8px 0 16px;
+}
+
+.fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.loading-title,
+.loading-block {
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.loading-title {
+  width: min(280px, 60%);
+  height: 32px;
+}
+
+.loading-block {
+  height: 240px;
+  margin-top: 20px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-title,
+  .loading-block {
+    animation: loading-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes loading-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/*
+ * Touch. Small icon buttons and the resize grips are hard to hit with a finger,
+ * so on a coarse pointer the icon buttons are drawn at 40px and the grips grow
+ * an invisible hit area. A mouse sees no change.
+ */
+@media (pointer: coarse) {
+  .tile-tool,
+  .studio-icon-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .resize-handle::after {
+    position: absolute;
+    content: '';
+  }
+
+  .resize-handle.right::after {
+    inset: 0 -14px;
+  }
+
+  .resize-handle.bottom::after {
+    inset: -14px 0;
+  }
+
+  .resize-handle.corner::after {
+    inset: -10px;
+  }
+}
+
+/* The page's skip-link target takes focus without drawing a ring round the page. */
+.studio-content:focus {
+  outline: none;
 }

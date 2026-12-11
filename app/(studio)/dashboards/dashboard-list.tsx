@@ -30,7 +30,9 @@ const UPDATED_WITH_YEAR = new Intl.DateTimeFormat('en', {
 function updatedOn(value: string): string {
   const date = new Date(value);
   return (
-    date.getFullYear() === new Date().getFullYear() ? UPDATED : UPDATED_WITH_YEAR
+    date.getFullYear() === new Date().getFullYear()
+      ? UPDATED
+      : UPDATED_WITH_YEAR
   ).format(date);
 }
 
@@ -171,6 +173,7 @@ export function DashboardList() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [working, setWorking] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
 
   useEffect(() => {
@@ -376,24 +379,44 @@ export function DashboardList() {
                     >
                       Rename
                     </button>
-                    <button
-                      className="landing-link"
-                      type="button"
-                      disabled={working}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            `Delete “${folder.name}”? Its dashboards will move out of the folder.`,
-                          )
-                        )
-                          void changeFolder(
-                            `/api/v1/dashboard-folders/${folder.id}`,
-                            'DELETE',
-                          );
-                      }}
-                    >
-                      Delete
-                    </button>
+                    {deleting === folder.id ? (
+                      <span className="list-confirm">
+                        Its dashboards move out of the folder.
+                        <button
+                          className="landing-link"
+                          type="button"
+                          disabled={working}
+                          aria-label={`Confirm deleting ${folder.name}`}
+                          onClick={() => {
+                            setDeleting(null);
+                            void changeFolder(
+                              `/api/v1/dashboard-folders/${folder.id}`,
+                              'DELETE',
+                            );
+                          }}
+                        >
+                          Delete
+                        </button>
+                        <button
+                          className="landing-link"
+                          type="button"
+                          // oxlint-disable-next-line jsx-a11y/no-autofocus -- the delete button is gone, so focus lands on the safe choice
+                          autoFocus
+                          onClick={() => setDeleting(null)}
+                        >
+                          Keep
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        className="landing-link"
+                        type="button"
+                        disabled={working}
+                        onClick={() => setDeleting(folder.id)}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

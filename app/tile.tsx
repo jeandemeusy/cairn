@@ -4,6 +4,7 @@ import {
   cloneElement,
   isValidElement,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -478,6 +479,7 @@ export function Tile({
 }: TileProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const detailsDialog = useRef<HTMLDialogElement>(null);
+  const ids = useId();
   const frame = useRef<HTMLDivElement>(null);
   const [frameHeight, setFrameHeight] = useState<number | null>(null);
   const palette = usePalette();
@@ -728,18 +730,18 @@ export function Tile({
       )}
 
       {!hasFoot && actions}
-      {details && <dialog ref={detailsDialog} className="modal tile-details-modal" aria-label={`About ${title}`}>
-        <div className="modal-head"><h2>About {title}</h2><button type="button" aria-label="Close" onClick={() => detailsDialog.current?.close()}><X size={16} aria-hidden="true" /></button></div>
+      {details && <dialog ref={detailsDialog} className="modal tile-details-modal" aria-labelledby={`${ids}-about`}>
+        <div className="modal-head"><h2 id={`${ids}-about`}>About {title}</h2><button type="button" aria-label="Close" onClick={() => detailsDialog.current?.close()}><X size={16} aria-hidden="true" /></button></div>
         <div className="modal-body">{details}</div>
       </dialog>}
       <dialog
         ref={dialog}
         className={`modal${wide ? ' is-wide' : ''}`}
-        aria-label={title}
+        aria-labelledby={`${ids}-title`}
         onClose={() => onExpand(null)}
       >
         <div className="modal-head">
-          <h2>{title}</h2>
+          <h2 id={`${ids}-title`}>{title}</h2>
           <button
             type="button"
             onClick={() => onExpand(null)}

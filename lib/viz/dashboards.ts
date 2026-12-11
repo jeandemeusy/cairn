@@ -1,31 +1,32 @@
-import 'server-only';
+import "server-only";
 
-import { HttpError, badRequest, notFound } from '../api/errors';
-import { seesEverything, seesPrivate, type Audience } from '../auth/audience';
-import type { Principal } from '../auth/session';
-import { appDb } from '../db/app';
+import { HttpError, badRequest, notFound } from "../api/errors";
+import { seesEverything, seesPrivate, type Audience } from "../auth/audience";
+import type { Principal } from "../auth/session";
+import { actorFor, recordAudit } from "../auth/audit";
+import { appDb, transaction } from "../db/app";
 import type {
   Dashboard,
   Variable,
   Widget,
   WidgetOptions,
-} from './dashboard-types';
-import { SLUG, description, title } from './fields';
-import { asText } from './text';
-import { parseVariables } from './variables';
+} from "./dashboard-types";
+import { SLUG, description, title } from "./fields";
+import { asText } from "./text";
+import { parseVariables } from "./variables";
 import {
   SELECT_VISUALIZATION,
   toVisualization,
   type Visualization,
   type VisualizationRow,
-} from './visualizations';
+} from "./visualizations";
 
 type DashboardRow = {
   id: string;
   slug: string;
   title: string;
   description: string;
-  visibility: Dashboard['visibility'];
+  visibility: Dashboard["visibility"];
   variables: Variable[];
   created_by: string | null;
   updated_at: Date;
@@ -42,10 +43,10 @@ async function widgetsOf(dashboardId: string): Promise<Widget[]> {
   const db = await appDb();
   const { rows } = await db.query<{
     id: string;
-    kind: Widget['kind'];
+    kind: Widget["kind"];
     visualization_id: string | null;
     text: string;
-    width: Widget['width'];
+    width: Widget["width"];
     height: number;
     options: WidgetOptions;
   }>(
@@ -110,7 +111,7 @@ export function readableChart(
 ): boolean {
   if (seesEverything(audience)) return true;
   if (visualization.queryArchived) return false;
-  return seesPrivate(audience) || visualization.queryVisibility !== 'private';
+  return seesPrivate(audience) || visualization.queryVisibility !== "private";
 }
 
 /**
@@ -128,12 +129,12 @@ export function forReader(dashboard: Dashboard, audience: Audience): Dashboard {
             ...widget,
             visualization: {
               id: widget.visualization.id,
-              query: '',
-              queryTitle: '',
-              queryVisibility: 'private',
+              query: "",
+              queryTitle: "",
+              queryVisibility: "private",
               queryArchived: false,
               title: widget.visualization.title,
-              description: '',
+              description: "",
               type: widget.visualization.type,
               config: { steps: [], encoding: {}, options: {} },
               createdBy: null,
@@ -153,14 +154,14 @@ export async function requireDashboard(
   if (
     !dashboard ||
     (!seesEverything(audience) && dashboard.archivedAt) ||
-    (!seesPrivate(audience) && dashboard.visibility === 'private')
+    (!seesPrivate(audience) && dashboard.visibility === "private")
   ) {
     throw notFound(`No dashboard "${slug}"`);
   }
   return dashboard;
 }
 
-export type DashboardSummary = Omit<Dashboard, 'widgets'> & {
+export type DashboardSummary = Omit<Dashboard, "widgets"> & {
   folderId: string | null;
   /** Charts on it, headings not counted. */
   charts: number;
@@ -179,7 +180,7 @@ export async function listDashboards(
              WHERE w.dashboard_id = d.id AND w.kind = 'visualization') AS charts
      FROM dashboards d LEFT JOIN users u ON u.id = d.created_by
      WHERE d.archived_at IS NULL
-     ${seesPrivate(audience) ? '' : `AND d.visibility = 'public'`}
+     ${seesPrivate(audience) ? "" : `AND d.visibility = 'public'`}
      ORDER BY d.title, d.updated_at DESC`,
   );
   return rows.map((row) => ({
@@ -230,7 +231,7 @@ export async function dashboardsShowing(
      JOIN visualizations v ON v.id = w.visualization_id
      JOIN queries q ON q.id = v.query_id
      WHERE q.slug = $1 AND d.archived_at IS NULL AND v.archived_at IS NULL
-     ${seesPrivate(audience) ? '' : `AND d.visibility = 'public'`}
+     ${seesPrivate(audience) ? "" : `AND d.visibility = 'public'`}
      GROUP BY d.slug, d.title, d.variables
      ORDER BY d.title`,
     [query],
@@ -244,21 +245,21 @@ export async function dashboardsShowing(
   }));
 }
 
-function visibility(input: unknown): Dashboard['visibility'] | undefined {
+function visibility(input: unknown): Dashboard["visibility"] | undefined {
   if (input === undefined) return undefined;
-  if (!['private', 'unlisted', 'public'].includes(input as string)) {
-    throw badRequest('visibility must be private, unlisted or public');
+  if (!["private", "unlisted", "public"].includes(input as string)) {
+    throw badRequest("visibility must be private, unlisted or public");
   }
-  return input as Dashboard['visibility'];
+  return input as Dashboard["visibility"];
 }
 
 export async function createDashboard(
   input: Record<string, unknown>,
   principal: Principal,
 ): Promise<Dashboard> {
-  const slug = asText(input.slug ?? '');
+  const slug = asText(input.slug ?? "");
   if (!SLUG.test(slug))
-    throw badRequest('slug must be lowercase letters, digits and dashes');
+    throw badRequest("slug must be lowercase letters, digits and dashes");
   const db = await appDb();
   try {
     await db.query(
@@ -267,22 +268,22 @@ export async function createDashboard(
       [
         slug,
         title(input.title, true),
-        description(input.description) ?? '',
-        visibility(input.visibility) ?? 'private',
+        description(input.description) ?? "",
+        visibility(input.visibility) ?? "private",
         JSON.stringify(
           input.variables === undefined
             ? parseVariables([
                 {
-                  name: 'range',
-                  label: 'Range',
-                  type: 'range',
-                  default: '30d',
+                  name: "range",
+                  label: "Range",
+                  type: "range",
+                  default: "30d",
                 },
                 {
-                  name: 'network',
-                  label: 'Data source',
-                  type: 'network',
-                  default: 'all',
+                  name: "network",
+                  label: "Data source",
+                  type: "network",
+                  default: "all",
                 },
               ])
             : parseVariables(input.variables),
@@ -291,7 +292,7 @@ export async function createDashboard(
       ],
     );
   } catch (error) {
-    if ((error as { code?: string }).code === '23505') {
+    if ((error as { code?: string }).code === "23505") {
       throw new HttpError(
         409,
         `A dashboard with slug "${slug}" already exists`,
@@ -300,13 +301,14 @@ export async function createDashboard(
     throw error;
   }
   const created = await getDashboard(slug);
-  if (!created) throw new Error('dashboard vanished after insert');
+  if (!created) throw new Error("dashboard vanished after insert");
   return created;
 }
 
 export async function updateDashboard(
   slug: string,
   input: Record<string, unknown>,
+  principal: Principal,
 ): Promise<Dashboard> {
   const sets: string[] = [];
   const values: unknown[] = [slug];
@@ -315,24 +317,43 @@ export async function updateDashboard(
     sets.push(`${column} = $${values.length}`);
   };
   const newTitle = title(input.title, false);
-  if (newTitle !== undefined) set('title', newTitle);
+  if (newTitle !== undefined) set("title", newTitle);
   const newDescription = description(input.description);
-  if (newDescription !== undefined) set('description', newDescription);
+  if (newDescription !== undefined) set("description", newDescription);
   const newVisibility = visibility(input.visibility);
-  if (newVisibility) set('visibility', newVisibility);
+  if (newVisibility) set("visibility", newVisibility);
   if (input.variables !== undefined) {
-    set('variables', JSON.stringify(parseVariables(input.variables)));
+    set("variables", JSON.stringify(parseVariables(input.variables)));
   }
-  if (!sets.length) throw badRequest('Nothing to update');
-  const db = await appDb();
-  const { rowCount } = await db.query(
-    `UPDATE dashboards SET ${sets.join(', ')}, updated_at = now()
-     WHERE slug = $1 AND archived_at IS NULL`,
-    values,
-  );
-  if (!rowCount) throw notFound(`No dashboard "${slug}"`);
+  if (!sets.length) throw badRequest("Nothing to update");
+  await transaction(async (client) => {
+    // Who can read a dashboard is worth a trace: the entry is written with
+    // the change, and only when the visibility really changes.
+    const { rows: before } = await client.query<{ visibility: string }>(
+      "SELECT visibility FROM dashboards WHERE slug = $1 AND archived_at IS NULL FOR UPDATE",
+      [slug],
+    );
+    if (!before[0]) throw notFound(`No dashboard "${slug}"`);
+    await client.query(
+      `UPDATE dashboards SET ${sets.join(", ")}, updated_at = now()
+       WHERE slug = $1 AND archived_at IS NULL`,
+      values,
+    );
+    if (newVisibility && newVisibility !== before[0].visibility) {
+      await recordAudit(
+        client,
+        actorFor(principal),
+        "dashboard.visibility",
+        slug,
+        {
+          from: before[0].visibility,
+          to: newVisibility,
+        },
+      );
+    }
+  });
   const updated = await getDashboard(slug);
-  if (!updated) throw new Error('dashboard vanished after update');
+  if (!updated) throw new Error("dashboard vanished after update");
   return updated;
 }
 

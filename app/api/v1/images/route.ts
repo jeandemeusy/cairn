@@ -1,9 +1,4 @@
-import {
-  noStore,
-  requireEditor,
-  route,
-} from '@/lib/api/handler';
-import { badRequest } from '@/lib/api/errors';
+import { noStore, readBytes, requireEditor, route } from '@/lib/api/handler';
 import { IMAGE_MAX_BYTES } from '@/lib/viz/image-bytes';
 import { storeImage } from '@/lib/viz/images';
 
@@ -15,10 +10,8 @@ export const dynamic = 'force-dynamic';
  */
 export const POST = route(async (request: Request) => {
   const principal = await requireEditor(request);
-  const declared = Number(request.headers.get('content-length') ?? 0);
-  if (declared > IMAGE_MAX_BYTES)
-    throw badRequest(`The image is larger than ${IMAGE_MAX_BYTES / 1024 / 1024} MB`);
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  // Capped on the stream: a missing or false Content-Length buys nothing.
+  const bytes = await readBytes(request, IMAGE_MAX_BYTES);
   const image = await storeImage(
     bytes,
     request.headers.get('content-type') ?? undefined,

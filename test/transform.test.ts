@@ -9,6 +9,7 @@ import { describe, it } from 'node:test';
 import {
   buildSql,
   niceSize,
+  parseSteps,
   rangeCount,
   rangeDays,
 } from '../lib/viz/transform';
@@ -164,5 +165,38 @@ describe('dashboard variables', () => {
       },
     ]);
     assert.deepEqual(range.labels, { '31d': 'Last 30 days' });
+  });
+});
+
+describe('window steps', () => {
+  const window = (fn: unknown) => ({
+    op: 'window',
+    fn,
+    column: 'gigabytes',
+    as: 'running',
+  });
+
+  it('writes only a known window function into the SQL', () => {
+    for (const fn of ['min', 'max', 'sum', 'count', 'first_value', 'row_number', 'rank']) {
+      const built = buildSql(base, [window(fn) as never], {});
+      assert.match(built.sql, new RegExp(`${fn}\\(`));
+    }
+  });
+
+  it('refuses a function name that is more than a name', () => {
+    const attack =
+      'max(1) OVER () FROM s0) SELECT 1; UPDATE users SET role = $$admin$$; WITH s1 AS (SELECT 1';
+    for (const fn of [attack, 'MAX', 'max ', 'avg', '', 7, null, undefined]) {
+      assert.throws(
+        () => buildSql(base, [window(fn) as never], {}),
+        /unknown window function/,
+        String(fn),
+      );
+      assert.throws(
+        () => parseSteps([window(fn)]),
+        /unknown window function/,
+        String(fn),
+      );
+    }
   });
 });

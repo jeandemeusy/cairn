@@ -21,15 +21,13 @@ jobs:
     if: github.event.pull_request.user.login == 'renovate[bot]'
     runs-on: ubuntu-latest
     steps:
-      # A push made with the default GITHUB_TOKEN does not start other
-      # workflows, so the checks would never run on the refreshed commit.
-      # RENOVATE_PUSH_TOKEN is a token with contents:write that is allowed to
-      # trigger them.
+      # The checkout keeps no credentials: the steps after it run scripts from
+      # the PR branch, which must not be able to read a token out of .git/config.
       - name: Check out the PR branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref }}
-          token: ${{ secrets.RENOVATE_PUSH_TOKEN }}
+          persist-credentials: false
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
@@ -37,13 +35,25 @@ jobs:
       - name: Refresh npmDepsHash
         run: sh scripts/refresh-npm-deps-hash.sh
 
+      # A push made with the default GITHUB_TOKEN does not start other
+      # workflows, so the checks would never run on the refreshed commit.
+      # RENOVATE_PUSH_TOKEN is a token with contents:write that is allowed to
+      # trigger them. Only this step gets it, and only for the push.
       - name: Push the refreshed hash
+        env:
+          PUSH_TOKEN: ${{ secrets.RENOVATE_PUSH_TOKEN }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           if git diff --quiet -- flake.nix; then
             echo "Hash already up to date."
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(deps): refresh the nix npm deps hash" -- flake.nix
-          git push
+          # The hash script came from the PR branch and could have planted
+          # hooks or config in .git, so neither the commit nor the push reads
+          # them.
+          git_safe="git -c core.hooksPath=/dev/null"
+          $git_safe \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --no-verify -m "chore(deps): refresh the nix npm deps hash" -- flake.nix
+          $git_safe push --no-verify "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${HEAD_REF}"

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { KeyRound } from 'lucide-react';
 
 import { api, ApiError } from '../api';
@@ -20,6 +20,11 @@ export function AcceptForm({ token }: { token: string }) {
   const [again, setAgain] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Which field the message is about: a mismatch is on the second one.
+  const [errorField, setErrorField] = useState<'password' | 'again'>(
+    'password',
+  );
+  const errorId = useId();
 
   useEffect(() => {
     let live = true;
@@ -34,10 +39,12 @@ export function AcceptForm({ token }: { token: string }) {
   const submit = async (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (password !== again) {
+      setErrorField('again');
       setError('The two passwords differ.');
       return;
     }
     setBusy(true);
+    setErrorField('password');
     setError(null);
     try {
       await api('/api/v1/auth/accept', {
@@ -87,6 +94,12 @@ export function AcceptForm({ token }: { token: string }) {
               minLength={MIN_LENGTH}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
+              aria-invalid={
+                error && errorField === 'password' ? true : undefined
+              }
+              aria-describedby={
+                error && errorField === 'password' ? errorId : undefined
+              }
               required
             />
           </label>
@@ -98,11 +111,15 @@ export function AcceptForm({ token }: { token: string }) {
               minLength={MIN_LENGTH}
               value={again}
               onChange={(event) => setAgain(event.target.value)}
+              aria-invalid={error && errorField === 'again' ? true : undefined}
+              aria-describedby={
+                error && errorField === 'again' ? errorId : undefined
+              }
               required
             />
           </label>
           {error && (
-            <p className="studio-error" role="alert">
+            <p id={errorId} className="studio-error" role="alert">
               {error}
             </p>
           )}

@@ -35,14 +35,13 @@ export function limitReader(request: Request): void {
 
 /**
  * Counts one request under any key, with the same budget and window as an
- * address. The key is kept in memory, so it must not be a secret.
+ * address, unless `max` sets a smaller one. The key is kept in memory, so it
+ * must not be a secret.
  */
-export function limitKey(address: string): void {
+export function limitKey(address: string, max = budget()): void {
   const now = Date.now();
-  const recent = (hits.get(address) ?? []).filter(
-    (at) => now - at < WINDOW_MS,
-  );
-  if (recent.length >= budget()) {
+  const recent = (hits.get(address) ?? []).filter((at) => now - at < WINDOW_MS);
+  if (recent.length >= max) {
     hits.set(address, recent);
     const retry = Math.ceil((WINDOW_MS - (now - recent[0])) / 1000);
     throw new HttpError(429, 'Too many requests. Try again in a minute.', {
@@ -58,6 +57,20 @@ export function limitKey(address: string): void {
     if (oldest.done) break;
     hits.delete(oldest.value);
   }
+}
+
+/**
+ * Counts one attempt to spend an account link from the caller's address.
+ *
+ * Spending a link hashes a password, which costs the server real CPU and
+ * memory, so it gets its own, much smaller budget than a read: 10 per address
+ * per minute, enough for someone who mistypes a few times. Like `limitReader`,
+ * an address the proxy did not report is not limited.
+ */
+export function limitLinkAccept(request: Request): void {
+  const address = clientIp(request);
+  if (address === 'unknown') return;
+  limitKey(`accept:${address}`, 10);
 }
 
 /** Forgets every count. Tests only. */

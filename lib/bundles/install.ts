@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { badRequest, HttpError } from '../api/errors';
+import { actorFor, recordAudit } from '../auth/audit';
 import type { Principal } from '../auth/session';
 import { appDb } from '../db/app';
 import {
@@ -20,7 +21,7 @@ import {
   updateVisualization,
 } from '../viz/store';
 import type { Bundle } from './format';
-import { planRetirement, retire, type Kept } from './retire';
+import { planRetirement, retire, type Kept, type Retirement } from './retire';
 import {
   changesBetween,
   chartKey,
@@ -434,7 +435,7 @@ export async function installBundle(
         { sql: query.sql, parameters: query.parameters, note },
         principal,
       );
-      await updateQuery(query.slug, metadata);
+      await updateQuery(query.slug, metadata, principal);
       (saved.current?.id === before && !existing.archivedAt
         ? report.unchanged
         : report.updated
@@ -536,7 +537,7 @@ export async function installBundle(
         );
       }
       // An update keeps the visibility an editor here chose.
-      await updateDashboard(dashboard.slug, input);
+      await updateDashboard(dashboard.slug, input, principal);
     } else {
       await createDashboard(
         {
@@ -599,7 +600,31 @@ export async function installBundle(
   report.archived = retired.archive.map(
     (item) => `${item.kind} ${item.kind === 'chart' ? item.title : item.name}`,
   );
+  // Importing is someone else's SQL arriving: the log keeps who did it and
+  // how much, never the SQL.
+  await recordAudit(db, actorFor(principal), 'bundle.install', bundle.name, {
+    created: report.created.length,
+    updated: report.updated.length,
+    archived: report.archived.length,
+    publish,
+    replace: options.replace === true,
+  });
   return report;
+}
+
+/** Removes a bundle: archives what `retire` archives, and records who did. */
+export async function removeBundle(
+  name: string,
+  principal: Principal,
+): Promise<Retirement> {
+  const done = await retire(name);
+  if (done.archive.length || done.keep.length) {
+    await recordAudit(await appDb(), actorFor(principal), 'bundle.remove', name, {
+      archived: done.archive.length,
+      kept: done.keep.length,
+    });
+  }
+  return done;
 }
 
 /**

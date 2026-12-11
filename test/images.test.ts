@@ -195,7 +195,9 @@ describe(
       ]);
       assert.equal(saved.status, 200);
       const { dashboard } = (await saved.json()) as {
-        dashboard: { widgets: Array<{ kind: string; text: string; options: Json }> };
+        dashboard: {
+          widgets: Array<{ kind: string; text: string; options: Json }>;
+        };
       };
       assert.equal(dashboard.widgets[0].kind, 'image');
       assert.equal(dashboard.widgets[0].text, imageId);
@@ -233,6 +235,7 @@ describe(
       assert.equal(editor.status, 200);
       assert.equal(editor.headers.get('content-type'), 'image/png');
       assert.deepEqual(Buffer.from(await editor.arrayBuffer()), PNG);
+      assert.equal(editor.headers.get('cache-control'), 'private, no-store');
       assert.equal((await read(imageId, false)).status, 404);
     });
 
@@ -247,10 +250,48 @@ describe(
       const anyone = await read(imageId, false);
       assert.equal(anyone.status, 200);
       assert.equal(anyone.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(
+        anyone.headers.get('cache-control'),
+        'private, max-age=3600',
+      );
+      assert.equal(
+        (await read(imageId, true)).headers.get('cache-control'),
+        'private, max-age=3600',
+        'a picture anyone can read is kept for editors too',
+      );
       assert.match(
         anyone.headers.get('content-security-policy') ?? '',
         /sandbox/,
       );
+    });
+
+    it('refuses an oversize upload with 413, declared or streamed', async () => {
+      const big = new Uint8Array(IMAGE_MAX_BYTES + 1);
+      big.set(PNG);
+      assert.equal((await upload(big, 'image/png')).status, 413);
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(big.slice(0, 1_000_000));
+          controller.enqueue(big.slice(1_000_000));
+          controller.close();
+        },
+      });
+      const streamed = await routes.images.POST(
+        new Request('https://cairn.test/api/v1/images', {
+          method: 'POST',
+          headers: {
+            host: 'cairn.test',
+            origin: 'https://cairn.test',
+            'content-type': 'image/png',
+            'x-forwarded-for': '203.0.113.7',
+            cookie,
+          },
+          body: stream,
+          duplex: 'half',
+        } as RequestInit),
+        undefined as never,
+      );
+      assert.equal(streamed.status, 413);
     });
 
     it('keeps an unsaved upload to editors, and 404s an unknown id', async () => {
@@ -287,9 +328,20 @@ describe(
         title: 'Copy',
       } as never;
       const source = { bundle: { ...bundle, name: 'copied' } };
-      const post = (handler: { POST: (r: Request, c: undefined) => Promise<Response> }, path: string, payload: Json) =>
-        handler.POST(request('POST', path, { cookie, body: payload }), undefined);
-      const shown = await post(routes.preview, '/api/v1/bundles/preview', source);
+      const post = (
+        handler: { POST: (r: Request, c: undefined) => Promise<Response> },
+        path: string,
+        payload: Json,
+      ) =>
+        handler.POST(
+          request('POST', path, { cookie, body: payload }),
+          undefined,
+        );
+      const shown = await post(
+        routes.preview,
+        '/api/v1/bundles/preview',
+        source,
+      );
       assert.equal(shown.status, 200);
       const { plan } = (await shown.json()) as { plan: { digest: string } };
       const done = await post(routes.bundles, '/api/v1/bundles', {

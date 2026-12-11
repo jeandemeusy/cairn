@@ -62,6 +62,8 @@ stored and every query runs as it always did.
 | `CAIRN_CHART_CACHE_SECONDS` | `600` | How long a computed chart output is reused; a refreshed result is never hidden by it. |
 | `CAIRN_EMBED_ORIGINS` | any site | Sites that may show an [embedded tile](./embeds.md) in a frame: comma-separated origins such as `https://wiki.example.org`, or `https://*.example.org` for subdomains. Unset or `*`, any site; `none`, no site. |
 | `CAIRN_READ_RATE_LIMIT` | `300` | Requests a minute one address may make, signed out, for results, chart and dashboard data; then `429`. Per replica. The [MCP endpoint](./mcp.md#remote-over-http) also applies it to each token. |
+| `CAIRN_SCHEDULER_TICK_MS` | `10000` | How often the scheduler looks for stored queries that are due, in milliseconds (at least `1000`). |
+| `CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE` | unset | Set to `1` to let queries run on a data source whose role can do more than read. Without it such a source is refused (`503`). A source confined to the app database is refused either way. Do not set it in production: it removes the first of the [three read-only layers](./security.md#read-only-three-times-over). |
 | `CAIRN_MCP` | on | `off` (or `false`, `0`, `no`) turns the [MCP endpoint](./mcp.md#remote-over-http) (`POST /mcp`) off: it answers `404`. |
 
 A query can set its own time limit and row cap under *Run limits* in its About
@@ -75,3 +77,17 @@ read-only role, so it stops in the database at once, from any replica; the
 cancelled run answers `409` with `details.cancelled`. The workbench's *Run*
 button turns into *Cancel* while a preview runs, and *Run and store* into
 *Cancel run*. Rows left behind by a crashed process are pruned after two hours.
+
+## Behind a proxy
+
+Cairn takes a caller's address from the proxy in front of it, for the login
+throttle and the read rate limit. **`CAIRN_TRUSTED_PROXIES` defaults to `1`,
+which trusts the last `X-Forwarded-For` entry even when no proxy sets it: a
+deployment that is reachable directly must not rely on it**: name a header
+the proxy writes with `CAIRN_CLIENT_IP_HEADER`, or give the real number of
+proxies. `0` reads no address: every caller is `unknown`, the read rate limit
+is skipped for it and all logins share one throttle bucket. Details in
+[Security](./security.md). `CAIRN_ALLOWED_ORIGINS` adds hostnames that may make
+state-changing requests when the studio is served from more than one (also in
+[Security](./security.md)). `CAIRN_URL` and `CAIRN_TOKEN` configure the
+[MCP server](./mcp.md) process that talks to a Cairn, not Cairn itself.

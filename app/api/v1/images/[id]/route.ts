@@ -18,7 +18,12 @@ export const GET = route(async (request: Request, context: Context) => {
     headers: {
       'content-type': image.contentType,
       'content-length': String(image.data.length),
-      'cache-control': 'private, max-age=3600',
+      // Only a picture anyone may read is kept; one an editor alone can see
+      // must not outlive their session in a browser cache.
+      'cache-control': image.public
+        ? 'private, max-age=3600'
+        : 'private, no-store',
+      vary: 'Cookie, Authorization',
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; sandbox",
     },

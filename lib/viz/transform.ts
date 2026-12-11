@@ -222,6 +222,17 @@ export function rangeInterval(value: unknown): string | null {
   return `${amount} ${unit}`;
 }
 
+/** The window functions a step may use; the name is written into the SQL. */
+export const WINDOW_FUNCTIONS = [
+  'min',
+  'max',
+  'sum',
+  'count',
+  'first_value',
+  'row_number',
+  'rank',
+] as const;
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -234,6 +245,12 @@ export function parseSteps(input: unknown): Step[] {
   return input.map((raw, index) => {
     if (!isObject(raw) || typeof raw.op !== 'string') {
       throw badRequest(`steps[${index}] needs an op`);
+    }
+    if (
+      raw.op === 'window' &&
+      !(WINDOW_FUNCTIONS as readonly unknown[]).includes(raw.fn)
+    ) {
+      throw badRequest(`steps[${index}]: unknown window function`);
     }
     // Structure is checked here; columns and names when the SQL is built,
     // where the columns in scope are known.
@@ -629,6 +646,11 @@ export function buildSql(
       }
 
       case 'window': {
+        // The function name is written into the SQL as it is: it must be one
+        // of ours, whatever path the step arrived by (a saved chart, a bundle).
+        if (!(WINDOW_FUNCTIONS as readonly unknown[]).includes(step.fn)) {
+          throw badRequest(`${where}: unknown window function`);
+        }
         const as = fresh(scope, step.as, where);
         const partition = namesOf(step.partitionBy, where).map((name) =>
           quote(find(scope, name, where).name),

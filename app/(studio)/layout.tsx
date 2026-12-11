@@ -30,7 +30,7 @@ export default function StudioLayout({
           <Sidebar />
           <div className="studio-main">
             <StudioBanner />
-            <div id="studio-content" className="studio-content">
+            <div id="studio-content" className="studio-content" tabIndex={-1}>
               {children}
             </div>
           </div>

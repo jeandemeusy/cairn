@@ -1,4 +1,10 @@
-import { noStore, readBody, requireEditor, route } from '@/lib/api/handler';
+import {
+  BUNDLE_BODY_MAX_BYTES,
+  noStore,
+  readBody,
+  requireEditor,
+  route,
+} from '@/lib/api/handler';
 import { planInstall } from '@/lib/bundles/install';
 import { bundleFrom } from '@/lib/bundles/request';
 
@@ -11,6 +17,8 @@ export const dynamic = 'force-dynamic';
  */
 export const POST = route(async (request: Request) => {
   await requireEditor(request);
-  const bundle = await bundleFrom(await readBody(request));
+  const bundle = await bundleFrom(
+    await readBody(request, BUNDLE_BODY_MAX_BYTES),
+  );
   return noStore(request, { plan: await planInstall(bundle), bundle });
 });

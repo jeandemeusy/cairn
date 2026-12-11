@@ -34,10 +34,16 @@ A token reads what its account reads, private items included, and only that:
 - Answers made for a signed-in reader, by token or by cookie, are sent
   `Cache-Control: private, no-store`, with `Vary: Authorization, Cookie`, so a
   shared cache never keeps them. Only answers for the public are `public`.
+  Routes that are never shared (sign-in, account and token routes, errors) send
+  a plain `no-store` without `Vary`. An image is `private, max-age=3600` when it
+  is shown on a public or unlisted dashboard and `private, no-store` otherwise.
+- Request bodies are capped: 1 MiB of JSON (8 MiB for a bundle, 2 MiB for an
+  image upload), then `413`. `POST /api/v1/auth/accept` allows 10 requests a
+  minute per address, then `429`.
 
 | Route | |
 |---|---|
-| `POST /api/v1/auth/login` `{password}` · `POST /api/v1/auth/logout` · `GET /api/v1/auth/session` | Sign in and out. |
+| `POST /api/v1/auth/login` `{username?, password}` · `POST /api/v1/auth/logout` · `GET /api/v1/auth/session` | Sign in and out. `username` is an email; leave it out to sign in as the super admin with the environment's password. Signing in ends the session the browser held. |
 | `GET·POST /api/v1/auth/tokens` `{label?, expiresInDays?}` · `DELETE /api/v1/auth/tokens/:id` | The signed-in account's own API tokens: list, make (the secret is in the answer once), revoke. By session only. |
 | `POST /mcp` | The [MCP server](./mcp.md#remote-over-http) over HTTP: one JSON-RPC message per request, read-only, by API token (or anonymous). Not under `/api/v1`; `GET` answers `405`, a request with an `Origin` header `403`. |
 | `GET /api/v1/networks` | Data source ids and labels. |
