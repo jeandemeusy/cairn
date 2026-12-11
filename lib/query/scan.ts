@@ -34,7 +34,10 @@ export function segments(sql: string): Segment[] {
     const previous = index > 0 ? sql[index - 1] : '';
 
     if (char === '-' && next === '-') {
-      const end = sql.indexOf('\n', index);
+      // PostgreSQL ends a line comment at \r as well as \n.
+      const lf = sql.indexOf('\n', index);
+      const cr = sql.indexOf('\r', index);
+      const end = lf < 0 ? cr : cr < 0 ? lf : Math.min(lf, cr);
       literal(end < 0 ? sql.length : end);
       continue;
     }
