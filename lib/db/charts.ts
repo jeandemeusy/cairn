@@ -3,6 +3,7 @@ import 'server-only';
 import { Pool } from 'pg';
 
 import { HttpError } from '../api/errors';
+import { redact } from '../api/redact';
 import { appDb } from './app';
 
 /**
@@ -26,10 +27,22 @@ import { appDb } from './app';
 const CHECK_MS = 5 * 60_000;
 
 let pool: Pool | undefined;
-let check:
-  | { at: number; role: string; problem: string | null }
-  | undefined;
+let check: { at: number; role: string; problem: string | null } | undefined;
 let pending: Promise<{ role: string; problem: string | null }> | undefined;
+
+let logged: { text: string; at: number } | undefined;
+
+/**
+ * A 503 whose detail is for editors. Readers are shown a generic failure by
+ * the routes; the reason is logged here, once per CHECK_MS while it lasts.
+ */
+function refused(text: string): HttpError {
+  if (!logged || logged.text !== text || Date.now() - logged.at > CHECK_MS) {
+    logged = { text, at: Date.now() };
+    console.error('Charts unavailable:', redact(text));
+  }
+  return new HttpError(503, text);
+}
 
 function url(): string | null {
   return process.env.APP_CHARTS_DATABASE_URL?.trim() || null;
@@ -156,9 +169,8 @@ async function inspect(
 export async function chartsDb(): Promise<Pool> {
   const connectionString = url();
   if (!connectionString) {
-    throw new HttpError(
-      503,
-      'SQL charts are off: APP_CHARTS_DATABASE_URL is not set. Use steps, or give charts a role of their own (see docs/charts-and-dashboards.md).',
+    throw refused(
+      'SQL charts are off: APP_CHARTS_DATABASE_URL is not set (see docs/charts-and-dashboards.md). Step charts do not need it.',
     );
   }
   const charts = poolFor(connectionString);
@@ -170,17 +182,15 @@ export async function chartsDb(): Promise<Pool> {
     try {
       found = await pending;
     } catch (error) {
-      throw new HttpError(
-        503,
-        `SQL charts are unavailable: cannot reach APP_CHARTS_DATABASE_URL (${(error as Error).message})`,
+      throw refused(
+        `Charts are unavailable: cannot reach APP_CHARTS_DATABASE_URL (${(error as Error).message})`,
       );
     }
     check = { at: Date.now(), ...found };
   }
   if (check.problem) {
-    throw new HttpError(
-      503,
-      `SQL charts are off: their role ${check.role} ${check.problem}. It should be able to do nothing but log in (see docs/charts-and-dashboards.md).`,
+    throw refused(
+      `Charts are off: their role ${check.role} ${check.problem}. It should be able to do nothing but log in (see docs/charts-and-dashboards.md).`,
     );
   }
   return charts;
@@ -192,5 +202,6 @@ export async function closeChartsDb(): Promise<void> {
   pool = undefined;
   check = undefined;
   pending = undefined;
+  logged = undefined;
   await current?.end();
 }

@@ -102,6 +102,10 @@ reason while the role is unsafe. Only a deployment that sets no charts role
 runs step charts on the app's own connection, with the app's rights; set the
 variable to avoid that.
 
+A misconfigured `APP_CHARTS_DATABASE_URL` (unreachable, or a role that can do more
+than log in) therefore takes all charts down with a 503, not only SQL charts.
+Viewers see a generic failure; editors see the reason, and the server log has it.
+
 ```sql
 -- as a superuser, once
 CREATE ROLE cairn_charts LOGIN NOINHERIT PASSWORD '…' CONNECTION LIMIT 8;
