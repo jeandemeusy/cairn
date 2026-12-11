@@ -337,7 +337,7 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--accent-2) 14%, var(--surface-alt));
   color: var(--ink-soft);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.03em;
 }
@@ -358,7 +358,7 @@
 
 .sidebar-who-text small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-transform: capitalize;
 }
 
@@ -818,7 +818,7 @@ textarea.studio-input {
   border-radius: var(--radius-pill);
   background: var(--hover);
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.6;
   white-space: nowrap;
@@ -940,7 +940,7 @@ textarea.studio-input {
 .query-table td a small {
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-table td p {
@@ -1053,7 +1053,7 @@ textarea.studio-input {
 .schema-list summary small,
 .schema-list li small {
   color: var(--muted-3);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .schema-list ul,
@@ -1103,7 +1103,7 @@ textarea.studio-input {
 
 .side-section > summary .count {
   color: var(--muted-3);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .side-section .fragment-list {
@@ -1156,7 +1156,7 @@ textarea.studio-input {
   border-radius: max(var(--radius-control) - 2px, 0px);
   color: var(--muted);
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .fragment-list .list-parts button:hover {
@@ -1175,7 +1175,7 @@ textarea.studio-input {
 .schema-description {
   margin: 2px 0 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -1428,7 +1428,7 @@ button.chip {
   display: block;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .split-button {
@@ -1659,7 +1659,7 @@ button.chip {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   text-align: center;
 }
@@ -1710,7 +1710,7 @@ button.chip {
 .about-list small {
   margin-left: auto;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -1934,7 +1934,7 @@ button.chip {
 
 .sql-menu small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Parameters. */
@@ -2100,7 +2100,7 @@ button.chip {
 .results-table th small {
   display: block;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
 }
 
@@ -2120,7 +2120,7 @@ button.chip {
 
 .results-table td.mono {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .results-table td.null {
@@ -2202,7 +2202,7 @@ button.chip {
 
 .version-list small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .version-diff {
@@ -2903,7 +2903,7 @@ button.chip {
   color: var(--muted);
   font: inherit;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -3052,7 +3052,7 @@ button.chip {
   border-radius: var(--radius-control);
   background: var(--surface-alt);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .chip-list .chip button {
@@ -3129,7 +3129,7 @@ button.chip {
 
 .viz-preview-foot {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3161,7 +3161,7 @@ button.chip {
 
 .landing-stat > span {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -3418,7 +3418,7 @@ a.landing-stat:hover > svg {
 .item-card-kind {
   margin-right: auto;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -3472,7 +3472,7 @@ a.landing-stat:hover > svg {
   padding-top: 12px;
   border-top: 1px solid var(--line-soft);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .item-card-foot svg {
@@ -3703,7 +3703,7 @@ a.settings-card {
 
 .recent-kind {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -3951,7 +3951,7 @@ a.settings-card {
   gap: 3px;
   margin-left: 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .saved-view-actions {
@@ -3961,7 +3961,7 @@ a.settings-card {
   gap: 8px;
   padding: 0 8px 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .saved-view-actions button,
@@ -4082,7 +4082,7 @@ a.settings-card {
 .dashboard-freshness {
   margin-left: auto;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .dashboard-vars .network-switch > legend {
@@ -4285,7 +4285,7 @@ a.settings-card {
 
 .dashboard-text-tile small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .text-tile-content > * {
@@ -4560,7 +4560,7 @@ a.settings-card {
   gap: 4px;
   min-width: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .table-column .table-column-link {
@@ -4660,7 +4660,7 @@ a.settings-card {
 .fragment-list small {
   margin-left: 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
 }
 
@@ -4770,7 +4770,7 @@ a.settings-card {
   min-height: 0;
   height: 1.35em;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 12px;
   -webkit-line-clamp: 1;
 }
 
@@ -5013,7 +5013,7 @@ a.settings-card {
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -5135,7 +5135,7 @@ a.settings-card {
 
 .chart-picker-list small {
   color: var(--muted-3);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .chart-picker-list > p {
@@ -6752,7 +6752,7 @@ a.settings-card {
   border-radius: var(--radius-control);
   background: var(--surface-alt);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -6849,7 +6849,7 @@ a.settings-card {
   border-radius: var(--radius-pill);
   background: var(--warn-halo);
   color: var(--warn-ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -7182,7 +7182,7 @@ a.settings-card {
 
 .run-bar-name small {
   color: var(--muted-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -7226,7 +7226,7 @@ a.settings-card {
 }
 
 .run-bar-value small {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .run-bar-limit {
@@ -7243,7 +7243,7 @@ a.settings-card {
   gap: 16px;
   padding: 0 8px;
   color: var(--muted-3);
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -7286,7 +7286,7 @@ a.settings-card {
 
 .run-figures dt {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -7299,7 +7299,7 @@ a.settings-card {
 }
 
 .run-figures small {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -7372,7 +7372,7 @@ a.settings-card {
   padding: 1px 7px;
   border: 1px solid currentcolor;
   border-radius: var(--radius-pill);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -8260,7 +8260,7 @@ a.settings-card {
   border-radius: 999px;
   background: var(--warn-halo);
   color: var(--warn-ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -8363,7 +8363,7 @@ a.settings-card {
   padding: 0 6px;
   border-radius: 999px;
   background: var(--surface-alt);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0;
 }
 
@@ -8425,7 +8425,7 @@ a.settings-card {
   flex: none;
   padding: 0 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--surface-alt);
   color: var(--muted-2);
@@ -8478,7 +8478,7 @@ a.settings-card {
   padding: 0 7px;
   border-radius: 999px;
   background: var(--surface-alt);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -8515,7 +8515,7 @@ a.settings-card {
   border-radius: 999px;
   background: var(--warn-halo);
   color: var(--warn-ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -8641,7 +8641,7 @@ a.settings-card {
   border-radius: 999px;
   background: var(--surface-alt);
   color: var(--muted-2);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 

@@ -233,7 +233,7 @@ main {
   align-items: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
@@ -272,7 +272,7 @@ main {
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -359,7 +359,7 @@ main {
 }
 
 .tile-rows {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -464,7 +464,7 @@ main {
 .metric > span {
   order: -1;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   display: flex;
   gap: 8px;
@@ -485,7 +485,7 @@ main {
 
 .metric p {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   margin: 0;
 }
 
@@ -646,7 +646,7 @@ main {
 
 .chart-title span {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
 }
 
@@ -747,7 +747,7 @@ main {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -789,7 +789,7 @@ main {
 .contracts th {
   text-align: left;
   font-weight: 400;
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--warn-ink);
@@ -818,7 +818,7 @@ main {
 }
 
 .contracts code {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink);
 }
 
@@ -1031,7 +1031,7 @@ main {
   padding: 2px 6px;
   border: 1px solid currentcolor;
   font-family: var(--font-sans);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1062,7 +1062,7 @@ main {
 
 .metric-unavailable {
   color: var(--danger-ink);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   margin: 0;
 }
@@ -1666,7 +1666,7 @@ main {
   gap: 4px;
   padding: 3px 8px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
 }
