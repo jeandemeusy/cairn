@@ -1,8 +1,9 @@
 'use client';
 
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState, type ComponentType } from 'react';
 
 import './viz.css';
+import { ChartBoundary } from './chart-boundary';
 import { Grid } from './kinds/grid';
 import { numberFigure } from './kinds/number';
 import { Share } from './kinds/share';
@@ -14,13 +15,24 @@ export type { Column, VisualizationProps };
 
 // The two kinds drawn with the chart library load on demand: a page without a
 // chart never downloads it, and one with a chart gets it in its own chunk
-// after the page itself.
-const Cartesian = lazy(() =>
-  import('./kinds/cartesian').then((module) => ({ default: module.Cartesian })),
-);
-const PieView = lazy(() =>
-  import('./kinds/pie').then((module) => ({ default: module.PieView })),
-);
+// after the page itself. A rejected lazy component stays rejected, so a retry
+// makes a fresh one from the same static import.
+type ChartKind = 'cartesian' | 'pie';
+const LOADERS: Record<
+  ChartKind,
+  () => Promise<{ default: ComponentType<VisualizationProps> }>
+> = {
+  cartesian: () =>
+    import('./kinds/cartesian').then((module) => ({
+      default: module.Cartesian,
+    })),
+  pie: () =>
+    import('./kinds/pie').then((module) => ({ default: module.PieView })),
+};
+const FIRST = {
+  cartesian: lazy(LOADERS.cartesian),
+  pie: lazy(LOADERS.pie),
+};
 
 /** Stands in for a chart while its code loads, as tall as the chart will be. */
 function ChartLoading({ height }: { height: number }) {
@@ -28,6 +40,25 @@ function ChartLoading({ height }: { height: number }) {
     <output className="viz-missing" style={{ minHeight: height }}>
       <p>Loading chart</p>
     </output>
+  );
+}
+
+/** A chart loaded on demand, with a way to try again when the load fails. */
+function LazyChart({
+  kind,
+  ...props
+}: VisualizationProps & { kind: ChartKind }) {
+  const [retried, setRetried] = useState<ReturnType<typeof lazy> | null>(null);
+  const View = (retried ?? FIRST[kind]) as ComponentType<VisualizationProps>;
+  return (
+    <ChartBoundary
+      height={props.height}
+      onRetry={() => setRetried(lazy(LOADERS[kind]))}
+    >
+      <Suspense fallback={<ChartLoading height={props.height} />}>
+        <View {...props} />
+      </Suspense>
+    </ChartBoundary>
   );
 }
 
@@ -64,19 +95,11 @@ export function VisualizationBody(props: VisualizationProps) {
     case 'line':
     case 'area':
     case 'bar':
-      return (
-        <Suspense fallback={<ChartLoading height={height} />}>
-          <Cartesian {...props} />
-        </Suspense>
-      );
+      return <LazyChart kind="cartesian" {...props} />;
     case 'share':
       return <Share {...props} />;
     case 'pie':
-      return (
-        <Suspense fallback={<ChartLoading height={height} />}>
-          <PieView {...props} />
-        </Suspense>
-      );
+      return <LazyChart kind="pie" {...props} />;
     case 'heatmap':
       return <Grid {...props} cohort={false} />;
     case 'cohort':

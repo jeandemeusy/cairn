@@ -815,3 +815,18 @@
     inset: -12px -8px;
   }
 }
+
+.viz-retry {
+  margin-top: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.viz-retry:hover {
+  border-color: var(--line-strong);
+}
