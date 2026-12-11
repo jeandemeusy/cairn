@@ -138,12 +138,14 @@ function Chart({
   columns,
   rows,
   height = 260,
+  title,
   onSelect,
 }: {
   spec: ChartSpec;
   columns: Column[];
   rows: unknown[][];
   height?: number;
+  title?: string;
   onSelect?: (row: Record<string, unknown>) => void;
 }) {
   return (
@@ -154,6 +156,7 @@ function Chart({
       columns={columns}
       rows={rows}
       height={height}
+      title={title}
       onSelect={onSelect}
     />
   );
@@ -374,6 +377,7 @@ export function WidgetTile({
         columns={columns}
         rows={shownRows}
         height={height}
+        title={title}
         onSelect={onSelect}
       />
     );
