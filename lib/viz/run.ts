@@ -2,7 +2,7 @@ import 'server-only';
 
 import { randomBytes } from 'node:crypto';
 
-import type { PoolClient } from 'pg';
+import type { PoolClient, QueryConfig } from 'pg';
 
 import { HttpError, badRequest } from '../api/errors';
 import { appDb } from '../db/app';
@@ -321,12 +321,16 @@ export async function runVisualization(options: {
       await client.query('BEGIN READ ONLY');
       await client.query(`SET LOCAL statement_timeout = ${TIMEOUT_MS}`);
       await client.query("SET LOCAL TimeZone = 'UTC'");
+      // Extended protocol even without values: the simple one would accept a
+      // second statement, outside the read-only transaction and its timeout.
+      // `queryMode` is honoured by pg but missing from its type definitions.
       const result = await client.query({
         text,
         values,
         rowMode: 'array',
         types: TYPES,
-      });
+        queryMode: 'extended',
+      } as QueryConfig<unknown[]> & { queryMode: 'extended' });
       await client.query('COMMIT');
       const columns: Column[] =
         declared ??
