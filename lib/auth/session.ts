@@ -224,6 +224,7 @@ export function clientIp(request: Request): string {
 async function assertNotThrottled(
   db: Pick<PoolClient, 'query'>,
   ip: string,
+  scope: 'address' | 'global',
 ): Promise<void> {
   const { rows } = await db.query<{ mine: string; everyone: string }>(
     `SELECT
@@ -236,7 +237,7 @@ async function assertNotThrottled(
   const mine = Number(rows[0]?.mine ?? 0);
   const everyone = Number(rows[0]?.everyone ?? 0);
   let blocked = mine >= MAX_FAILURES_PER_IP;
-  if (!blocked && everyone >= MAX_FAILURES_GLOBAL) {
+  if (scope === 'global' && !blocked && everyone >= MAX_FAILURES_GLOBAL) {
     // A guesser spread over many addresses trips the global cap. An address
     // that signed in successfully in the last day is not locked out by it,
     // so an attack cannot keep the editors themselves from signing in.
@@ -257,25 +258,35 @@ async function assertNotThrottled(
   }
 }
 
+/** First key of the two-key advisory locks of the login throttle. */
+const LOGIN_LOCK_NAMESPACE = 0x63_72_6e_6c; // 'crnl'
+
 /**
  * Counts the attempt before any password work and returns its id.
  *
  * Counting, checking the budget and recording must not interleave between
  * requests: if the attempt were recorded only after the (slow) password check,
  * every request in a burst would see the same count and be verified. So the
- * transaction takes a lock per address, and one for the global cap, records
+ * transaction takes a lock per address, then (once the address passed its own
+ * limit) one for the global cap, records
  * the attempt as failed and `authenticate` flips it once the password proved
  * right. The locks are held for these statements only, not for the hashing.
  */
 async function reserveAttempt(ip: string, username: string): Promise<string> {
   return transaction(async (client) => {
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-      `login:${ip}`,
+    // Always address first, then global. An address that is already over its
+    // own limit is answered before the global lock, so a flood from it cannot
+    // queue on that lock while holding pool connections.
+    await client.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [
+      LOGIN_LOCK_NAMESPACE,
+      `address:${ip}`,
     ]);
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-      'login:global',
+    await assertNotThrottled(client, ip, 'address');
+    await client.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [
+      LOGIN_LOCK_NAMESPACE,
+      'global',
     ]);
-    await assertNotThrottled(client, ip);
+    await assertNotThrottled(client, ip, 'global');
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO login_attempts (ip, username, succeeded)
        VALUES ($1, $2, FALSE) RETURNING id::text`,

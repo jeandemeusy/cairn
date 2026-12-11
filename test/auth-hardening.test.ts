@@ -188,6 +188,52 @@ describe(
       );
     });
 
+    it('answers a throttled address without waiting for the global login lock', async () => {
+      const address = '203.0.113.201';
+      const db = await lib.app.appDb();
+      await db.query(
+        `INSERT INTO login_attempts (ip, username, succeeded)
+         SELECT $1, 'admin', FALSE FROM generate_series(1, 10)`,
+        [address],
+      );
+      const holder = await db.connect();
+      try {
+        await holder.query('BEGIN');
+        await holder.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [
+          0x63_72_6e_6c,
+          'global',
+        ]);
+        const timeout = Symbol('timeout');
+        const flood = Promise.all(
+          Array.from({ length: 25 }, () =>
+            signIn(undefined, 'wrong password!!', { ip: address }),
+          ),
+        );
+        const answers = await Promise.race([
+          flood,
+          new Promise<symbol>((resolve) =>
+            setTimeout(() => resolve(timeout), 5000),
+          ),
+        ]);
+        assert.notEqual(
+          answers,
+          timeout,
+          'the flood is answered while the lock is held',
+        );
+        assert.ok(
+          (answers as Response[]).every((response) => response.status === 429),
+        );
+      } finally {
+        await holder.query('ROLLBACK');
+        holder.release();
+      }
+      assert.equal(
+        (await signIn(undefined, ENV_PASSWORD, { ip: next() })).status,
+        200,
+        'another address signs in once the lock is free',
+      );
+    });
+
     it('records a successful login as succeeded', async () => {
       const address = next();
       assert.equal(
