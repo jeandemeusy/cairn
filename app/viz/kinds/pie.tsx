@@ -8,6 +8,8 @@ import { asText } from '@/lib/viz/text';
 import { usePalette } from '../../style';
 import { formatValue, toNumber } from '../format';
 import { shareSeries } from '../series';
+import { chartLabel, sliceTable } from '../chart-table';
+import { ChartFrame } from './chart-frame';
 import { Missing, index, type VisualizationProps } from './shared';
 
 /** Slices past this are folded into one, so a pie stays readable. */
@@ -33,6 +35,7 @@ export function PieView({
   columns,
   rows,
   height,
+  title,
   onSelect,
 }: VisualizationProps) {
   const palette = usePalette();
@@ -109,7 +112,18 @@ export function PieView({
   };
 
   const chart = (
-    <div className="viz-pie" style={{ height }}>
+    <div
+      className="viz-pie"
+      style={{ height }}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a drawn chart is SVG, which an <img> cannot hold
+      role="img"
+      aria-label={chartLabel(
+        donut ? 'donut' : 'pie',
+        slices.map((slice) => slice.label),
+        title,
+        'slices',
+      )}
+    >
       <ResponsiveContainer width="100%" height={height}>
         <PieChart>
           <Pie
@@ -193,65 +207,83 @@ export function PieView({
     </div>
   );
 
-  if (slices.length < 2) return chart;
-  return (
-    <div
-      className={`viz-cartesian legend-${options.legendPosition ?? 'auto'}`}
-      style={{ '--viz-height': `${height}px` } as React.CSSProperties}
-    >
-      <div className="viz-cartesian-body">
-        <div className="viz-plot">{chart}</div>
-        <ul
-          className="viz-legend viz-pie-legend"
-          aria-label="Slices; scroll for more"
-        >
-          {slices.length > 5 && (
-            <li className="viz-legend-info">
-              {slices.length} slices · scroll for more
-            </li>
-          )}
-          <li className="viz-legend-show-all">
-            <button type="button" onClick={() => setOff(new Set())}>
-              Show all
-            </button>
-          </li>
-          {slices.map((slice) => (
-            <li key={slice.key}>
-              <button
-                type="button"
-                aria-pressed={!off.has(slice.key)}
-                title={slice.label}
-                onClick={() => {
-                  const next = new Set(off);
-                  if (next.has(slice.key)) next.delete(slice.key);
-                  else next.add(slice.key);
-                  setOff(next);
-                }}
-              >
-                <i style={{ background: slice.color }} />
-                <span>{slice.label}</span>
-                {!off.has(slice.key) && <small>{share(slice.value)}</small>}
-              </button>
-              <button
-                type="button"
-                className="viz-legend-only"
-                aria-label={`Show only ${slice.label}`}
-                onClick={() =>
-                  setOff(
-                    new Set(
-                      slices
-                        .filter((entry) => entry.key !== slice.key)
-                        .map((entry) => entry.key),
-                    ),
-                  )
-                }
-              >
-                Only
+  const body =
+    slices.length < 2 ? (
+      chart
+    ) : (
+      <div
+        className={`viz-cartesian legend-${options.legendPosition ?? 'auto'}`}
+        style={{ '--viz-height': `${height}px` } as React.CSSProperties}
+      >
+        <div className="viz-cartesian-body">
+          <div className="viz-plot">{chart}</div>
+          <ul
+            className="viz-legend viz-pie-legend"
+            aria-label="Slices; scroll for more"
+          >
+            {slices.length > 5 && (
+              <li className="viz-legend-info">
+                {slices.length} slices · scroll for more
+              </li>
+            )}
+            <li className="viz-legend-show-all">
+              <button type="button" onClick={() => setOff(new Set())}>
+                Show all
               </button>
             </li>
-          ))}
-        </ul>
+            {slices.map((slice) => (
+              <li key={slice.key}>
+                <button
+                  type="button"
+                  aria-pressed={!off.has(slice.key)}
+                  title={slice.label}
+                  onClick={() => {
+                    const next = new Set(off);
+                    if (next.has(slice.key)) next.delete(slice.key);
+                    else next.add(slice.key);
+                    setOff(next);
+                  }}
+                >
+                  <i style={{ background: slice.color }} />
+                  <span>{slice.label}</span>
+                  {!off.has(slice.key) && <small>{share(slice.value)}</small>}
+                </button>
+                <button
+                  type="button"
+                  className="viz-legend-only"
+                  aria-label={`Show only ${slice.label}`}
+                  onClick={() =>
+                    setOff(
+                      new Set(
+                        slices
+                          .filter((entry) => entry.key !== slice.key)
+                          .map((entry) => entry.key),
+                      ),
+                    )
+                  }
+                >
+                  Only
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
-    </div>
+    );
+  return (
+    <ChartFrame
+      title={title}
+      kind={chartLabel(donut ? 'donut' : 'pie', [])}
+      height={height}
+      table={() =>
+        sliceTable({
+          slices: shown,
+          total,
+          format: options.format,
+        })
+      }
+    >
+      {body}
+    </ChartFrame>
   );
 }

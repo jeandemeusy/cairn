@@ -29,6 +29,9 @@ import {
   tooltipRows,
   type TipEntry,
 } from '../chart-format';
+import { cartesianTable, chartLabel } from '../chart-table';
+import { markerEvery, markerPath, seriesCues, type Cue } from '../series-cues';
+import { ChartFrame } from './chart-frame';
 import { Missing, index, type VisualizationProps } from './shared';
 
 function ChartTooltip({
@@ -90,15 +93,70 @@ function ChartTooltip({
   );
 }
 
+/** A legend entry's key: its colour, and for a line the dash and marker it is drawn with. */
+function LegendSwatch({
+  entry,
+  cue,
+}: {
+  entry: DrawnSeries;
+  cue: Cue | undefined;
+}) {
+  if (!cue) return <i style={{ background: entry.color }} />;
+  return (
+    <svg
+      className="viz-cue"
+      width="20"
+      height="10"
+      viewBox="0 0 20 10"
+      aria-hidden="true"
+    >
+      <line
+        x1="0"
+        y1="5"
+        x2="20"
+        y2="5"
+        stroke={entry.color}
+        strokeWidth="2"
+        strokeDasharray={cue.dash}
+      />
+      <path d={markerPath(cue.marker, 10, 5, 3.5)} fill={entry.color} />
+    </svg>
+  );
+}
+
+/**
+ * Draws the markers of a line with several series: one every few points, so a
+ * line carries a handful whatever its length. Each series starts its run at a
+ * different point, so neighbouring lines do not mark the same x.
+ */
+function markerDot(cue: Cue, color: string, every: number, offset: number) {
+  return (props: { cx?: number; cy?: number; index?: number }) => {
+    const { cx, cy, index = 0 } = props;
+    const key = `marker-${index}`;
+    if (
+      cx === undefined ||
+      cy === undefined ||
+      index % every !== offset % every
+    )
+      return <g key={key} />;
+    return (
+      <path key={key} d={markerPath(cue.marker, cx, cy, 3.5)} fill={color} />
+    );
+  };
+}
+
 /** The legend: every series, click one to hide or show it, or all at once. */
 function Legend({
   series,
+  cues,
   off,
   onToggle,
   onAll,
   onOnly,
 }: {
   series: DrawnSeries[];
+  /** How each line series is drawn besides its colour, when there are several. */
+  cues: Map<string, Cue>;
   off: Set<string>;
   onToggle: (key: string) => void;
   onAll: () => void;
@@ -128,7 +186,7 @@ function Legend({
             title={entry.label}
             onClick={() => onToggle(entry.key)}
           >
-            <i style={{ background: entry.color }} />
+            <LegendSwatch entry={entry} cue={cues.get(entry.key)} />
             <span>{entry.label}</span>
           </button>
           <button
@@ -177,6 +235,7 @@ export const Cartesian = memo(function Cartesian({
   columns,
   rows,
   height,
+  title,
   onSelect,
 }: VisualizationProps) {
   const palette = usePalette();
@@ -219,6 +278,7 @@ export const Cartesian = memo(function Cartesian({
   if (typeof shaped === 'string')
     return <Missing message={shaped} height={height} />;
   const { xType } = shaped;
+  const cues = seriesCues(series);
   const stacked = Boolean(options.stacked) || percent;
   // A stacked area keeps a flat fill: a fade would show the layers through each other.
   const gradient = palette.areaGradient && !stacked;
@@ -450,7 +510,17 @@ export const Cartesian = memo(function Cartesian({
               type={options.step ? 'stepAfter' : 'monotone'}
               stroke={entry.color}
               strokeWidth={palette.lineWidth}
-              dot={false}
+              strokeDasharray={cues.get(entry.key)?.dash}
+              dot={
+                cues.has(entry.key)
+                  ? markerDot(
+                      cues.get(entry.key)!,
+                      entry.color,
+                      markerEvery(data.length),
+                      index,
+                    )
+                  : false
+              }
               activeDot={{ r: 4, strokeWidth: 0 }}
               connectNulls
             >
@@ -472,17 +542,31 @@ export const Cartesian = memo(function Cartesian({
     </ResponsiveContainer>
   );
 
-  if (!legendShown) return chart;
+  const shownLabels = series
+    .filter((entry) => !entry.hidden)
+    .map((entry) => entry.label);
+  const described = (
+    <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a drawn chart is SVG, which an <img> cannot hold
+      role="img"
+      aria-label={chartLabel(type, shownLabels, title)}
+    >
+      {chart}
+    </div>
+  );
   const shownSeries = series.filter((entry) => !entry.hidden);
-  return (
+  const body = !legendShown ? (
+    described
+  ) : (
     <div
       className={`viz-cartesian legend-${options.legendPosition ?? 'auto'}`}
       style={{ '--viz-height': `${height}px` } as React.CSSProperties}
     >
       <div className="viz-cartesian-body">
-        <div className="viz-plot">{chart}</div>
+        <div className="viz-plot">{described}</div>
         <Legend
           series={shownSeries}
+          cues={cues}
           off={off}
           onToggle={(key) => {
             const next = new Set(off);
@@ -503,6 +587,25 @@ export const Cartesian = memo(function Cartesian({
         />
       </div>
     </div>
+  );
+  return (
+    <ChartFrame
+      title={title}
+      kind={chartLabel(type, [])}
+      height={height}
+      table={() =>
+        cartesianTable({
+          data,
+          series: drawn,
+          xType,
+          corner: options.xAxis?.title || encoding.x || 'x',
+          formatOf,
+          percent,
+        })
+      }
+    >
+      {body}
+    </ChartFrame>
   );
 });
 

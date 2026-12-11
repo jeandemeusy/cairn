@@ -9,6 +9,8 @@ export type VisualizationProps = {
   columns: Column[];
   rows: unknown[][];
   height: number;
+  /** The chart's title, for its description and its table's caption. */
+  title?: string;
   /** Clicked row, for click-through; undefined when the chart is not linked. */
   onSelect?: (row: Record<string, unknown>) => void;
 };

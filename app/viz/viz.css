@@ -709,3 +709,66 @@
 .is-waiting .tile-hidden-figure > span[aria-hidden] {
   opacity: 0.55;
 }
+
+/* A chart's way of telling its series apart beyond colour: the dash and marker
+   of a line, drawn in the legend as they are on the plot. */
+.viz-legend .viz-cue {
+  flex: none;
+}
+
+.viz-legend button[aria-pressed='false'] .viz-cue {
+  opacity: 0.25;
+}
+
+/* The chart and the button that swaps it for its data as a table. */
+.viz-chart-frame {
+  position: relative;
+}
+
+.viz-view-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.viz-view-toggle:hover,
+.viz-view-toggle:focus-visible,
+.viz-view-toggle[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.viz-chart-table caption {
+  padding: 0 28px 4px 0;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: left;
+}
+
+.viz-chart-table td {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.viz-chart-table tbody th {
+  position: static;
+  border-bottom: 1px solid var(--line-soft);
+  background: none;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.viz-table-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
