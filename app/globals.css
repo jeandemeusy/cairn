@@ -707,10 +707,6 @@ main {
   border-top: 1px dashed var(--muted);
 }
 
-.legend i.deployments {
-  background: var(--accent-3);
-}
-
 .legend i.new-client {
   background: var(--accent-2);
 }
@@ -751,81 +747,6 @@ main {
   color: var(--muted);
 }
 
-/*
- * The contracts behind the figures, folded away in the provenance block. A
- * disclosure rather than a list: it is reference material, wanted occasionally
- * and in the way the rest of the time. On the accent ground the palette's muted
- * grey has too little contrast, so labels take the darker ochre used for warnings.
- *
- * It is a band, not a heading: the rule opens it and the space below closes it,
- * so the summary sits between equal gaps rather than resting on whatever rule
- * the next block happens to draw.
- */
-.contracts {
-  margin-top: 32px;
-  padding: 24px 0;
-  border-top: 1px solid var(--rule);
-}
-
-.contracts summary {
-  cursor: pointer;
-  width: fit-content;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--warn-ink);
-}
-
-.contracts summary:hover {
-  color: var(--ink);
-}
-
-.contracts table {
-  border-collapse: collapse;
-  margin-top: 16px;
-  font-size: 12px;
-}
-
-.contracts th {
-  text-align: left;
-  font-weight: 400;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--warn-ink);
-  padding: 0 28px 8px 0;
-}
-
-.contracts td,
-.contracts tbody th {
-  padding: 5px 28px 5px 0;
-  border-top: 1px solid var(--rule-soft);
-  white-space: nowrap;
-}
-
-.contracts tbody th {
-  text-align: left;
-  font-weight: 400;
-  font-size: 12px;
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--ink);
-}
-
-/* A contract one network deploys and another does not. */
-.contracts .absent {
-  color: var(--rule-text);
-}
-
-.contracts code {
-  font-size: 12px;
-  color: var(--ink);
-}
-
-.contracts .address:hover code {
-  border-bottom-color: var(--rule-strong);
-}
-
 /* Reads as the text around it; the affordance is the cursor and the hover. */
 .address {
   color: inherit;
@@ -835,14 +756,6 @@ main {
 .address:hover code {
   color: var(--ink);
   border-bottom: 1px solid var(--line);
-}
-
-/* Addresses are identifiers, not prose. Set the face on both the link/button
-   and its nested code element so the browser cannot inherit a display face from
-   a table variant or an alternate visual style. */
-.contracts .address code {
-  font-family: var(--font-mono);
-  font-variant-ligatures: none;
 }
 
 .service-chart {
@@ -1438,17 +1351,6 @@ html:has(dialog[open]) {
   border: 4px solid var(--ink);
   border-radius: 0;
   box-shadow: var(--shadow-xl);
-}
-
-/* Bands: the two full-width blocks are ruled off rather than blending out. */
-
-[data-style='neubrutal'] .contracts {
-  border-top-width: 3px;
-}
-
-[data-style='neubrutal'] .contracts td,
-[data-style='neubrutal'] .contracts tbody th {
-  border-top-width: 3px;
 }
 
 [data-style='neubrutal'] .skip-link {

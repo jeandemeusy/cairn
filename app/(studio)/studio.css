@@ -143,8 +143,7 @@
   list-style: none;
 }
 
-.nav-link,
-.nav-heading {
+.nav-link {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -166,25 +165,16 @@
     color 120ms ease;
 }
 
-.nav-link span,
-.nav-heading span {
+.nav-link span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.nav-link svg,
-.nav-heading svg {
+.nav-link svg {
   flex: 0 0 auto;
   color: var(--muted);
   transition: color 120ms ease;
-}
-
-.nav-heading {
-  margin-top: 12px;
-  color: var(--ink);
-  font-weight: 600;
-  cursor: default;
 }
 
 .nav-link:hover {
@@ -281,12 +271,6 @@
   font-weight: 600;
 }
 
-/* The page being replaced, kept for comparison until it is removed. */
-.nav-quiet {
-  font-size: 12px;
-  font-style: italic;
-}
-
 .nav-empty {
   padding: 4px 10px;
   color: var(--muted);
@@ -312,7 +296,6 @@
 /* Folded: icons only, with their names as tooltips. */
 .sidebar.folded .sidebar-brand span,
 .sidebar.folded .nav-link span,
-.sidebar.folded .nav-heading,
 .sidebar.folded .nav-children,
 .sidebar.folded .appearance,
 .sidebar.folded .sidebar-who-text {
@@ -368,8 +351,7 @@
   padding-left: 0;
 }
 
-.sidebar.folded .nav-link,
-.sidebar.folded .nav-heading {
+.sidebar.folded .nav-link {
   justify-content: center;
   padding-right: 0;
   padding-left: 0;
@@ -463,8 +445,7 @@
 
   /* The drawer always shows names: folding is a wide-screen preference. */
   .sidebar.folded .sidebar-brand span,
-  .sidebar.folded .nav-link span,
-  .sidebar.folded .nav-heading span {
+  .sidebar.folded .nav-link span {
     display: inline;
   }
 
@@ -472,16 +453,11 @@
     display: block;
   }
 
-  .sidebar.folded .nav-heading {
-    display: flex;
-  }
-
   .sidebar.folded .style-switch {
     display: flex;
   }
 
-  .sidebar.folded .nav-link,
-  .sidebar.folded .nav-heading {
+  .sidebar.folded .nav-link {
     justify-content: flex-start;
     padding: 7px 10px;
   }
@@ -2243,32 +2219,6 @@ button.chip {
   color: var(--muted);
 }
 
-/* Exits. */
-
-.exits-card {
-  display: grid;
-  gap: 14px;
-}
-
-.exits-card header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.exits-card p {
-  margin: 0;
-}
-
-.exits-table {
-  border-radius: var(--radius-control);
-  box-shadow: none;
-}
-
-.exits-table td.mono {
-  font-size: 12px;
-}
-
 .row-actions {
   white-space: nowrap;
   text-align: right;
@@ -2276,12 +2226,6 @@ button.chip {
 
 .row-actions .studio-button + .studio-button {
   margin-left: 6px;
-}
-
-.exit-form {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
-  gap: 8px;
 }
 
 @media (width <= 980px) {
@@ -2319,10 +2263,6 @@ button.chip {
   .workbench-actions,
   .note-input {
     width: 100%;
-  }
-
-  .exit-form {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .card-head,
@@ -4038,10 +3978,6 @@ a.settings-card {
 .nav-folder > ul {
   padding-left: 14px;
   list-style: none;
-}
-
-.description-input {
-  margin-top: 8px;
 }
 
 /* The variables stay in reach while the dashboard scrolls under them. */
@@ -7070,11 +7006,6 @@ a.settings-card {
   max-width: 100%;
 }
 
-.run-times-figures {
-  margin: 0;
-  font-size: 12px;
-}
-
 .run-filters {
   display: flex;
   flex-wrap: wrap;
@@ -8126,11 +8057,6 @@ a.settings-card {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
-}
-
-.embed-lead {
-  margin: 0;
-  color: var(--ink-soft);
 }
 
 .embed-facts {

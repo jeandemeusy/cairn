@@ -13,11 +13,11 @@
  *   cairn_t_rw           a role that can also INSERT into `log`
  */
 
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { Client } from 'pg';
+import { Client } from "pg";
 
 export const adminUrl = process.env.TEST_ADMIN_DATABASE_URL?.trim() || null;
 
@@ -31,7 +31,7 @@ function withDatabase(
   parsed.pathname = `/${database}`;
   if (user) {
     parsed.username = user;
-    parsed.password = password ?? '';
+    parsed.password = password ?? "";
   }
   return parsed.toString();
 }
@@ -49,6 +49,9 @@ async function admin<T>(
   }
 }
 
+/** Key of the advisory lock that serialises the setup of test databases. */
+const SETUP_LOCK = 727_001;
+
 export type TestDatabases = {
   appUrl: string;
   /** The login hand-written chart SQL runs as: it may hold nothing else. */
@@ -64,68 +67,76 @@ export type TestDatabases = {
  * processes each get their own set.
  */
 export async function createTestDatabases(
-  prefix = 'cairn_t',
+  prefix = "cairn_t",
 ): Promise<TestDatabases> {
-  if (!adminUrl) throw new Error('TEST_ADMIN_DATABASE_URL is not set');
+  if (!adminUrl) throw new Error("TEST_ADMIN_DATABASE_URL is not set");
   const fixture = await readFile(
     path.join(
       path.dirname(fileURLToPath(import.meta.url)),
-      'fixtures',
-      'blokli.sql',
+      "fixtures",
+      "blokli.sql",
     ),
-    'utf8',
+    "utf8",
   );
   await admin(adminUrl, async (client) => {
-    for (const database of [
-      `${prefix}_app`,
-      `${prefix}_jura`,
-      `${prefix}_dev`,
-    ]) {
-      await client.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
-    }
-    for (const role of [
-      prefix,
-      `${prefix}_ro`,
-      `${prefix}_rw`,
-      `${prefix}_charts`,
-      `${prefix}_fragments`,
-    ]) {
-      await client.query(`DROP ROLE IF EXISTS ${role}`);
-    }
-    await client.query(`CREATE ROLE ${prefix} LOGIN PASSWORD 'app'`);
-    await client.query(
-      `CREATE ROLE ${prefix}_charts LOGIN NOINHERIT PASSWORD 'charts'`,
-    );
-    await client.query(
-      `CREATE ROLE ${prefix}_fragments LOGIN NOINHERIT PASSWORD 'fragments'`,
-    );
-    await client.query(`CREATE ROLE ${prefix}_ro LOGIN PASSWORD 'ro'`);
-    await client.query(`CREATE ROLE ${prefix}_rw LOGIN PASSWORD 'rw'`);
-    await client.query(`CREATE DATABASE ${prefix}_app OWNER ${prefix}`);
-    // The role SQL visualizations run as is cluster-wide and may already exist
-    // from an earlier run; ADMIN on it is what lets the app's migration grant
-    // it to itself, as a CREATEROLE app role would in production.
-    await client.query(`
+    // Suites run in parallel processes against one server, and the role created
+    // below is cluster-wide: two suites that both found it missing would both
+    // create it, and one would fail. One suite at a time sets its databases up.
+    await client.query("SELECT pg_advisory_lock($1)", [SETUP_LOCK]);
+    try {
+      for (const database of [
+        `${prefix}_app`,
+        `${prefix}_jura`,
+        `${prefix}_dev`,
+      ]) {
+        await client.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+      }
+      for (const role of [
+        prefix,
+        `${prefix}_ro`,
+        `${prefix}_rw`,
+        `${prefix}_charts`,
+        `${prefix}_fragments`,
+      ]) {
+        await client.query(`DROP ROLE IF EXISTS ${role}`);
+      }
+      await client.query(`CREATE ROLE ${prefix} LOGIN PASSWORD 'app'`);
+      await client.query(
+        `CREATE ROLE ${prefix}_charts LOGIN NOINHERIT PASSWORD 'charts'`,
+      );
+      await client.query(
+        `CREATE ROLE ${prefix}_fragments LOGIN NOINHERIT PASSWORD 'fragments'`,
+      );
+      await client.query(`CREATE ROLE ${prefix}_ro LOGIN PASSWORD 'ro'`);
+      await client.query(`CREATE ROLE ${prefix}_rw LOGIN PASSWORD 'rw'`);
+      await client.query(`CREATE DATABASE ${prefix}_app OWNER ${prefix}`);
+      // The role SQL visualizations run as is cluster-wide and may already exist
+      // from an earlier run; ADMIN on it is what lets the app's migration grant
+      // it to itself, as a CREATEROLE app role would in production.
+      await client.query(`
       DO $$ BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arrakis_results_reader') THEN
           CREATE ROLE arrakis_results_reader NOLOGIN;
         END IF;
       END $$`);
-    await client.query(
-      `GRANT arrakis_results_reader TO ${prefix} WITH ADMIN OPTION`,
-    );
-    await client.query(`CREATE DATABASE ${prefix}_jura`);
-    await client.query(`CREATE DATABASE ${prefix}_dev`);
+      await client.query(
+        `GRANT arrakis_results_reader TO ${prefix} WITH ADMIN OPTION`,
+      );
+      await client.query(`CREATE DATABASE ${prefix}_jura`);
+      await client.query(`CREATE DATABASE ${prefix}_dev`);
+    } finally {
+      await client.query("SELECT pg_advisory_unlock($1)", [SETUP_LOCK]);
+    }
   });
   for (const database of [`${prefix}_jura`, `${prefix}_dev`]) {
     await admin(withDatabase(adminUrl, database), async (client) => {
       await client.query(fixture);
-      await client.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
+      await client.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC");
       await client.query(
-        'REVOKE CREATE, TEMPORARY ON DATABASE ' + database + ' FROM PUBLIC',
+        "REVOKE CREATE, TEMPORARY ON DATABASE " + database + " FROM PUBLIC",
       );
       await client.query(
-        'GRANT CONNECT ON DATABASE ' +
+        "GRANT CONNECT ON DATABASE " +
           database +
           ` TO ${prefix}_ro, ${prefix}_rw`,
       );
@@ -147,24 +158,24 @@ export async function createTestDatabases(
       VALUES (1, 39700000, 1, 0, 1, 1000, '\\x00', 1)`),
   );
   return {
-    appUrl: withDatabase(adminUrl, `${prefix}_app`, prefix, 'app'),
+    appUrl: withDatabase(adminUrl, `${prefix}_app`, prefix, "app"),
     chartsUrl: withDatabase(
       adminUrl,
       `${prefix}_app`,
       `${prefix}_charts`,
-      'charts',
+      "charts",
     ),
     fragmentsUrl: withDatabase(
       adminUrl,
       `${prefix}_app`,
       `${prefix}_fragments`,
-      'fragments',
+      "fragments",
     ),
     readOnly: {
-      jura: withDatabase(adminUrl, `${prefix}_jura`, `${prefix}_ro`, 'ro'),
-      dev: withDatabase(adminUrl, `${prefix}_dev`, `${prefix}_ro`, 'ro'),
+      jura: withDatabase(adminUrl, `${prefix}_jura`, `${prefix}_ro`, "ro"),
+      dev: withDatabase(adminUrl, `${prefix}_dev`, `${prefix}_ro`, "ro"),
     },
-    writable: withDatabase(adminUrl, `${prefix}_jura`, `${prefix}_rw`, 'rw'),
+    writable: withDatabase(adminUrl, `${prefix}_jura`, `${prefix}_rw`, "rw"),
   };
 }
 
@@ -181,15 +192,15 @@ export function request(
     bearer?: string;
   } = {},
 ): Request {
-  const headers = new Headers({ host: 'cairn.test' });
+  const headers = new Headers({ host: "cairn.test" });
   if (options.body !== undefined)
-    headers.set('content-type', 'application/json');
-  if (options.cookie) headers.set('cookie', options.cookie);
-  if (options.bearer) headers.set('authorization', `Bearer ${options.bearer}`);
-  if (options.origin !== null && method !== 'GET') {
-    headers.set('origin', options.origin ?? 'https://cairn.test');
+    headers.set("content-type", "application/json");
+  if (options.cookie) headers.set("cookie", options.cookie);
+  if (options.bearer) headers.set("authorization", `Bearer ${options.bearer}`);
+  if (options.origin !== null && method !== "GET") {
+    headers.set("origin", options.origin ?? "https://cairn.test");
   }
-  headers.set('x-forwarded-for', options.ip ?? '203.0.113.7');
+  headers.set("x-forwarded-for", options.ip ?? "203.0.113.7");
   return new Request(`https://cairn.test${url}`, {
     method,
     headers,
@@ -199,8 +210,8 @@ export function request(
 
 /** The `name=value` part of a Set-Cookie header, ready to send back. */
 export function cookieFrom(response: Response): string {
-  const header = response.headers.get('set-cookie') ?? '';
-  return header.split(';')[0];
+  const header = response.headers.get("set-cookie") ?? "";
+  return header.split(";")[0];
 }
 
 export const context = <T extends Record<string, string>>(params: T) => ({
@@ -223,14 +234,14 @@ export async function createDemoDatabases(
   adminUrl: (id: string) => string;
   networks: Array<{ id: string; url: string; exits: string[] }>;
 }> {
-  if (!adminUrl) throw new Error('TEST_ADMIN_DATABASE_URL is not set');
+  if (!adminUrl) throw new Error("TEST_ADMIN_DATABASE_URL is not set");
   const fixture = await readFile(
     path.join(
       path.dirname(fileURLToPath(import.meta.url)),
-      'fixtures',
-      'blokli-demo.sql',
+      "fixtures",
+      "blokli-demo.sql",
     ),
-    'utf8',
+    "utf8",
   );
   const databases = networks.map((network) => `${prefix}_${network.id}`);
   await admin(adminUrl, async (client) => {
@@ -269,7 +280,7 @@ export async function createDemoDatabases(
         await client.query(`SET demo.clients = '${network.clients}'`);
         await client.query(`SET demo.head = '${network.head}'`);
         await client.query(fixture);
-        await client.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
+        await client.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC");
         await client.query(
           `REVOKE CREATE, TEMPORARY ON DATABASE ${database} FROM PUBLIC`,
         );
@@ -289,17 +300,17 @@ export async function createDemoDatabases(
     );
     out.push({
       id: network.id,
-      url: withDatabase(adminUrl, database, `${prefix}_ro`, 'ro'),
+      url: withDatabase(adminUrl, database, `${prefix}_ro`, "ro"),
       exits,
     });
   }
   return {
-    appUrl: withDatabase(adminUrl, `${prefix}_app`, prefix, 'app'),
+    appUrl: withDatabase(adminUrl, `${prefix}_app`, prefix, "app"),
     fragmentsUrl: withDatabase(
       adminUrl,
       `${prefix}_app`,
       `${prefix}_fragments`,
-      'fragments',
+      "fragments",
     ),
     adminUrl: (id) => withDatabase(adminUrl, `${prefix}_${id}`),
     networks: out,
