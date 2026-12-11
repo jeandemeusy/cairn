@@ -29,3 +29,14 @@ body:has(.embed-root) {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* The retry control in the error note: a link-like button. */
+.embed-retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

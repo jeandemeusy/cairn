@@ -242,9 +242,16 @@ export function SearchPalette() {
 
   useEffect(() => {
     list.current
-      ?.querySelector('[aria-current="true"]')
+      ?.querySelector('[aria-selected="true"]')
       ?.scrollIntoView({ block: 'nearest' });
   }, [current, flat]);
+
+  // What a screen reader hears as the list changes: the count, not the rows.
+  const status = flat.length
+    ? `${flat.length} ${flat.length === 1 ? 'result' : 'results'}`
+    : lineage || error
+      ? 'No results'
+      : 'Loading';
 
   const close = () => {
     openSearch(false);
@@ -284,8 +291,14 @@ export function SearchPalette() {
           <input
             ref={input}
             type="text"
+            role="combobox"
             aria-label="Search"
+            aria-autocomplete="list"
+            aria-expanded="true"
             aria-controls="search-results"
+            aria-activedescendant={
+              flat.length ? `search-option-${current}` : undefined
+            }
             placeholder="Search dashboards, queries, charts, tables…"
             value={text}
             onChange={(event) => {
@@ -300,21 +313,29 @@ export function SearchPalette() {
           id="search-results"
           ref={list}
           className="search-results"
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-to-interactive-role -- a custom combobox: <select> cannot hold icons or groups
+          role="listbox"
           aria-label="Results"
         >
           {sections.map((section) => (
-            <li key={section.id}>
-              <span className="search-group">{section.label}</span>
-              <ul>
+            <li key={section.id} role="presentation">
+              <span className="search-group" id={`search-group-${section.id}`}>
+                {section.label}
+              </span>
+              {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a group of options: <optgroup> only lives in a <select> */}
+              <ul role="group" aria-labelledby={`search-group-${section.id}`}>
                 {section.items.map(({ item, at }) => {
                   const Icon = section.icon;
                   return (
-                    <li key={item.id}>
+                    <li key={item.id} role="presentation">
                       <button
                         type="button"
                         tabIndex={-1}
+                        id={`search-option-${at}`}
+                        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a custom combobox: <select> cannot hold links, icons or groups
+                        role="option"
                         className="search-item"
-                        aria-current={at === current ? 'true' : undefined}
+                        aria-selected={at === current}
                         onMouseMove={() => at !== current && setActive(at)}
                         onClick={() => go(item)}
                       >
@@ -335,7 +356,7 @@ export function SearchPalette() {
                   );
                 })}
                 {section.more > 0 && (
-                  <li className="search-more">
+                  <li className="search-more" role="presentation">
                     {section.more} more — keep typing to narrow
                   </li>
                 )}
@@ -343,11 +364,12 @@ export function SearchPalette() {
             </li>
           ))}
           {!flat.length && (
-            <li className="search-empty">
+            <li className="search-empty" role="presentation">
               {lineage || error ? `Nothing matches “${text}”.` : 'Loading…'}
             </li>
           )}
         </ul>
+        <output className="sr-only">{status}</output>
         <div className="search-foot">
           <span>
             <kbd>↑</kbd>

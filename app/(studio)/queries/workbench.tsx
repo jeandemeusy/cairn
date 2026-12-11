@@ -852,6 +852,36 @@ export function Workbench({
     setTab(`chart:${chart.id}`);
   };
 
+  // Whether the selected tab is one that is drawn; if not, "Query results" stays
+  // reachable by keyboard so the tab list is never skipped.
+  const tabShown =
+    tab === 'results' ||
+    (tab === 'versions' && !creating) ||
+    (tab === 'new' && editor && hasStored && !query?.archivedAt) ||
+    Boolean(charts?.some((chart) => `chart:${chart.id}` === tab));
+
+  // Roving focus over the result tabs: arrows, Home and End move to a tab and
+  // select it, as the pointer does.
+  const moveBetweenTabs = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(event.key)) return;
+    const tabs = [
+      ...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+    ];
+    const from = tabs.indexOf(event.target as HTMLButtonElement);
+    if (from < 0) return;
+    event.preventDefault();
+    const to =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? tabs.length - 1
+          : (from + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) %
+            tabs.length;
+    tabs[to].focus();
+    tabs[to].click();
+  };
+
   return (
     <main
       className={[
@@ -1515,11 +1545,20 @@ export function Workbench({
         </section>
 
         <section id="query-results" className="card results-card" aria-label="Query results">
-          <div className="result-tabs" role="tablist" aria-label="Results">
+          {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- keys bubble up from the tabs, which are the focusable parts */}
+          <div
+            className="result-tabs"
+            role="tablist"
+            aria-label="Results"
+            onKeyDown={moveBetweenTabs}
+          >
             <button
               type="button"
               role="tab"
+              id="query-tab-results"
               aria-selected={tab === 'results'}
+              aria-controls="query-tabpanel"
+              tabIndex={tab === 'results' || !tabShown ? 0 : -1}
               onClick={() => setTab('results')}
             >
               <Table2 size={14} aria-hidden="true" /> Query results
@@ -1531,7 +1570,10 @@ export function Workbench({
                   key={chart.id}
                   type="button"
                   role="tab"
+                  id={`query-tab-chart:${chart.id}`}
                   aria-selected={tab === `chart:${chart.id}`}
+                  aria-controls="query-tabpanel"
+                  tabIndex={tab === `chart:${chart.id}` ? 0 : -1}
                   title={chart.title}
                   onClick={() => setTab(`chart:${chart.id}`)}
                 >
@@ -1544,7 +1586,10 @@ export function Workbench({
               <button
                 type="button"
                 role="tab"
+                id="query-tab-versions"
                 aria-selected={tab === 'versions'}
+                aria-controls="query-tabpanel"
+                tabIndex={tab === 'versions' ? 0 : -1}
                 onClick={() => setTab('versions')}
               >
                 <History size={14} aria-hidden="true" /> Versions
@@ -1556,7 +1601,10 @@ export function Workbench({
                 type="button"
                 role="tab"
                 className="new-chart"
+                id="query-tab-new"
                 aria-selected={tab === 'new'}
+                aria-controls="query-tabpanel"
+                tabIndex={tab === 'new' ? 0 : -1}
                 onClick={() => {
                   setSuggested(null);
                   setTab('new');
@@ -1568,7 +1616,12 @@ export function Workbench({
           </div>
 
           <div className="workbench-jump"><a href="#query-editor">↑ Back to SQL</a></div>
-          <div className="workbench-panel" role="tabpanel">
+          <div
+            className="workbench-panel"
+            role="tabpanel"
+            id="query-tabpanel"
+            aria-labelledby={tabShown ? `query-tab-${tab}` : 'query-tab-results'}
+          >
             {tab === 'results' && (
               <>
                 {hasStored && (

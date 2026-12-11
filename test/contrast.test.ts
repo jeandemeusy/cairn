@@ -94,7 +94,14 @@ describe('text contrast of the design tokens', () => {
   for (const style of ['light', 'dark', 'neubrutal'] as const) {
     describe(style, () => {
       const grounds = ['--paper', '--surface', '--surface-alt'];
-      for (const text of ['--ink', '--ink-soft', '--muted', '--muted-2']) {
+      for (const text of [
+        '--ink',
+        '--ink-soft',
+        '--muted',
+        '--muted-2',
+        '--muted-3',
+        '--footer-muted',
+      ]) {
         for (const ground of grounds) {
           it(`${text} on ${ground}`, () => {
             const ratio = contrast(colour(text, style), colour(ground, style));
@@ -103,13 +110,46 @@ describe('text contrast of the design tokens', () => {
         }
       }
 
-      it('--danger-ink on the surface', () => {
-        const ratio = contrast(
-          colour('--danger-ink', style),
-          colour('--surface', style),
-        );
-        assert.ok(ratio >= AA, `${ratio.toFixed(2)}:1`);
-      });
+      for (const ground of ['--surface', '--paper']) {
+        it(`--danger-ink on ${ground}`, () => {
+          const ratio = contrast(
+            colour('--danger-ink', style),
+            colour(ground, style),
+          );
+          assert.ok(ratio >= AA, `${ratio.toFixed(2)}:1`);
+        });
+      }
+
+      // A control's edge and its focus ring are graphics: WCAG asks 3:1.
+      for (const ground of ['--paper', '--surface', '--surface-alt']) {
+        it(`--input-border on ${ground}`, () => {
+          const ratio = contrast(
+            colour('--input-border', style),
+            colour(ground, style),
+          );
+          assert.ok(ratio >= 3, `${ratio.toFixed(2)}:1`);
+        });
+
+        it(`the focus ring on ${ground}`, () => {
+          const ring = token('--focus-ring', style);
+          const mixed = ring.match(
+            /color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%, transparent\)/,
+          );
+          const band = ring.match(/0 0 0 \d+px (var\(--[\w-]+\))$/);
+          const under = colour(ground, style);
+          const paint = mixed
+            ? over(
+                [
+                  ...colour(mixed[1], style).slice(0, 3),
+                  +mixed[2] / 100,
+                ] as Rgba,
+                under,
+              )
+            : colour((band as RegExpMatchArray)[1].slice(4, -1), style);
+          const ratio = contrast(paint, under);
+          assert.ok(ratio >= 3, `${ratio.toFixed(2)}:1`);
+        });
+      }
 
       for (const [text, halo] of [
         ['--warn-ink', '--warn-halo'],
@@ -225,9 +265,7 @@ describe('neubrutal chart series', () => {
     const [r, g, b] = parse(hex).slice(0, 3).map(toLinear);
     if (kind === 'normal') return lab([r, g, b]);
     return lab(
-      SIMULATE[kind].map((row) =>
-        clamp(row[0] * r + row[1] * g + row[2] * b),
-      ),
+      SIMULATE[kind].map((row) => clamp(row[0] * r + row[1] * g + row[2] * b)),
     );
   }
 
