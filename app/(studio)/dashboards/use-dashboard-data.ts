@@ -1,6 +1,13 @@
 'use client';
 
-import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import type { WidgetPayload } from '../../viz/widget-tile';
 import { api, type ApiError } from '../api';
@@ -31,6 +38,15 @@ export function useDashboardData({
   const [requested, setRequested] =
     useState<Record<string, string | undefined>>(initialVars);
   const requestedRef = useRef(requested);
+  // Sets the variables and the ref that follows them in one step, so callers
+  // reading the latest choice before a render see it.
+  const setRequestedNow = useCallback(
+    (next: Record<string, string | undefined>) => {
+      requestedRef.current = next;
+      setRequested(next);
+    },
+    [],
+  );
   const [data, setData] = useState<DataResponse | null>(null);
   // Why the dashboard's data could not be read, for every tile to say so
   // rather than wait forever.
@@ -120,7 +136,7 @@ export function useDashboardData({
 
   return {
     requested,
-    setRequested,
+    setRequestedNow,
     requestedRef,
     data,
     dataError,

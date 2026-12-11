@@ -249,7 +249,7 @@ export function DashboardView({
 
   const {
     requested,
-    setRequested,
+    setRequestedNow,
     requestedRef,
     data,
     dataError,
@@ -333,8 +333,7 @@ export function DashboardView({
         ...requestedRef.current,
         [name]: normalizeVariableValue(variable, value || undefined),
       };
-      requestedRef.current = next;
-      setRequested(next);
+      setRequestedNow(next);
       // The address follows without a navigation: nothing on the server
       // needs to render again for a variable to change.
       const params = new URLSearchParams();
@@ -346,7 +345,7 @@ export function DashboardView({
         `/dashboards/${slug}${params.size ? `?${params}` : ''}`,
       );
     },
-    [router, slug, dashboard, requestedRef, setRequested],
+    [router, slug, dashboard, requestedRef, setRequestedNow],
   );
   const followLink = useCallback(
     (link: TileLink, row: Record<string, unknown>) => {
@@ -859,8 +858,7 @@ export function DashboardView({
                     normalizeVariableValue(variable, values[variable.name]),
                   ]),
                 );
-                requestedRef.current = next;
-                setRequested(next);
+                setRequestedNow(next);
                 const params = new URLSearchParams();
                 for (const [key, value] of Object.entries(next))
                   if (value) params.set(key, value);
