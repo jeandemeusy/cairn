@@ -34,9 +34,9 @@ export const GET = route(async (request: Request, context: Context) => {
  * refreshSeconds. SQL changes go through /versions.
  */
 export const PATCH = route(async (request: Request, context: Context) => {
-  await requireEditor(request);
+  const principal = await requireEditor(request);
   const { slug } = await context.params;
-  const query = await updateQuery(slug, await readBody(request));
+  const query = await updateQuery(slug, await readBody(request), principal);
   nudgeScheduler();
   return noStore(request, { query });
 });

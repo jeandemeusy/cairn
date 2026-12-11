@@ -174,6 +174,15 @@ describe(
         JSON.stringify(await first.clone().json()),
       );
       const { report } = await body<{ report: Report }>(first);
+      const installed = await (
+        await lib.app.appDb()
+      ).query(
+        `SELECT actor, target, detail FROM audit_log WHERE action = 'bundle.install' AND target = $1`,
+        [example.name],
+      );
+      assert.equal(installed.rowCount, 1);
+      assert.equal(installed.rows[0].detail.created, report.created.length);
+      assert.ok(!JSON.stringify(installed.rows[0].detail).toLowerCase().includes('select'));
       // Everything the bundle holds: its lists, queries, charts and dashboards.
       const items = ['lists', 'queries', 'charts', 'dashboards'].reduce(
         (sum, key) => sum + (example[key] as unknown[]).length,
@@ -849,6 +858,13 @@ describe(
         where,
       );
       assert.equal(removed.status, 200);
+      const logged = await (
+        await lib.app.appDb()
+      ).query(
+        `SELECT detail FROM audit_log WHERE action = 'bundle.remove' AND target = 'gnosis-vpn'`,
+      );
+      assert.equal(logged.rowCount, 1);
+      assert.equal(logged.rows[0].detail.kept, 1);
       const listed = await body<{
         bundles: Array<{
           name: string;

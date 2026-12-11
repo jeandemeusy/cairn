@@ -3,9 +3,18 @@ import 'server-only';
 import type { PoolClient } from 'pg';
 
 import { appDb } from '../db/app';
+import type { Principal } from './session';
 
 /** What the log remembers about who did it: an account, or no one signed in. */
 export type Actor = { userId: string | null; name: string };
+
+/** The actor for what a signed-in principal did. */
+export const actorFor = (
+  principal: Pick<Principal, 'userId' | 'username'>,
+): Actor => ({
+  userId: principal.userId,
+  name: principal.username,
+});
 
 /**
  * Writes one entry. Takes the caller's client so the entry commits with the

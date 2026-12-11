@@ -29,10 +29,10 @@ export const GET = route(async (request: Request, context: Context) => {
 
 /** Title, description, visibility and variables. Widgets go through /widgets. */
 export const PATCH = route(async (request: Request, context: Context) => {
-  await requireEditor(request);
+  const principal = await requireEditor(request);
   const { slug } = await context.params;
   return noStore(request, {
-    dashboard: await updateDashboard(slug, await readBody(request)),
+    dashboard: await updateDashboard(slug, await readBody(request), principal),
   });
 });
 

@@ -8,6 +8,7 @@ import { after, before, describe, it } from 'node:test';
 
 import {
   adminUrl,
+  context,
   cookieFrom,
   createTestDatabases,
   request,
@@ -37,6 +38,10 @@ describe(
       users: typeof import('../app/api/v1/admin/users/route');
       logout: typeof import('../app/api/v1/auth/logout/route');
       ready: typeof import('../app/api/health/ready/route');
+      queries: typeof import('../app/api/v1/queries/route');
+      query: typeof import('../app/api/v1/queries/[slug]/route');
+      dashboards: typeof import('../app/api/v1/dashboards/route');
+      dashboard: typeof import('../app/api/v1/dashboards/[slug]/route');
     };
     let admin = '';
     let ip = 0;
@@ -119,6 +124,10 @@ describe(
         users: await import('../app/api/v1/admin/users/route'),
         logout: await import('../app/api/v1/auth/logout/route'),
         ready: await import('../app/api/health/ready/route'),
+        queries: await import('../app/api/v1/queries/route'),
+        query: await import('../app/api/v1/queries/[slug]/route'),
+        dashboards: await import('../app/api/v1/dashboards/route'),
+        dashboard: await import('../app/api/v1/dashboards/[slug]/route'),
       };
       admin = cookieFrom(await signIn(undefined, ENV_PASSWORD));
     });
@@ -253,6 +262,98 @@ describe(
         ),
       );
       assert.deepEqual(editor.sources, { jura: 'ok' });
+    });
+
+    it('records a change of visibility, and only a real one', async () => {
+      const send = (
+        route: typeof routes.query.PATCH,
+        path: string,
+        slug: string,
+        body: unknown,
+      ) =>
+        route(
+          request('PATCH', path, { cookie: admin, body }),
+          context({ slug }),
+        );
+      const created = await routes.queries.POST(
+        request('POST', '/api/v1/queries', {
+          cookie: admin,
+          body: { slug: 'vis-q', title: 'Q', sql: 'SELECT 1 AS one' },
+        }),
+        undefined,
+      );
+      assert.equal(created.status, 201);
+      const board = await routes.dashboards.POST(
+        request('POST', '/api/v1/dashboards', {
+          cookie: admin,
+          body: { slug: 'vis-d', title: 'D' },
+        }),
+        undefined,
+      );
+      assert.equal(board.status, 201);
+
+      const entries = async (action: string, target: string) =>
+        (
+          await (
+            await lib.app.appDb()
+          ).query(
+            'SELECT actor, detail FROM audit_log WHERE action = $1 AND target = $2 ORDER BY id',
+            [action, target],
+          )
+        ).rows;
+
+      for (const [route, path, slug, action] of [
+        [
+          routes.query.PATCH,
+          '/api/v1/queries/vis-q',
+          'vis-q',
+          'query.visibility',
+        ],
+        [
+          routes.dashboard.PATCH,
+          '/api/v1/dashboards/vis-d',
+          'vis-d',
+          'dashboard.visibility',
+        ],
+      ] as const) {
+        const first = await send(route, path, slug, { visibility: 'public' });
+        assert.equal(first.status, 200);
+        const [entry] = await entries(action, slug);
+        assert.equal(entry.actor, 'super-admin');
+        assert.deepEqual(entry.detail, {
+          from: (await entries(action, slug))[0].detail.from,
+          to: 'public',
+        });
+        await send(route, path, slug, { visibility: 'public' });
+        await send(route, path, slug, { title: 'Renamed' });
+        assert.equal(
+          (await entries(action, slug)).length,
+          1,
+          'no change, no entry',
+        );
+        await send(route, path, slug, { visibility: 'private' });
+        const all = await entries(action, slug);
+        assert.deepEqual(all[1].detail, { from: 'public', to: 'private' });
+      }
+    });
+
+    it('keeps successful logins for 90 days and failed ones for a day', async () => {
+      const db = await lib.app.appDb();
+      await db.query(
+        `INSERT INTO login_attempts (ip, username, succeeded, attempted_at) VALUES
+           ('192.0.2.1', 'prune-test', TRUE, now() - interval '10 days'),
+           ('192.0.2.2', 'prune-test', TRUE, now() - interval '100 days'),
+           ('192.0.2.3', 'prune-test', FALSE, now() - interval '2 days'),
+           ('192.0.2.4', 'prune-test', FALSE, now() - interval '1 hour')`,
+      );
+      await lib.session.pruneAuthState();
+      const { rows } = await db.query<{ ip: string }>(
+        `SELECT ip FROM login_attempts WHERE username = 'prune-test' ORDER BY ip`,
+      );
+      assert.deepEqual(
+        rows.map((row) => row.ip),
+        ['192.0.2.1', '192.0.2.4'],
+      );
     });
 
     it('treats a cookie with malformed percent-encoding as no session', async () => {

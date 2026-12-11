@@ -3,6 +3,7 @@ import 'server-only';
 import { HttpError, badRequest, notFound } from '../api/errors';
 import { seesEverything, seesPrivate, type Audience } from '../auth/audience';
 import type { Principal } from '../auth/session';
+import { actorFor, recordAudit } from '../auth/audit';
 import { appDb, transaction } from '../db/app';
 import {
   finalizeConfig,
@@ -715,6 +716,7 @@ export async function createDashboard(
 export async function updateDashboard(
   slug: string,
   input: Record<string, unknown>,
+  principal: Principal,
 ): Promise<Dashboard> {
   const sets: string[] = [];
   const values: unknown[] = [slug];
@@ -732,13 +734,26 @@ export async function updateDashboard(
     set('variables', JSON.stringify(parseVariables(input.variables)));
   }
   if (!sets.length) throw badRequest('Nothing to update');
-  const db = await appDb();
-  const { rowCount } = await db.query(
-    `UPDATE dashboards SET ${sets.join(', ')}, updated_at = now()
-     WHERE slug = $1 AND archived_at IS NULL`,
-    values,
-  );
-  if (!rowCount) throw notFound(`No dashboard "${slug}"`);
+  await transaction(async (client) => {
+    // Who can read a dashboard is worth a trace: the entry is written with
+    // the change, and only when the visibility really changes.
+    const { rows: before } = await client.query<{ visibility: string }>(
+      'SELECT visibility FROM dashboards WHERE slug = $1 AND archived_at IS NULL FOR UPDATE',
+      [slug],
+    );
+    if (!before[0]) throw notFound(`No dashboard "${slug}"`);
+    await client.query(
+      `UPDATE dashboards SET ${sets.join(', ')}, updated_at = now()
+       WHERE slug = $1 AND archived_at IS NULL`,
+      values,
+    );
+    if (newVisibility && newVisibility !== before[0].visibility) {
+      await recordAudit(client, actorFor(principal), 'dashboard.visibility', slug, {
+        from: before[0].visibility,
+        to: newVisibility,
+      });
+    }
+  });
   const updated = await getDashboard(slug);
   if (!updated) throw new Error('dashboard vanished after update');
   return updated;

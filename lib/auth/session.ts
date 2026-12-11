@@ -446,14 +446,18 @@ export function clearedSessionCookie(): string {
   return `${sessionCookieName()}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`;
 }
 
-/** Drops expired sessions, spent or expired links and old login attempts. Run by the scheduler. */
+/** Drops expired sessions, spent or expired links and old login attempts (failed ones after a day, successful ones after 90). Run by the scheduler. */
 export async function pruneAuthState(): Promise<void> {
   const db = await appDb();
   await db.query(
     "DELETE FROM user_links WHERE expires_at < now() - interval '7 days' OR used_at < now() - interval '7 days'",
   );
   await db.query('DELETE FROM sessions WHERE expires_at < now()');
+  // Failed attempts only matter for the throttle window; the successful ones
+  // are the record of who signed in from where, so they are kept for 90 days.
   await db.query(
-    "DELETE FROM login_attempts WHERE attempted_at < now() - interval '1 day'",
+    `DELETE FROM login_attempts
+      WHERE (NOT succeeded AND attempted_at < now() - interval '1 day')
+         OR attempted_at < now() - interval '90 days'`,
   );
 }
