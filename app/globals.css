@@ -69,6 +69,11 @@
   --accent-2: #e2643f;
   --accent-3: #6bbaa2;
 
+  /* SQL syntax colours: the accents darkened to 4.5:1 on the editor's surface. */
+  --sql-keyword: #b55032;
+  --sql-function: #467969;
+  --sql-number: #467969;
+
   /* Rules and separators. */
   --line: #e2e2de;
   --line-soft: #eeeeeb;
@@ -162,6 +167,9 @@
   --yellow: #e8c547;
   --accent-2: #ef7a55;
   --accent-3: #7cc9b1;
+  --sql-keyword: var(--accent-2);
+  --sql-function: var(--accent-3);
+  --sql-number: var(--accent-3);
   --line: #2e3034;
   --line-soft: #26282b;
   --line-strong: #44474c;
@@ -302,10 +310,12 @@ main {
 }
 
 .theme-switch button {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 26px;
   height: 22px;
+  min-block-size: 24px;
   padding: 0;
   border: 0;
   border-radius: max(var(--radius-control) - 2px, 0px);
@@ -316,6 +326,13 @@ main {
 
 .theme-switch button:hover {
   color: var(--ink);
+}
+
+@media (pointer: coarse) {
+  .theme-switch button {
+    width: 40px;
+    height: 40px;
+  }
 }
 
 .theme-switch button[aria-pressed='true'] {
@@ -1104,6 +1121,9 @@ html:has(dialog[open]) {
   --yellow: #ffd800;
   --accent-2: #ff4d6d;
   --accent-3: #00d4aa;
+  --sql-keyword: #bf3a52;
+  --sql-function: #007f66;
+  --sql-number: #007f66;
 
   /* Every rule is the same black. */
   --line: #0a0a0a;

@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -12,38 +11,16 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  Database,
-  Globe,
-  LayoutGrid,
-  Lock,
-  Pencil,
-  Plus,
-  ClipboardPaste,
-  Save,
-  Undo2,
-  Redo2,
-  Settings2,
-  SlidersHorizontal,
-  Type,
-  FileText,
-  ImagePlus,
-  X,
-} from 'lucide-react';
+import { Database, LayoutGrid, Pencil } from 'lucide-react';
 import { asText } from '@/lib/viz/text';
 import { normalizeVariableValue } from '@/lib/viz/variable-value';
 import {
-  describeMove,
-  describeResize,
   gridRows,
   gridTileHeight,
   compactGridBoxes,
-  moveGridBox,
   responsiveSpan,
   resolveGridBoxes,
   snapGridRow,
-  snapSectionRow,
-  type GridBox,
 } from '@/lib/viz/dashboard-grid';
 import { type WidgetPayload } from '../../viz/widget-tile';
 import {
@@ -57,36 +34,30 @@ import { sectionIds, useDashboardSections, useNav } from '../nav';
 import { useSession } from '../session';
 import { refreshPlan } from './refresh-plan';
 import { RefreshAll } from './refresh-all';
+import { freshnessSummary } from './freshness-summary';
+import { useGridEdit } from './use-grid-edit';
+import { EditBar } from './edit-bar';
+import { HeadingCell, ImageCell, TextCell } from './dashboard-cells';
+import { EditDrawer } from './edit-drawer';
+import { useDashboardData } from './use-dashboard-data';
 import { ResizeHandles } from './resize-handles';
-import {
-  type DataResponse,
-  type RunState,
-  LOADING,
-  payloads,
-  keepUnchanged,
-  readsOf,
-  type DraftWidget,
-} from './widget-data';
+import { LOADING, payloads, readsOf, type DraftWidget } from './widget-data';
 import { VariableBar } from './variable-bar';
 import { type TileLink, VisualizationWidget } from './visualization-widget';
-import { TileSettings } from './tile-settings';
 import { TileToolbar } from './tile-toolbar';
-import { ChartPicker } from './chart-picker';
-import { VariablesEditor } from './variables-editor';
-import { HelpTip } from '../help-tip';
 import { LockedButton } from '../locked-link';
 import { ShareButton } from '../share';
-import { ago } from '../time';
 import { SavedViews } from './saved-views';
 import { DataDialog } from './data-dialog';
 import { EmbedDialog } from './embed-dialog';
-import { IMAGE_ACCEPT, ImageTile, uploadImage } from './image-tile';
-import { TextTile } from './text-tile';
+import { uploadImage } from './image-tile';
 import { editHistory, type EditSettings } from './edit-history';
 
 /** Smooth scrolling, unless the reader asked for less motion. */
 const scrollBehavior = (): ScrollBehavior =>
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'auto'
+    : 'smooth';
 
 /**
  * A dashboard: its variables across the top, its widgets on the grid below.
@@ -110,42 +81,49 @@ export function DashboardView({
   const { user } = useSession();
   const { dashboardsChanged } = useNav();
   const [dashboard, setDashboard] = useState<DashboardRecord | null>(null);
-  const imageInput = useRef<HTMLInputElement>(null);
   const [imageError, setImageError] = useState('');
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [revision, setRevision] = useState(0);
-  // The variables as chosen here: shown at once, before any data for them
-  // arrives. A key set to undefined was cleared, and falls back to its default.
-  const [requested, setRequested] =
-    useState<Record<string, string | undefined>>(initialVars);
-  const requestedRef = useRef(requested);
-  const [data, setData] = useState<DataResponse | null>(null);
-  // Why the dashboard's data could not be read, for every tile to say so
-  // rather than wait forever.
-  const [dataError, setDataError] = useState<WidgetPayload | null>(null);
-  // Which request the data on screen answers; while it differs from the one
-  // asked for, the charts that read a changed variable say they are updating.
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  // Bumped to read the data again without anything changing here: when one
-  // of the dashboard's queries finishes a run.
-  const [poke, setPoke] = useState(0);
-  const [runs, setRuns] = useState<Map<string, RunState>>(() => new Map());
   const [networks, setNetworks] = useState<Network[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   // The chart whose embed links are being managed, for an editor.
   const [showingData, setShowingData] = useState(false);
-  const [embedding, setEmbedding] = useState<{ id: string; title: string } | null>(null);
+  const [embedding, setEmbedding] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [editing, setEditing] = useState(initialEditing);
-  const [history, dispatchEdit] = useReducer(editHistory, { present: { draft: null, settings: null }, past: [], future: [] });
+  const [history, dispatchEdit] = useReducer(editHistory, {
+    present: { draft: null, settings: null },
+    past: [],
+    future: [],
+  });
   const { draft, settings } = history.present;
-  const setDraft = useCallback((value: React.SetStateAction<DraftWidget[] | null>) => dispatchEdit({ type: 'draft', value }), []);
-  const setSettings = useCallback((value: React.SetStateAction<EditSettings | null>) => dispatchEdit({ type: 'settings', value }), []);
+  const setDraft = useCallback(
+    (value: React.SetStateAction<DraftWidget[] | null>) =>
+      dispatchEdit({ type: 'draft', value }),
+    [],
+  );
+  const setSettings = useCallback(
+    (value: React.SetStateAction<EditSettings | null>) =>
+      dispatchEdit({ type: 'settings', value }),
+    [],
+  );
   useEffect(() => {
     if (!editing) return;
     const handleKey = (event: KeyboardEvent) => {
       const element = event.target as HTMLElement | null;
-      if (element?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(element?.tagName ?? '')) return;
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'z') return;
+      if (
+        element?.isContentEditable ||
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(element?.tagName ?? '')
+      )
+        return;
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.altKey ||
+        event.key.toLowerCase() !== 'z'
+      )
+        return;
       event.preventDefault();
       dispatchEdit({ type: event.shiftKey ? 'redo' : 'undo' });
     };
@@ -163,34 +141,8 @@ export function DashboardView({
   const [selected, setSelected] = useState<string | null>(null);
   const [copiedWidget, setCopiedWidget] = useState<DraftWidget | null>(null);
   const [picking, setPicking] = useState(false);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const spatialDrag = useRef<{
-    id: string;
-    grid: HTMLElement;
-    boxes: GridBox[];
-    offsetX: number;
-    offsetY: number;
-    startX: number;
-    startY: number;
-    pointerX: number;
-    pointerY: number;
-    active: boolean;
-  } | null>(null);
-  const scrollFrame = useRef<number | null>(null);
-  const [placement, setPlacement] = useState<{
-    column: number;
-    row: number;
-    previewRow: number;
-    width: number;
-    height: number;
-    left: number;
-    pixelWidth: number;
-    gap: number;
-  } | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
-  const [announcement, setAnnouncement] = useState('');
-  const keyOrigin = useRef<{ id: string; draft: DraftWidget[] | null } | null>(null);
   // Dense grid rows need to reflect the tile's actual rendered chrome: legends,
   // notes and wrapped section text vary, so a height estimate can overlap them.
   const tileNodes = useRef(new Map<string, HTMLElement>());
@@ -198,20 +150,32 @@ export function DashboardView({
   const [gridViewport, setGridViewport] = useState(1200);
   const [gridSize, setGridSize] = useState({ step: 1, gap: 4 });
 
+  const updateWidget = (next: DraftWidget) =>
+    setDraft(
+      (current) =>
+        current?.map((entry) => (entry.id === next.id ? next : entry)) ??
+        current,
+    );
+  const {
+    dragging,
+    placement,
+    announcement,
+    endDrag,
+    beginSpatialDrag,
+    updateSpatialDrag,
+    finishSpatialDrag,
+    keyboardEdit,
+    cancelKeyboardEdit,
+    endKeyboardEdit,
+    resizeSpatial,
+  } = useGridEdit({ draft, setDraft, tileNodes, gridSize, updateWidget });
+
   useEffect(() => {
     const update = () => setGridViewport(window.innerWidth);
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, []);
-
-  useEffect(
-    () => () => {
-      if (scrollFrame.current !== null)
-        cancelAnimationFrame(scrollFrame.current);
-    },
-    [],
-  );
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -245,7 +209,10 @@ export function DashboardView({
           next[id] = gridRows(
             height,
             gap,
-            node.classList.contains('dashboard-heading') || (!editing && gridViewport <= 640) ? 1 : gridSize.step,
+            node.classList.contains('dashboard-heading') ||
+              (!editing && gridViewport <= 640)
+              ? 1
+              : gridSize.step,
           );
       }
       setTileRows((current) => {
@@ -280,81 +247,23 @@ export function DashboardView({
     };
   }, [slug, user, revision]);
 
-  const search = useMemo(() => {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(requested))
-      if (value) params.set(`v.${key}`, value);
-    return params.toString();
-  }, [requested]);
-
-  const requestKey = `${search}|${revision}|${poke}|${user?.username ?? ''}`;
-  useEffect(() => {
-    const controller = new AbortController();
-    api<DataResponse>(`/api/v1/dashboards/${slug}/data?${search}`, {
-      signal: controller.signal,
-    })
-      .then((response) =>
-        // A transition: the page stays responsive while the charts that
-        // changed redraw, and a newer choice interrupts it.
-        startTransition(() => {
-          setData((previous) => keepUnchanged(previous, response));
-          setDataError(null);
-          setLoadedKey(requestKey);
-        }),
-      )
-      .catch((error: Error) => {
-        if (error.name === 'AbortError') return;
-        setData(null);
-        setDataError({
-          state: 'error',
-          error: {
-            status: (error as ApiError).status ?? 500,
-            message: error.message,
-          },
-        });
-        setLoadedKey(requestKey);
-      });
-    return () => controller.abort();
-  }, [slug, search, requestKey]);
-
-  // Which of the dashboard's queries are running: asked every 20 seconds,
-  // every 3 while one is, and the data read again when a run finishes.
-  useEffect(() => {
-    if (editing) return;
-    let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let previous: Map<string, RunState> | null = null;
-    const tick = async () => {
-      let running = false;
-      if (document.visibilityState === 'visible') {
-        try {
-          const { queries } = await api<{ queries: RunState[] }>(
-            `/api/v1/dashboards/${slug}/status?${search}`,
-          );
-          if (!live) return;
-          const next = new Map(queries.map((entry) => [entry.query, entry]));
-          running = queries.some((entry) => entry.running);
-          const finished =
-            previous !== null &&
-            queries.some(
-              (entry) =>
-                previous?.get(entry.query)?.finishedAt !== entry.finishedAt,
-            );
-          previous = next;
-          setRuns(next);
-          if (finished) setPoke((value) => value + 1);
-        } catch {
-          // Unreachable for a moment: ask again at the next tick.
-        }
-      }
-      if (live) timer = setTimeout(() => void tick(), running ? 3_000 : 20_000);
-    };
-    void tick();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [slug, search, editing]);
+  const {
+    requested,
+    setRequestedNow,
+    requestedRef,
+    data,
+    dataError,
+    loadedKey,
+    setPoke,
+    runs,
+    requestKey,
+  } = useDashboardData({
+    slug,
+    initialVars,
+    revision,
+    username: user?.username ?? '',
+    editing,
+  });
 
   useEffect(() => {
     let live = true;
@@ -393,7 +302,8 @@ export function DashboardView({
         !variable.networks.includes(value)
       )
         continue;
-      if (value !== undefined || !data) out[name] = normalizeVariableValue(variable, value);
+      if (value !== undefined || !data)
+        out[name] = normalizeVariableValue(variable, value);
     }
     for (const variable of dashboard?.variables ?? [])
       if (variable.type === 'network' && variable.fixed)
@@ -416,10 +326,14 @@ export function DashboardView({
         );
         return;
       }
-      const variable = dashboard?.variables.find((entry) => entry.name === name);
-      const next = { ...requestedRef.current, [name]: normalizeVariableValue(variable, value || undefined) };
-      requestedRef.current = next;
-      setRequested(next);
+      const variable = dashboard?.variables.find(
+        (entry) => entry.name === name,
+      );
+      const next = {
+        ...requestedRef.current,
+        [name]: normalizeVariableValue(variable, value || undefined),
+      };
+      setRequestedNow(next);
       // The address follows without a navigation: nothing on the server
       // needs to render again for a variable to change.
       const params = new URLSearchParams();
@@ -431,7 +345,7 @@ export function DashboardView({
         `/dashboards/${slug}${params.size ? `?${params}` : ''}`,
       );
     },
-    [router, slug, dashboard],
+    [router, slug, dashboard, requestedRef, setRequestedNow],
   );
   const followLink = useCallback(
     (link: TileLink, row: Record<string, unknown>) => {
@@ -686,14 +600,6 @@ export function DashboardView({
     ),
   );
 
-  const moveWidget = (from: number, to: number) => {
-    if (!draft) return;
-    const next = [...draft];
-    const [widget] = next.splice(from, 1);
-    next.splice(to, 0, widget);
-    setDraft(next);
-  };
-
   const dirty =
     editing &&
     draft !== null &&
@@ -716,12 +622,6 @@ export function DashboardView({
     router.replace(`/dashboards/${slug}`, { scroll: false });
   };
 
-  const updateWidget = (next: DraftWidget) =>
-    setDraft(
-      (current) =>
-        current?.map((entry) => (entry.id === next.id ? next : entry)) ??
-        current,
-    );
   const removeWidget = (id: string) => {
     setDraft(
       (current) => current?.filter((entry) => entry.id !== id) ?? current,
@@ -736,7 +636,10 @@ export function DashboardView({
     setAdded(widget.id);
   };
   const duplicateWidget = (widget: DraftWidget) => {
-    const bottom = Math.max(0, ...[...resolvedLayout.values()].map((box) => box.row + box.height));
+    const bottom = Math.max(
+      0,
+      ...[...resolvedLayout.values()].map((box) => box.row + box.height),
+    );
     const layout = widget.options.layout;
     addWidget({
       ...widget,
@@ -748,7 +651,10 @@ export function DashboardView({
           column: layout?.column ?? 0,
           row: Math.ceil(bottom / gridSize.step),
           unit: 'cells',
-          ...((widget.kind === 'visualization' || widget.options.textStyle) && layout?.rows ? { rows: layout.rows } : {}),
+          ...((widget.kind === 'visualization' || widget.options.textStyle) &&
+          layout?.rows
+            ? { rows: layout.rows }
+            : {}),
         },
       },
     });
@@ -809,300 +715,6 @@ export function DashboardView({
       options: { textStyle: 'plain' },
     });
 
-  const endDrag = () => {
-    if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
-    scrollFrame.current = null;
-    spatialDrag.current = null;
-    setDragging(null);
-    setPlacement(null);
-  };
-  const snapshotGrid = (id: string) => {
-    if (!draft) return null;
-    const node = tileNodes.current.get(id);
-    const grid = node?.parentElement;
-    if (!node || !grid) return null;
-    const gridBox = grid.getBoundingClientRect();
-    const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
-    const columnWidth = (gridBox.width - gap * 11) / 12;
-    const boxes = draft.flatMap((widget) => {
-      const element = tileNodes.current.get(widget.id);
-      if (!element) return [];
-      const rect = element.getBoundingClientRect();
-      return [
-        {
-          id: widget.id,
-          column: Math.max(
-            0,
-            Math.round((rect.left - gridBox.left) / (columnWidth + gap)),
-          ),
-          row: Math.max(0, Math.round(rect.top - gridBox.top)),
-          width: Math.max(
-            1,
-            Math.min(12, Math.round((rect.width + gap) / (columnWidth + gap))),
-          ),
-          height: gridRows(
-            rect.height,
-            gridSize.gap,
-            widget.kind === 'text' && !widget.options.textStyle ? 1 : gridSize.step,
-          ),
-        },
-      ];
-    });
-    return { boxes, node };
-  };
-  const applyGrid = (
-    boxes: GridBox[],
-    resize?: { id: string; width: number; height: number },
-  ) => {
-    const compacted = compactGridBoxes(boxes);
-    setDraft(
-      (current) =>
-        current?.map((widget) => {
-          const box = compacted.find((entry) => entry.id === widget.id);
-          const size =
-            resize?.id === widget.id
-              ? { width: resize.width, height: resize.height }
-              : {};
-          return box
-            ? {
-                ...widget,
-                ...size,
-                options: {
-                  ...widget.options,
-                  layout: {
-                    column: box.column,
-                    row: Math.round(box.row / gridSize.step),
-                    unit: 'cells',
-                    ...(widget.kind === 'visualization' || widget.options.textStyle
-                      ? {
-                          rows: Math.max(
-                            1,
-                            Math.round(box.height / gridSize.step),
-                          ),
-                        }
-                      : {}),
-                  },
-                },
-              }
-            : widget;
-        }) ?? current,
-    );
-    return compacted;
-  };
-  const beginSpatialDrag = (
-    id: string,
-    event: React.PointerEvent<HTMLButtonElement>,
-  ) => {
-    if (event.button !== 0) return;
-    const snapshot = snapshotGrid(id);
-    if (!snapshot) return;
-    const grid = snapshot.node.parentElement;
-    if (!grid) return;
-    const rect = snapshot.node.getBoundingClientRect();
-    spatialDrag.current = {
-      id,
-      grid,
-      boxes: snapshot.boxes,
-      offsetX: event.clientX - rect.left,
-      offsetY: event.clientY - rect.top,
-      startX: event.clientX,
-      startY: event.clientY,
-      pointerX: event.clientX,
-      pointerY: event.clientY,
-      active: false,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const moveSpatial = (
-    id: string,
-    direction: 'left' | 'right' | 'up' | 'down',
-    index: number,
-  ) => {
-    const snapshot = snapshotGrid(id);
-    const box = snapshot?.boxes.find((entry) => entry.id === id);
-    if (!snapshot || !box) {
-      moveWidget(
-        index,
-        Math.max(
-          0,
-          Math.min(
-            widgets.length - 1,
-            index + (direction === 'left' || direction === 'up' ? -1 : 1),
-          ),
-        ),
-      );
-      return;
-    }
-    const column =
-      box.column + (direction === 'left' ? -1 : direction === 'right' ? 1 : 0);
-    const row =
-      box.row +
-      (direction === 'up'
-        ? -gridSize.step
-        : direction === 'down'
-          ? gridSize.step
-          : 0);
-    const placed = applyGrid(moveGridBox(snapshot.boxes, id, column, row)).find(
-      (entry) => entry.id === id,
-    );
-    if (placed) setAnnouncement(describeMove(placed, gridSize.step));
-  };
-  // Keyboard editing from a tile's grip: arrows move, shift+arrows resize,
-  // Escape puts the tile back where it was when the first key was pressed.
-  const keyboardEdit = (
-    widget: DraftWidget,
-    direction: 'left' | 'right' | 'up' | 'down',
-    index: number,
-    resize: boolean,
-  ) => {
-    if (!keyOrigin.current || keyOrigin.current.id !== widget.id)
-      keyOrigin.current = { id: widget.id, draft };
-    if (!resize) return moveSpatial(widget.id, direction, index);
-    const snapshot = snapshotGrid(widget.id);
-    const box = snapshot?.boxes.find((entry) => entry.id === widget.id);
-    if (!snapshot || !box) return;
-    const dx = direction === 'left' ? -1 : direction === 'right' ? 1 : 0;
-    const dy = direction === 'up' ? -1 : direction === 'down' ? 1 : 0;
-    const width = Math.min(12, Math.max(1, widget.width + dx));
-    const rows = Math.max(1, Math.round(box.height / gridSize.step) + dy);
-    box.width = responsiveSpan(width, window.innerWidth);
-    box.height = rows * gridSize.step;
-    const resized = applyGrid(
-      moveGridBox(snapshot.boxes, widget.id, box.column, box.row),
-      {
-        id: widget.id,
-        width,
-        height: Math.min(1200, Math.max(80, widget.height + dy * gridSize.step)),
-      },
-    ).find((entry) => entry.id === widget.id);
-    if (resized) setAnnouncement(describeResize(resized, gridSize.step));
-  };
-  const cancelKeyboardEdit = () => {
-    const origin = keyOrigin.current;
-    if (!origin) return;
-    keyOrigin.current = null;
-    setDraft(origin.draft);
-    setAnnouncement('Cancelled, tile back where it was');
-  };
-  const resizeSpatial = (
-    widget: DraftWidget,
-    size: { width: number; height: number; rows: number },
-  ) => {
-    const snapshot = snapshotGrid(widget.id);
-    const box = snapshot?.boxes.find((entry) => entry.id === widget.id);
-    if (!snapshot || !box) {
-      updateWidget({ ...widget, width: size.width, height: size.height });
-      return;
-    }
-    box.width = responsiveSpan(size.width, window.innerWidth);
-    box.height = size.rows * gridSize.step;
-    applyGrid(moveGridBox(snapshot.boxes, widget.id, box.column, box.row), {
-      id: widget.id,
-      ...size,
-    });
-  };
-  const spatialPosition = (clientX: number, clientY: number) => {
-    const start = spatialDrag.current;
-    const moving = start?.boxes.find((box) => box.id === start.id);
-    if (!start || !moving) return null;
-    const grid = start.grid;
-    const rect = grid.getBoundingClientRect();
-    const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
-    const columnWidth = (rect.width - gap * 11) / 12;
-    const column = Math.max(
-      0,
-      Math.min(
-        12 - moving.width,
-        Math.round((clientX - rect.left - start.offsetX) / (columnWidth + gap)),
-      ),
-    );
-    const rawRow = Math.max(
-      0,
-      Math.min(100000, Math.round(clientY - rect.top - start.offsetY)),
-    );
-    // Each full-width heading starts a new tile grid immediately below its
-    // natural height. Snap within that section instead of to the page origin.
-    const headingIds = new Set(
-      draft
-        ?.filter((widget) => widget.kind === 'text' && !widget.options.textStyle)
-        .map((widget) => widget.id),
-    );
-    const row = snapSectionRow(
-      rawRow,
-      gridSize.step,
-      start.boxes,
-      headingIds,
-      start.id,
-    );
-    const preview = compactGridBoxes(
-      moveGridBox(start.boxes, start.id, column, row),
-    ).find((box) => box.id === start.id);
-    return {
-      column,
-      row,
-      previewRow: preview?.row ?? row,
-      width: moving.width,
-      height: moving.height,
-      left: column * (columnWidth + gap),
-      pixelWidth: moving.width * columnWidth + (moving.width - 1) * gap,
-      gap: gridSize.gap,
-    };
-  };
-  const updateSpatialDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const start = spatialDrag.current;
-    if (!start) return;
-    if (
-      !start.active &&
-      Math.hypot(event.clientX - start.startX, event.clientY - start.startY) < 5
-    )
-      return;
-    if (!start.active) {
-      start.active = true;
-      setDragging(start.id);
-    }
-    event.preventDefault();
-    start.pointerX = event.clientX;
-    start.pointerY = event.clientY;
-    setPlacement(spatialPosition(event.clientX, event.clientY));
-    const scroll = () => {
-      const current = spatialDrag.current;
-      if (!current?.active) {
-        scrollFrame.current = null;
-        return;
-      }
-      const edge = 64;
-      const direction =
-        current.pointerY < edge
-          ? -1
-          : current.pointerY > window.innerHeight - edge
-            ? 1
-            : 0;
-      if (!direction) {
-        scrollFrame.current = null;
-        return;
-      }
-      window.scrollBy({ top: direction * 14, behavior: 'instant' });
-      setPlacement(spatialPosition(current.pointerX, current.pointerY));
-      scrollFrame.current = requestAnimationFrame(scroll);
-    };
-    if (
-      scrollFrame.current === null &&
-      (event.clientY < 64 || event.clientY > window.innerHeight - 64)
-    )
-      scrollFrame.current = requestAnimationFrame(scroll);
-  };
-  const finishSpatialDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const start = spatialDrag.current;
-    const position = start?.active
-      ? spatialPosition(event.clientX, event.clientY)
-      : null;
-    if (start && position)
-      applyGrid(
-        moveGridBox(start.boxes, start.id, position.column, position.row),
-      );
-    endDrag();
-  };
-
   const selectedWidget = draft?.find((entry) => entry.id === selected) ?? null;
 
   return (
@@ -1110,133 +722,34 @@ export function DashboardView({
       className={`studio-page dashboard-page${editing ? ' is-editing' : ''}${editing && settings && panel ? ' with-drawer' : ''}`}
     >
       {editing && settings && (
-        <div className="edit-bar" role="toolbar" aria-label="Dashboard editor">
-          <span className="edit-state">
-            <i className={dirty ? 'dirty' : ''} aria-hidden="true" />
-            {dirty ? 'Unsaved changes' : 'Editing'}
-          </span>
-          <span className="edit-bar-sep" />
-          <button type="button" className="edit-bar-button" title="Undo" aria-label="Undo dashboard change" disabled={!history.past.length} onClick={() => dispatchEdit({ type: 'undo' })}>
-            <Undo2 size={15} aria-hidden="true" /><span className="edit-label">Undo</span>
-          </button>
-          <button type="button" className="edit-bar-button" title="Redo" aria-label="Redo dashboard change" disabled={!history.future.length} onClick={() => dispatchEdit({ type: 'redo' })}>
-            <Redo2 size={15} aria-hidden="true" /><span className="edit-label">Redo</span>
-          </button>
-          <button type="button" className="edit-bar-button" disabled={!copiedWidget} title="Paste copied tile" onClick={() => copiedWidget && duplicateWidget(copiedWidget)}>
-            <ClipboardPaste size={15} aria-hidden="true" /><span className="edit-label">Paste tile</span>
-          </button>
-          <div className="edit-bar-group menu-anchor">
-            <button
-              type="button"
-              className="edit-bar-button"
-              aria-expanded={picking}
-              title="Add a chart"
-              onClick={() => setPicking(!picking)}
-            >
-              <Plus size={15} aria-hidden="true" />
-              <span className="edit-label">Add chart</span>
-            </button>
-            {picking && (
-              <ChartPicker
-                catalog={catalog}
-                onPick={addChart}
-                onClose={() => setPicking(false)}
-              />
-            )}
-          </div>
-          <button
-            type="button"
-            className="edit-bar-button"
-            title="Add a heading"
-            onClick={addHeading}
-          >
-            <Type size={15} aria-hidden="true" />
-            <span className="edit-label">Heading</span>
-          </button>
-          <button type="button" className="edit-bar-button" title="Add a text tile" onClick={addText}>
-            <FileText size={15} aria-hidden="true" />
-            <span className="edit-label">Text</span>
-          </button>
-          <button type="button" className="edit-bar-button" title="Add an image tile" onClick={() => imageInput.current?.click()}>
-            <ImagePlus size={15} aria-hidden="true" />
-            <span className="edit-label">Image</span>
-          </button>
-          <input
-            ref={imageInput}
-            type="file"
-            accept={IMAGE_ACCEPT}
-            hidden
-            onChange={(event) => {
-              void addImage(event.target.files?.[0]);
-              event.target.value = '';
-            }}
-          />
-          {imageError && (
-            <span className="edit-error" role="alert">
-              {imageError}
-            </span>
-          )}
-          <button
-            type="button"
-            className="edit-bar-button"
-            aria-pressed={panel === 'variables'}
-            title="Variables"
-            onClick={() => {
-              setSelected(null);
-              setPanel(panel === 'variables' ? null : 'variables');
-            }}
-          >
-            <SlidersHorizontal size={15} aria-hidden="true" />
-            <span className="edit-label">Variables</span>
-            <span className="edit-count">{settings.variables.length}</span>
-          </button>
-          <button
-            type="button"
-            className="edit-bar-button"
-            aria-pressed={panel === 'settings'}
-            title="Dashboard settings"
-            onClick={() => {
-              setSelected(null);
-              setPanel(panel === 'settings' ? null : 'settings');
-            }}
-          >
-            <Settings2 size={15} aria-hidden="true" />
-            <span className="edit-label">Settings</span>
-          </button>
-          <span className="results-spacer" />
-          {confirmLeave ? (
-            <>
-              <span className="edit-bar-note">Discard your changes?</span>
-              <button type="button" className="edit-bar-button" onClick={leave}>
-                Discard
-              </button>
-              <button
-                type="button"
-                className="edit-bar-button"
-                onClick={() => setConfirmLeave(false)}
-              >
-                Keep editing
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              className="edit-bar-button"
-              onClick={() => (dirty ? setConfirmLeave(true) : leave())}
-            >
-              Cancel
-            </button>
-          )}
-          <button
-            type="button"
-            className="edit-bar-save"
-            disabled={saving || !dirty}
-            onClick={() => void save()}
-          >
-            <Save size={14} aria-hidden="true" />
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-        </div>
+        <EditBar
+          dirty={dirty}
+          canUndo={history.past.length > 0}
+          canRedo={history.future.length > 0}
+          onUndo={() => dispatchEdit({ type: 'undo' })}
+          onRedo={() => dispatchEdit({ type: 'redo' })}
+          canPaste={copiedWidget !== null}
+          onPaste={() => copiedWidget && duplicateWidget(copiedWidget)}
+          picking={picking}
+          onPicking={setPicking}
+          catalog={catalog}
+          onChart={addChart}
+          onHeading={addHeading}
+          onText={addText}
+          onImage={addImage}
+          imageError={imageError}
+          panel={panel}
+          onPanel={(name) => {
+            setSelected(null);
+            setPanel(panel === name ? null : name);
+          }}
+          variableCount={settings.variables.length}
+          confirmLeave={confirmLeave}
+          onConfirmLeave={setConfirmLeave}
+          onLeave={leave}
+          saving={saving}
+          onSave={() => void save()}
+        />
       )}
 
       {editing && (
@@ -1325,48 +838,40 @@ export function DashboardView({
         variables={variables}
         vars={vars}
         networks={networks}
-        actions={!editing && dashboard.variables.length > 0 ? <SavedViews slug={slug} variables={dashboard.variables} networks={networks} vars={Object.fromEntries(dashboard.variables.map((variable) => [variable.name, vars[variable.name]]))} editable={Boolean(user)} onApply={(values) => {
-        const next = Object.fromEntries(dashboard.variables.map((variable) => [variable.name, normalizeVariableValue(variable, values[variable.name])]));
-        requestedRef.current = next;
-        setRequested(next);
-        const params = new URLSearchParams();
-        for (const [key, value] of Object.entries(next)) if (value) params.set(key, value);
-        window.history.replaceState(window.history.state, '', `/dashboards/${slug}${params.size ? `?${params}` : ''}`);
-      }} /> : undefined}
-        freshnessSummary={(() => {
-          const entries = data?.widgets ?? [];
-          const networks = entries.flatMap((entry) =>
-            entry.state === 'ok' ? entry.data.networks : [],
-          );
-          const oldest = networks
-            .map((network) => network.finishedAt)
-            .filter((at): at is string => Boolean(at))
-            .sort()[0];
-          const failed = entries.filter(
-            (entry) =>
-              entry.state === 'error' ||
-              (entry.state === 'ok' &&
-                entry.data.networks.some(
-                  (network) =>
-                    network.status === 'failed' ||
-                    network.lastAttempt?.status === 'failed',
-                )),
-          ).length;
-          const stale = entries.filter(
-            (entry) =>
-              entry.state === 'ok' &&
-              entry.data.networks.some((network) => network.stale),
-          ).length;
-          return oldest
-            ? [
-                `Oldest result ${ago(oldest)}`,
-                failed ? `${failed} failed` : '',
-                stale ? `${stale} stale` : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')
-            : undefined;
-        })()}
+        actions={
+          !editing && dashboard.variables.length > 0 ? (
+            <SavedViews
+              slug={slug}
+              variables={dashboard.variables}
+              networks={networks}
+              vars={Object.fromEntries(
+                dashboard.variables.map((variable) => [
+                  variable.name,
+                  vars[variable.name],
+                ]),
+              )}
+              editable={Boolean(user)}
+              onApply={(values) => {
+                const next = Object.fromEntries(
+                  dashboard.variables.map((variable) => [
+                    variable.name,
+                    normalizeVariableValue(variable, values[variable.name]),
+                  ]),
+                );
+                setRequestedNow(next);
+                const params = new URLSearchParams();
+                for (const [key, value] of Object.entries(next))
+                  if (value) params.set(key, value);
+                window.history.replaceState(
+                  window.history.state,
+                  '',
+                  `/dashboards/${slug}${params.size ? `?${params}` : ''}`,
+                );
+              }}
+            />
+          ) : undefined
+        }
+        freshnessSummary={freshnessSummary(data)}
         freshnessAction={
           user && !editing && data
             ? (() => {
@@ -1405,12 +910,16 @@ export function DashboardView({
               widget.kind === 'image'
                 ? widget.options.alt || 'image'
                 : widget.kind === 'text'
-                ? widget.options.textStyle
-                  ? widget.text.split('\n')[0].replace(/^#+\s*/, '').trim().slice(0, 60) || 'text tile'
-                  : widget.text || 'heading'
-                : (widget.options.title ??
-                  widget.visualization?.title ??
-                  'chart');
+                  ? widget.options.textStyle
+                    ? widget.text
+                        .split('\n')[0]
+                        .replace(/^#+\s*/, '')
+                        .trim()
+                        .slice(0, 60) || 'text tile'
+                    : widget.text || 'heading'
+                  : (widget.options.title ??
+                    widget.visualization?.title ??
+                    'chart');
             const toolbar = editing && draft && (
               <TileToolbar
                 label={label}
@@ -1419,9 +928,11 @@ export function DashboardView({
                 onPointerMove={updateSpatialDrag}
                 onPointerEnd={finishSpatialDrag}
                 onPointerCancel={endDrag}
-                onMove={(direction, resize) => keyboardEdit(widget, direction, index, resize)}
+                onMove={(direction, resize) =>
+                  keyboardEdit(widget, direction, index, resize)
+                }
                 onCancelMove={cancelKeyboardEdit}
-                onMoveEnd={() => (keyOrigin.current = null)}
+                onMoveEnd={endKeyboardEdit}
                 onSettings={
                   widget.kind === 'visualization'
                     ? () => {
@@ -1440,110 +951,73 @@ export function DashboardView({
               : '';
             if (widget.kind === 'image') {
               const renderedHeight = gridTileHeight(
-                widget.options.layout?.unit === 'cells' && widget.options.layout.rows
+                widget.options.layout?.unit === 'cells' &&
+                  widget.options.layout.rows
                   ? widget.options.layout.rows * gridSize.step - gridSize.gap
                   : widget.height,
                 gridSize.gap,
                 gridSize.step,
               );
               return (
-                <div key={widget.id} data-widget={widget.id}
-                  className={`dashboard-cell span-${widget.width}${widget.options.layout ? ' has-layout' : ''}${editClasses}`}
-                  ref={(node) => { if (node) tileNodes.current.set(widget.id, node); else tileNodes.current.delete(widget.id); }}
-                  style={{ '--cell-rows': tileRows[widget.id], '--layout-column': (resolvedLayout.get(widget.id)?.column ?? 0) + 1, '--layout-row': (resolvedLayout.get(widget.id)?.row ?? 0) + 1, '--layout-width': resolvedLayout.get(widget.id)?.width ?? widget.width, '--tile-height': `${renderedHeight}px` } as React.CSSProperties}>
-                  {toolbar}
-                  {editing && draft && <ResizeHandles width={widget.width} height={widget.height} rows={Math.round((renderedHeight + gridSize.gap) / gridSize.step)} gridStep={gridSize.step} onResize={(size) => resizeSpatial(widget, size)} />}
-                  <ImageTile
-                    image={widget.text}
-                    alt={widget.options.alt ?? ''}
-                    fit={widget.options.fit ?? 'contain'}
-                    editing={editing}
-                    onImage={(text) => updateWidget({ ...widget, text })}
-                    onAlt={(alt) => updateWidget({ ...widget, options: { ...widget.options, alt: alt || undefined } })}
-                    onFit={(fit) => updateWidget({ ...widget, options: { ...widget.options, fit } })}
-                  />
-                </div>
+                <ImageCell
+                  key={widget.id}
+                  widget={widget}
+                  classes={editClasses}
+                  toolbar={toolbar}
+                  tileNodes={tileNodes}
+                  rows={tileRows[widget.id]}
+                  box={resolvedLayout.get(widget.id)}
+                  editing={editing}
+                  onWidget={updateWidget}
+                  renderedHeight={renderedHeight}
+                  gridSize={gridSize}
+                  resizable={editing && Boolean(draft)}
+                  onResize={(size) => resizeSpatial(widget, size)}
+                />
               );
             }
             if (widget.kind === 'text' && widget.options.textStyle) {
               const renderedHeight = gridTileHeight(
-                widget.options.layout?.unit === 'cells' && widget.options.layout.rows
+                widget.options.layout?.unit === 'cells' &&
+                  widget.options.layout.rows
                   ? widget.options.layout.rows * gridSize.step - gridSize.gap
                   : widget.height,
                 gridSize.gap,
                 gridSize.step,
               );
               return (
-                <div key={widget.id} data-widget={widget.id}
-                  className={`dashboard-cell span-${widget.width}${widget.options.layout ? ' has-layout' : ''}${editClasses}`}
-                  ref={(node) => { if (node) tileNodes.current.set(widget.id, node); else tileNodes.current.delete(widget.id); }}
-                  style={{ '--cell-rows': tileRows[widget.id], '--layout-column': (resolvedLayout.get(widget.id)?.column ?? 0) + 1, '--layout-row': (resolvedLayout.get(widget.id)?.row ?? 0) + 1, '--layout-width': resolvedLayout.get(widget.id)?.width ?? widget.width, '--tile-height': `${renderedHeight}px` } as React.CSSProperties}>
-                  {toolbar}
-                  {editing && draft && <ResizeHandles width={widget.width} height={widget.height} rows={Math.round((renderedHeight + gridSize.gap) / gridSize.step)} gridStep={gridSize.step} onResize={(size) => resizeSpatial(widget, size)} />}
-                  <TextTile text={widget.text} style={widget.options.textStyle} editing={editing} onChange={(text) => updateWidget({ ...widget, text })} onStyle={(textStyle) => updateWidget({ ...widget, options: { ...widget.options, textStyle } })} />
-                </div>
+                <TextCell
+                  key={widget.id}
+                  widget={widget}
+                  classes={editClasses}
+                  toolbar={toolbar}
+                  tileNodes={tileNodes}
+                  rows={tileRows[widget.id]}
+                  box={resolvedLayout.get(widget.id)}
+                  editing={editing}
+                  onWidget={updateWidget}
+                  renderedHeight={renderedHeight}
+                  gridSize={gridSize}
+                  resizable={editing && Boolean(draft)}
+                  onResize={(size) => resizeSpatial(widget, size)}
+                  textStyle={widget.options.textStyle}
+                />
               );
             }
             if (widget.kind === 'text') {
               return (
-                <section
+                <HeadingCell
                   key={widget.id}
-                  id={anchorOf.get(widget.id)}
-                  data-widget={widget.id}
-                  className={`dashboard-heading span-12${widget.options.layout ? ' has-layout' : ''}${editClasses}`}
-                  ref={(node) => {
-                    if (node) tileNodes.current.set(widget.id, node);
-                    else tileNodes.current.delete(widget.id);
-                  }}
-                  style={
-                    {
-                      '--cell-rows': tileRows[widget.id],
-                      '--layout-column':
-                        (resolvedLayout.get(widget.id)?.column ?? 0) + 1,
-                      '--layout-row':
-                        (resolvedLayout.get(widget.id)?.row ?? 0) + 1,
-                      '--layout-width': 12,
-                    } as React.CSSProperties
-                  }
-                >
-                  {toolbar}
-                  {editing && draft ? (
-                    <>
-                      <input
-                        className="heading-edit"
-                        aria-label="Heading"
-                        value={widget.text}
-                        placeholder="Section title"
-                        onChange={(event) =>
-                          updateWidget({ ...widget, text: event.target.value })
-                        }
-                      />
-                      <textarea
-                        className="inline-edit heading-note-edit"
-                        aria-label="Text under the heading"
-                        placeholder="Add a sentence about this section (optional)"
-                        rows={1}
-                        value={widget.options.note ?? ''}
-                        onChange={(event) => {
-                          const { note: _note, ...rest } = widget.options;
-                          updateWidget({
-                            ...widget,
-                            options: event.target.value
-                              ? { ...rest, note: event.target.value }
-                              : rest,
-                          });
-                        }}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <h2>{widget.text}</h2>
-                      {widget.options.note && (
-                        <p className="studio-muted">{widget.options.note}</p>
-                      )}
-                    </>
-                  )}
-                </section>
+                  anchor={anchorOf.get(widget.id)}
+                  widget={widget}
+                  classes={editClasses}
+                  toolbar={toolbar}
+                  tileNodes={tileNodes}
+                  rows={tileRows[widget.id]}
+                  box={resolvedLayout.get(widget.id)}
+                  onWidget={updateWidget}
+                  editable={editing && Boolean(draft)}
+                />
               );
             }
             const link = widget.options.link;
@@ -1648,100 +1122,21 @@ export function DashboardView({
       )}
 
       {editing && settings && panel && (
-        <aside className="edit-drawer" aria-label="Editor panel">
-          <header>
-            <h2>
-              {panel === 'tile'
-                ? 'Tile'
-                : panel === 'variables'
-                  ? 'Variables'
-                  : 'Dashboard settings'}
-            </h2>
-            <button
-              type="button"
-              className="studio-icon-button bare"
-              aria-label="Close"
-              onClick={() => {
-                setPanel(null);
-                setSelected(null);
-              }}
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
-          </header>
-          {panel === 'tile' && selectedWidget && (
-            <TileSettings
-              key={selectedWidget.id}
-              dashboardSlug={slug}
-              widget={selectedWidget}
-              variables={settings.variables}
-              onChange={updateWidget}
-              onRemove={() => removeWidget(selectedWidget.id)}
-            />
-          )}
-          {panel === 'variables' && (
-            <div className="drawer-body">
-              <p className="studio-muted">
-                What viewers change. Charts read them through their steps: a
-                range step reads <code>range</code>, a filter can read any
-                variable. A text variable is usually set by clicking a linked
-                chart. <HelpTip topic="dashboards" />
-              </p>
-              <VariablesEditor
-                variables={settings.variables}
-                networks={networks}
-                onChange={(next) =>
-                  setSettings({ ...settings, variables: next })
-                }
-              />
-            </div>
-          )}
-          {panel === 'settings' && (
-            <div className="drawer-body">
-              <fieldset className="visibility-choice">
-                <legend>Who can see it</legend>
-                {(
-                  [
-                    ['private', Lock, 'Private', 'Only editors'],
-                    ['unlisted', Globe, 'Unlisted', 'Anyone with the link'],
-                    ['public', Globe, 'Public', 'Listed for everyone'],
-                  ] as const
-                ).map(([value, Icon, title, hint]) => (
-                  <label key={value}>
-                    <input
-                      type="radio"
-                      name="visibility"
-                      value={value}
-                      checked={settings.visibility === value}
-                      onChange={() =>
-                        setSettings({ ...settings, visibility: value })
-                      }
-                    />
-                    <Icon size={15} aria-hidden="true" />
-                    <span>
-                      {title}
-                      <small>{hint}</small>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              <section className="danger-zone">
-                <h3>Archive</h3>
-                <p className="studio-muted">
-                  Hides the dashboard from everyone. Its charts and queries are
-                  kept.
-                </p>
-                <button
-                  type="button"
-                  className="studio-button danger"
-                  onClick={() => void archive()}
-                >
-                  Archive dashboard
-                </button>
-              </section>
-            </div>
-          )}
-        </aside>
+        <EditDrawer
+          panel={panel}
+          settings={settings}
+          onSettings={setSettings}
+          selectedWidget={selectedWidget}
+          slug={slug}
+          networks={networks}
+          onClose={() => {
+            setPanel(null);
+            setSelected(null);
+          }}
+          onWidget={updateWidget}
+          onRemove={removeWidget}
+          onArchive={() => void archive()}
+        />
       )}
       {showingData && (
         <DataDialog slug={slug} onClose={() => setShowingData(false)} />

@@ -168,6 +168,40 @@ describe('text contrast of the design tokens', () => {
   }
 });
 
+/**
+ * Code in the SQL editor is text on the editor's surface. Keywords, functions
+ * and numbers have tokens of their own here; strings are `--warn-ink` and
+ * comments `--muted`, as `studio.css` maps them.
+ */
+describe('SQL syntax contrast', () => {
+  const studio = readFileSync(
+    new URL('../app/(studio)/studio.css', import.meta.url),
+    'utf8',
+  );
+
+  it('studio.css leaves the keyword, function and number colours to the tokens', () => {
+    for (const name of ['--sql-keyword', '--sql-function', '--sql-number'])
+      assert.ok(!studio.includes(`${name}:`), `${name} is set in studio.css`);
+    assert.match(studio, /--sql-string: var\(--warn-ink\);/);
+    assert.match(studio, /--sql-comment: var\(--muted\);/);
+  });
+
+  for (const style of ['light', 'dark', 'neubrutal'] as const) {
+    for (const text of [
+      '--sql-keyword',
+      '--sql-function',
+      '--sql-number',
+      '--warn-ink',
+      '--muted',
+    ]) {
+      it(`${style}: ${text} on the editor surface`, () => {
+        const ratio = contrast(colour(text, style), colour('--surface', style));
+        assert.ok(ratio >= AA, `${ratio.toFixed(2)}:1`);
+      });
+    }
+  }
+});
+
 describe('chart text contrast', () => {
   const cases = [
     ['editorial', 'light'],

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, before, describe, it, mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -167,6 +167,75 @@ describe(
     });
 
     describe('steps', () => {
+      it('runs on the charts role, reading through a ticket', async () => {
+        const charts = await import('../lib/db/charts');
+        const pool = await charts.chartsDb();
+        const app = await lib.app.appDb();
+        const original = pool.connect.bind(pool);
+        const appConnect = app.connect.bind(app);
+        let onCharts = 0;
+        let onApp = 0;
+        (pool as unknown as { connect: unknown }).connect = (
+          ...args: unknown[]
+        ) => {
+          if (!args.length) onCharts += 1;
+          return (original as (...a: unknown[]) => unknown)(...args);
+        };
+        (app as unknown as { connect: unknown }).connect = (
+          ...args: unknown[]
+        ) => {
+          // pool.query() connects internally with a callback; only the
+          // run's own checkout of a client has no arguments.
+          if (!args.length) onApp += 1;
+          return (appConnect as (...a: unknown[]) => unknown)(...args);
+        };
+        try {
+          const { status, data } = await preview({
+            steps: [{ op: 'limit', n: 3 }],
+          });
+          assert.equal(status, 200, JSON.stringify(data));
+          assert.equal(data.rows.length, 3);
+        } finally {
+          (pool as unknown as { connect: unknown }).connect = original;
+          (app as unknown as { connect: unknown }).connect = appConnect;
+        }
+        assert.equal(onCharts, 1);
+        assert.equal(onApp, 0);
+      });
+
+      it('falls back to the app connection without a charts role', async () => {
+        const charts = await import('../lib/db/charts');
+        const own = process.env.APP_CHARTS_DATABASE_URL;
+        try {
+          delete process.env.APP_CHARTS_DATABASE_URL;
+          await charts.closeChartsDb();
+          assert.equal(charts.chartsConfigured(), false);
+          const { status, data } = await preview({
+            steps: [{ op: 'limit', n: 3 }],
+          });
+          assert.equal(status, 200, JSON.stringify(data));
+          assert.equal(data.rows.length, 3);
+        } finally {
+          process.env.APP_CHARTS_DATABASE_URL = own;
+          await charts.closeChartsDb();
+        }
+      });
+
+      it('is refused, like SQL, while the charts role could do more', async () => {
+        const charts = await import('../lib/db/charts');
+        const own = process.env.APP_CHARTS_DATABASE_URL;
+        try {
+          process.env.APP_CHARTS_DATABASE_URL = process.env.APP_DATABASE_URL;
+          await charts.closeChartsDb();
+          const { status, data } = await preview({ steps: [] });
+          assert.equal(status, 503);
+          assert.match(String(data.error), /Charts are off/);
+        } finally {
+          process.env.APP_CHARTS_DATABASE_URL = own;
+          await charts.closeChartsDb();
+        }
+      });
+
       it('passes the stored rows through untouched with no steps', async () => {
         const { status, data } = await preview({ steps: [] });
         assert.equal(status, 200);
@@ -523,7 +592,7 @@ describe(
             sql: 'SELECT count(*) FROM {{result}}',
           });
           assert.equal(status, 503);
-          assert.match(String(data.error), /SQL charts are off/);
+          assert.match(String(data.error), /Charts are off/);
         } finally {
           process.env.APP_CHARTS_DATABASE_URL = own;
           await charts.closeChartsDb();
@@ -606,6 +675,41 @@ describe(
           252,
         );
         assert.match(anonymous.headers.get('cache-control') ?? '', /public/);
+      });
+
+      it('tells readers nothing of an unsafe charts role and editors why', async () => {
+        const charts = await import('../lib/db/charts');
+        const own = process.env.APP_CHARTS_DATABASE_URL;
+        const log = mock.method(console, 'error', () => {});
+        try {
+          process.env.APP_CHARTS_DATABASE_URL = process.env.APP_DATABASE_URL;
+          await charts.closeChartsDb();
+          const url = `/api/v1/visualizations/${daily}/data?network=jura&v.range=all`;
+          const anonymous = await routes.visualizationData.GET(
+            request('GET', url),
+            context({ id: daily }),
+          );
+          assert.equal(anonymous.status, 503);
+          const text = JSON.stringify(await anonymous.json());
+          assert.doesNotMatch(text, /role|APP_|table|steps/i);
+          const editor = await routes.visualizationData.GET(
+            request('GET', url, { cookie }),
+            context({ id: daily }),
+          );
+          assert.equal(editor.status, 503);
+          const detail = String(((await editor.json()) as Json).error);
+          assert.match(detail, /Charts are off: their role/);
+          assert.doesNotMatch(detail, /Use steps/);
+          assert.ok(
+            log.mock.calls.some((call) =>
+              String(call.arguments[1]).includes('their role'),
+            ),
+          );
+        } finally {
+          log.mock.restore();
+          process.env.APP_CHARTS_DATABASE_URL = own;
+          await charts.closeChartsDb();
+        }
       });
 
       it('shows matching stored input rows for an ungrouped number and refuses stale chart settings', async () => {

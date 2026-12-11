@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { PoolClient } from "pg";
+
 import { HttpError, badRequest, notFound } from "../api/errors";
 import { seesEverything, seesPrivate, type Audience } from "../auth/audience";
 import type { Principal } from "../auth/session";
@@ -357,8 +359,11 @@ export async function updateDashboard(
   return updated;
 }
 
-export async function archiveDashboard(slug: string): Promise<void> {
-  const db = await appDb();
+export async function archiveDashboard(
+  slug: string,
+  within?: Pick<PoolClient, "query">,
+): Promise<void> {
+  const db = within ?? (await appDb());
   const { rowCount } = await db.query(
     `UPDATE dashboards SET archived_at = now() WHERE slug = $1 AND archived_at IS NULL`,
     [slug],

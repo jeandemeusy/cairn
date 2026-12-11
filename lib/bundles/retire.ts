@@ -1,6 +1,8 @@
 import 'server-only';
 
-import { appDb } from '../db/app';
+import type { PoolClient } from 'pg';
+
+import { appDb, transaction } from '../db/app';
 import { archiveQuery } from '../query/store';
 import { archiveDashboard, archiveVisualization } from '../viz/store';
 import { fragmentsNamed } from './format';
@@ -190,27 +192,35 @@ export async function planRetirement(
   return { archive: sort(archive), keep: sort(keep) };
 }
 
-/** Archives what `planRetirement` would; answers with what it did. */
+/**
+ * Archives what `planRetirement` would, all in one transaction, and answers
+ * with what it did. `within` runs in that same transaction once everything
+ * is archived, so something recorded there commits with the archiving or not
+ * at all.
+ */
 export async function retire(
   bundle: string,
   kept: Kept = {},
+  within?: (client: PoolClient, done: Retirement) => Promise<void>,
 ): Promise<Retirement> {
   const plan = await planRetirement(bundle, kept);
-  const db = await appDb();
-  // Dashboards first, then the charts on them, then the queries under those.
-  for (const item of plan.archive.filter((entry) => entry.kind === 'dashboard'))
-    await archiveDashboard(item.name);
-  for (const item of plan.archive.filter((entry) => entry.kind === 'chart')) {
-    const { rows } = await db.query<{ id: string }>(
-      `SELECT id FROM visualizations
-       WHERE (seed_key = $1 OR id::text = $1) AND bundle = $2 AND archived_at IS NULL`,
-      [item.name, bundle],
-    );
-    for (const row of rows) await archiveVisualization(row.id);
-  }
-  for (const item of plan.archive.filter(
-    (entry) => entry.kind === 'query' || entry.kind === 'fragment',
-  ))
-    await archiveQuery(item.name);
+  await transaction(async (client) => {
+    // Dashboards first, then the charts on them, then the queries under those.
+    for (const item of plan.archive.filter((entry) => entry.kind === 'dashboard'))
+      await archiveDashboard(item.name, client);
+    for (const item of plan.archive.filter((entry) => entry.kind === 'chart')) {
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT id FROM visualizations
+         WHERE (seed_key = $1 OR id::text = $1) AND bundle = $2 AND archived_at IS NULL`,
+        [item.name, bundle],
+      );
+      for (const row of rows) await archiveVisualization(row.id, client);
+    }
+    for (const item of plan.archive.filter(
+      (entry) => entry.kind === 'query' || entry.kind === 'fragment',
+    ))
+      await archiveQuery(item.name, client);
+    await within?.(client, plan);
+  });
   return plan;
 }

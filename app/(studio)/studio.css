@@ -8,9 +8,6 @@
 
 .studio {
   --sql-font-size: 13px;
-  --sql-keyword: var(--accent-2);
-  --sql-function: var(--accent-3);
-  --sql-number: var(--accent-3);
   --sql-string: var(--warn-ink);
   --sql-comment: var(--muted);
   --sql-placeholder-bg: var(--yellow);
@@ -6248,16 +6245,27 @@ a.settings-card {
 }
 
 .help-tip-button {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 22px;
   height: 22px;
+  min-block-size: 24px;
+  min-inline-size: 24px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
   background: none;
   color: var(--muted);
   cursor: pointer;
+}
+
+/* 24px at least, and 40px on a touch screen. */
+@media (pointer: coarse) {
+  .help-tip .help-tip-button {
+    min-block-size: 40px;
+    min-inline-size: 40px;
+  }
 }
 
 .help-tip-button:hover,

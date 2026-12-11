@@ -26,8 +26,22 @@ function budget(): number {
   return Number.isFinite(value) && value > 0 ? value : 300;
 }
 
+/**
+ * Requests this process built itself for a caller whose address it already
+ * counted (the /mcp endpoint's in-process reads). Membership is by object
+ * identity, so nothing a client sends, a header or otherwise, can put a
+ * request in it.
+ */
+const counted = new WeakSet<Request>();
+
+/** Says `request` stands for a call already counted against its address. */
+export function markCounted(request: Request): void {
+  counted.add(request);
+}
+
 /** Counts one request from the caller's address; 429 once over budget. */
 export function limitReader(request: Request): void {
+  if (counted.has(request)) return;
   const address = clientIp(request);
   if (address === 'unknown') return;
   limitKey(address);
