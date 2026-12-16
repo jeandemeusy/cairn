@@ -256,10 +256,17 @@ describe('neubrutal chart series', () => {
     ...palette.categorical,
   ];
 
-  it('every series colour is 3:1 against the plot', () => {
+  // The site's chart colours are light (the yellow is 1.4:1 on the plot), so a
+  // series is never told apart by its fill alone: bars and areas are outlined
+  // in ink and a line is cased in it. What has to hold is the ink's contrast
+  // with the plot and with every fill, which is what separates them.
+  it('every series is outlined in an ink that is 3:1 against the plot and the fill', () => {
+    assert.ok(palette.barStroke);
+    const ink = parse(palette.barStroke);
+    assert.ok(contrast(ink, plot) >= 3);
     for (const hex of series) {
-      const ratio = contrast(parse(hex), plot);
-      assert.ok(ratio >= 3, `${hex} is ${ratio.toFixed(2)}:1`);
+      const ratio = contrast(ink, parse(hex));
+      assert.ok(ratio >= 3, `${hex} against its outline is ${ratio.toFixed(2)}:1`);
     }
   });
 

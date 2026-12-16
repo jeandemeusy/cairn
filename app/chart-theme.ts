@@ -188,74 +188,75 @@ const EDITORIAL: Palette = {
  * holds both. Grid rules are thin, solid and ink-grey; nothing is a gradient.
  */
 const NEUBRUTAL: Palette = {
-  axis: { fill: '#0a0a0a', fontSize: 11, fontWeight: 700 },
-  grid: '#8a857b',
+  axis: { fill: '#000', fontSize: 12, fontWeight: 500 },
+  grid: 'rgb(128 128 128 / 0.5)',
   gridDash: '0',
-  cursor: { fill: 'rgb(10 10 10 / 0.08)' },
+  cursor: { fill: 'rgb(128 128 128 / 0.2)' },
   tooltip: {
     background: '#ffffff',
-    border: '3px solid #0a0a0a',
-    borderRadius: 0,
-    boxShadow: '4px 4px 0 #0a0a0a',
+    border: '2px solid #000',
+    borderRadius: 8,
+    boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
     fontSize: 12,
-    fontWeight: 700,
-    color: '#0a0a0a',
+    fontWeight: 500,
+    color: '#000',
   },
   addressTooltip: {
     background: '#ffffff',
-    border: '3px solid #0a0a0a',
-    borderRadius: 0,
-    boxShadow: '4px 4px 0 #0a0a0a',
+    border: '2px solid #000',
+    borderRadius: 8,
+    boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
     fontSize: 11,
-    fontWeight: 700,
-    color: '#0a0a0a',
+    fontWeight: 500,
+    color: '#000',
   },
 
-  ink: '#0a0a0a',
-  surface: '#ffffff',
-  muted: '#0a0a0a',
-  accent: '#2447f5',
-  accent2: '#e8590c',
-  accent3: '#0a8f5a',
-  seriesNeutral: '#8a4fff',
+  ink: '#000',
+  surface: '#dcebfe',
+  muted: '#000',
+  accent: '#5294ff',
+  accent2: '#ff4d50',
+  accent3: '#facc00',
+  seriesNeutral: '#7a83ff',
   seriesTotal: '#5f6672',
 
-  barStroke: '#0a0a0a',
+  barStroke: '#000',
   barStrokeWidth: 2,
   barRadius: [0, 0, 0, 0],
-  lineWidth: 4,
+  lineWidth: 3,
   areaOpacity: 1,
   areaGradient: false,
 
   faces: {
-    sans: '"Arial Black", "Helvetica Neue", Arial, sans-serif',
-    display: '"Arial Black", "Helvetica Neue", Arial, sans-serif',
+    sans: '"DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    display:
+      '"DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   },
 
   heatFrom: [255, 255, 255],
-  heatTo: [36, 71, 245],
+  heatTo: [82, 148, 255],
   rampColors: [
-    [36, 71, 245], // blue
+    [82, 148, 255], // chart-1 blue
+    [255, 77, 80], // chart-2 red
+    [250, 204, 0], // chart-3 yellow
+    [5, 225, 122], // chart-4 green
+    [122, 131, 255], // chart-5 violet
     [232, 89, 12], // orange
-    [10, 143, 90], // green
-    [209, 35, 122], // magenta
-    [138, 79, 255], // violet
-    [0, 137, 156], // teal
   ],
   categorical: [
-    '#2447f5',
-    '#e8590c',
-    '#0a8f5a',
+    '#5294ff',
+    '#ff4d50',
+    '#facc00',
+    '#05e17a',
     '#d1237a',
-    '#8a4fff',
     '#00899c',
+    '#7a83ff',
+    '#e8590c',
     '#a8700a',
-    '#c4001d',
     '#6a7d00',
     '#5f6672',
-    '#7a2e0e',
-    '#3b0f9e',
+    '#c084fc',
   ],
 };
 

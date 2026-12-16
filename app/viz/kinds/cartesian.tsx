@@ -489,12 +489,16 @@ export const Cartesian = memo(function Cartesian({
                 {...common}
                 stackId={stacked ? `area-${entry.axis}` : undefined}
                 type={options.step ? 'stepAfter' : 'monotone'}
-                stroke={entry.color}
+                stroke={palette.barStroke ?? entry.color}
                 fill={
                   gradient ? `url(#${gradientPrefix}-${index})` : entry.color
                 }
                 fillOpacity={gradient ? 1 : palette.areaOpacity}
-                strokeWidth={palette.lineWidth}
+                strokeWidth={
+                  palette.barStroke
+                    ? palette.barStrokeWidth
+                    : palette.lineWidth
+                }
                 dot={false}
                 activeDot={{ r: 4, strokeWidth: 0 }}
               >
