@@ -4,6 +4,8 @@
  * to every viewer.
  */
 
+import { MIN_DAY, isRealDay } from './range';
+
 const DAY = 86_400_000;
 const MONTHS = [
   'January',
@@ -24,19 +26,11 @@ export const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
 const pad = (value: number) => String(value).padStart(4, '0');
 
-export const MIN_DAY = '0001-01-01';
 export const MAX_DAY = '9999-12-31';
 
-/** A day within years 1 to 9999; anything else (junk, out of range) is bounded. */
+/** A real day within years 1 to 9999; anything else is bounded to the first. */
 function sound(day: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return MIN_DAY;
-  const time = Date.parse(`${day}T00:00:00Z`);
-  if (
-    !Number.isFinite(time) ||
-    new Date(time).toISOString().slice(0, 10) !== day
-  )
-    return MIN_DAY;
-  return clampDay(day, MIN_DAY, MAX_DAY);
+  return isRealDay(day) ? day : MIN_DAY;
 }
 
 function toDate(day: string): Date {

@@ -129,8 +129,11 @@ export function DateField({
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a popover under its field, not a modal <dialog>
           role="dialog"
           aria-labelledby={titleId}
+          // A click inside never moves focus, so the blur below only sees
+          // focus leaving for good (Tab, or a click elsewhere).
+          onMouseDown={(event) => event.preventDefault()}
           onBlur={(event) => {
-            // Tabbing out of the popover closes it.
+            // Closes only when focus leaves both the field and the popover.
             if (!anchor.current?.contains(event.relatedTarget as Node | null))
               setOpen(false);
           }}
