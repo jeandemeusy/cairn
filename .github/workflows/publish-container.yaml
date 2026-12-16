@@ -1,5 +1,7 @@
 name: Publish container
 
+# Never switch these to pull_request_target or workflow_run: both would run
+# a pull request's code with secrets and a writable token in scope.
 on:
   push:
     branches:
@@ -21,18 +23,26 @@ concurrency:
 env:
   IMAGE_NAME: ghcr.io/jeandemeusy/cairn
 
-# There is deliberately no Nix store cache here. Everything these jobs pull is
-# stock nixpkgs, already served by cache.nixos.org; the only paths this repo
-# builds are the cairn package and its npm-deps FOD, and both change on
-# almost every push. Uploading the closure to the Actions cache cost ~5 min a
-# run and saved nothing.
+# Nix store cache: the Cachix cache named by the repository variable
+# CACHIX_CACHE. Stock nixpkgs comes from cache.nixos.org; the cache holds what
+# this repo builds (the cairn package, its npm-deps FOD, the check
+# derivations). Jobs only pull from it, except on pushes to main and tags,
+# which also push. Only those runs enter the `cachix` environment, which
+# holds the secret CACHIX_AUTH_TOKEN and is restricted to main and v* tags in
+# the repository settings. Pull requests, manual runs and forks never get the
+# token. Without the variable the step is skipped and the jobs run uncached.
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Pushes to main and tags enter the environment that holds the Cachix
+    # token; every other run has no environment and so no secret of that name.
+    environment: ${{ github.event_name == 'push' && 'cachix' || '' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The flake's own nixConfig (substituters, trusted keys) is not
       # accepted: a change to flake.nix must not be able to point the build
@@ -40,8 +50,21 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
+      # Before the Cachix step: it fetches an unpinned prefetch-npm-deps, which
+      # must not run while the write token is on disk.
       - name: Verify Nix npm dependency hash
         run: sh scripts/check-npm-deps-hash.sh
+
+      - name: Use the Cachix binary cache
+        if: vars.CACHIX_CACHE != ''
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: ${{ vars.CACHIX_CACHE }}
+          # Empty outside the cachix environment, so the action only pulls.
+          authToken: ${{ github.event_name == 'push' && secrets.CACHIX_AUTH_TOKEN || '' }}
+          skipPush: ${{ github.event_name != 'push' }}
+          # Not the image tarball and its layers: the registry serves those.
+          pushFilter: '(\.tar\.gz$|-layer$)'
 
       # Type check, lint, the Nix formatting and the whole test suite, the
       # last against a PostgreSQL the check starts itself. The same command
@@ -54,9 +77,57 @@ jobs:
       - name: Audit production dependencies
         run: nix develop --command npm audit --omit=dev --audit-level=high
 
+  # Coverage runs the whole suite and its npm dev dependencies outside the Nix
+  # sandbox, with network access. It therefore has no environment, no Cachix
+  # write token and no Cachix daemon: it only reads from the cache. Nothing
+  # else needs it, so a failure here never blocks the image.
+  coverage:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      # Pull only: no authToken, so the action neither stores a token nor
+      # starts the push daemon.
+      - name: Use the Cachix binary cache
+        if: vars.CACHIX_CACHE != ''
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: ${{ vars.CACHIX_CACHE }}
+          skipPush: true
+
+      # The suite again under Node's built-in coverage, against the same
+      # throwaway PostgreSQL, so the integration suites count. The flake check
+      # cannot hand its lcov file out of the sandbox.
+      - name: Test coverage
+        run: nix develop --command sh scripts/with-test-db.sh npm run test:coverage
+
+      # Skipped when CODECOV_TOKEN is not available (forks, no token yet). The
+      # token is given to this step only, after the test step has run. The
+      # test step runs repo and dev dependency code as the same runner user,
+      # but the token only allows uploading coverage, so the impact of a leak
+      # is limited. A failed upload never fails the build.
+      - name: Upload coverage to Codecov
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        if: env.CODECOV_TOKEN != ''
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ env.CODECOV_TOKEN }}
+          files: coverage/lcov.info
+          fail_ci_if_error: false
+
   publish:
     needs: check
     runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'push' && 'cachix' || '' }}
     permissions:
       contents: read
       packages: write
@@ -69,12 +140,25 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The flake's own nixConfig (substituters, trusted keys) is not
       # accepted: a change to flake.nix must not be able to point the build
       # at another binary cache.
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Use the Cachix binary cache
+        if: vars.CACHIX_CACHE != ''
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: ${{ vars.CACHIX_CACHE }}
+          # Empty outside the cachix environment, so the action only pulls.
+          authToken: ${{ github.event_name == 'push' && secrets.CACHIX_AUTH_TOKEN || '' }}
+          skipPush: ${{ github.event_name != 'push' }}
+          # Not the image tarball and its layers: the registry serves those.
+          pushFilter: '(\.tar\.gz$|-layer$)'
 
       - name: Build the image
         run: nix build .#container --print-build-logs
