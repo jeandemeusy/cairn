@@ -171,6 +171,9 @@ export function VariableBar({
               key={variable.name}
               variable={variable}
               showLabel={variable.showLabel !== false}
+              allowCustom={(variable.options ?? []).every((option) =>
+                /^(\d{1,4}[hdwm]|all)$/.test(option),
+              )}
               value={value}
               onChange={(option) => onChange(variable.name, option)}
             />

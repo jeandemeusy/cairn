@@ -158,7 +158,10 @@ export function quote(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`;
 }
 
-/** How many days a range spans, or null for `all` and anything unreadable. */
+/**
+ * How many days a range spans, or null for `all` and anything unreadable.
+ * Throws a 400 for an absolute range that is invalid.
+ */
 export function rangeDays(value: unknown): number | null {
   const absolute = parseDateRange(value);
   if (absolute) return absolute.days;

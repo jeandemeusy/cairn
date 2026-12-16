@@ -21,6 +21,8 @@ export function utcDay(date: Date): string {
 function dayNumber(text: string, label: string): number {
   const time = Date.parse(`${text}T00:00:00Z`);
   // Date.parse rolls 2026-02-31 over to March, so compare the round trip.
+  if (text < '0001-01-01')
+    throw badRequest(`Range ${label} ${text} is before year 1`);
   if (!Number.isFinite(time) || utcDay(new Date(time)) !== text)
     throw badRequest(`Range ${label} ${text} is not a real date`);
   return time / DAY;

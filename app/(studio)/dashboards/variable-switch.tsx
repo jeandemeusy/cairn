@@ -19,16 +19,23 @@ export function VariableSwitch({
   value,
   onChange,
   showLabel = false,
+  allowCustom = false,
 }: {
   variable: Pick<DashboardVariable, 'label' | 'options' | 'labels' | 'type'>;
   value: string | undefined;
   onChange: (value: string) => void;
   showLabel?: boolean;
+  /** Offers a custom date range; only for time ranges on a dashboard. */
+  allowCustom?: boolean;
 }) {
   const custom = typeof value === 'string' ? CUSTOM.exec(value) : null;
   const [open, setOpen] = useState(false);
   const [today] = useState(() => utcDay(new Date()));
-  const editing = variable.type === 'range' && (open || custom !== null);
+  const editing =
+    allowCustom &&
+    variable.type === 'range' &&
+    (custom !== null ||
+      (open && !(variable.options ?? []).includes(value ?? '')));
   return (
     <fieldset
       className="network-switch"
@@ -52,7 +59,7 @@ export function VariableSwitch({
           {variable.labels?.[option] ?? (option === 'all' ? 'All' : option)}
         </button>
       ))}
-      {variable.type === 'range' && (
+      {allowCustom && variable.type === 'range' && (
         <button
           type="button"
           aria-pressed={editing}

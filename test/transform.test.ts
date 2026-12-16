@@ -244,6 +244,7 @@ describe('absolute date ranges', () => {
       '2026-13-01..',
       '2026-06-10..2026-06-01',
       '2026-06-16..',
+      '0000-01-01..2026-06-01',
       '2026-06-01..2026-06-16',
     ])
       assert.throws(() => parseDateRange(value, now), { status: 400 });
