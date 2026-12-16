@@ -251,6 +251,9 @@
 }
 
 .viz-table-pager button {
+  /* Previous and Next are the same size, whatever the words. */
+  min-width: 76px;
+  min-height: 28px;
   padding: 2px 8px;
   border: var(--control-border) solid var(--line);
   background: var(--surface);
@@ -309,13 +312,13 @@
 
 [data-style='neubrutal'] .chart-actions .tile-source {
   border-color: var(--ink);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   box-shadow: var(--shadow-sm);
 }
 
 [data-style='neubrutal'] .chart-actions .tile-source:active {
   box-shadow: none;
-  transform: translate(3px, 3px);
+  transform: var(--press);
 }
 
 /* Line, area and bar charts with a legend: the legend beside the plot when
@@ -425,8 +428,40 @@
 }
 
 [data-style='neubrutal'] .viz-legend i {
+  width: 12px;
+  height: 12px;
   border: 2px solid var(--ink);
-  border-radius: 0;
+  border-radius: 2px;
+}
+
+/* The chart tooltip is the site's: a white box, a 2px edge, an 8px corner and a
+   soft shadow rather than the hard one, with the label bold and values mono. */
+[data-style='neubrutal'] .viz-tip {
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+[data-style='neubrutal'] .viz-tip-label {
+  font-weight: 700;
+}
+
+[data-style='neubrutal'] .viz-tip li b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+[data-style='neubrutal'] .viz-tip li {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+}
+
+[data-style='neubrutal'] .viz-tip li i {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--ink);
 }
 
 /* Wide enough: the legend is a column on the right, as tall as the plot. */
@@ -678,6 +713,21 @@
   white-space: nowrap;
 }
 
+/* In this style a hidden tile is just the card with its label: no blurred
+   stand-in bars or figure behind it, only the plain background. */
+[data-style='neubrutal'] .tile-hidden-shape,
+[data-style='neubrutal'] .tile-hidden-figure > span[aria-hidden] {
+  display: none;
+}
+
+[data-style='neubrutal'] .tile-hidden-label,
+[data-style='neubrutal'] .tile-hidden-tag {
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-weight: 700;
+}
+
 /* The figure slot clips to its line; a blur needs room around it. */
 .chart-card.menu-mode.metric.private-tile > strong {
   overflow: visible;
@@ -833,4 +883,20 @@
 
 .viz-retry:hover {
   border-color: var(--line-strong);
+}
+
+/* A line has no fill to outline, so the stroke itself is cased in ink: the same
+   black edge the bars and areas have, which is also what keeps a light series
+   (the yellow) readable on the page. */
+[data-style='neubrutal'] .viz-cartesian .recharts-line-curve {
+  filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000)
+    drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000);
+}
+
+/* The header and the pinned first column must be opaque to cover what scrolls
+   under them, so they take the card's own colour, not the white surface. */
+[data-style='neubrutal'] .viz-table th,
+[data-style='neubrutal'] .viz-table.has-horizontal-overflow th:first-child,
+[data-style='neubrutal'] .viz-table.has-horizontal-overflow td:first-child {
+  background: var(--paper);
 }

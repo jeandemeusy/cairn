@@ -361,8 +361,8 @@
 }
 
 [data-style='neubrutal'] .sidebar {
-  border-right: 3px solid var(--ink);
-  background: var(--yellow);
+  border-right: 2px solid var(--ink);
+  background: var(--surface);
 }
 
 [data-style='neubrutal'] .nav-link,
@@ -371,15 +371,16 @@
   color: var(--ink);
 }
 
-[data-style='neubrutal'] .nav-link:hover,
-[data-style='neubrutal'] .nav-link[aria-current='page'] {
-  background: var(--surface);
+[data-style='neubrutal'] .nav-link:hover {
+  background: var(--paper);
 }
 
-/* The current page is inverted: ink fill, yellow text. */
+/* The current page is the main blue, outlined and casting its shadow. */
 [data-style='neubrutal'] .nav-link[aria-current='page'] {
-  background: var(--ink);
-  color: var(--yellow);
+  border: 2px solid var(--ink);
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-sm);
 }
 
 [data-style='neubrutal'] .nav-sections,
@@ -407,8 +408,8 @@
   }
 
   [data-style='neubrutal'] .mobile-bar {
-    border-bottom: 3px solid var(--ink);
-    background: var(--yellow);
+    border-bottom: 2px solid var(--ink);
+    background: var(--surface);
   }
 
   .mobile-menu {
@@ -514,6 +515,13 @@
   border-bottom: 1px solid var(--warn);
   color: var(--warn-ink);
   font-size: 13px;
+}
+
+[data-style='neubrutal'] .studio-banner {
+  background: var(--yellow);
+  border-bottom: 2px solid var(--ink);
+  color: var(--ink);
+  font-weight: 700;
 }
 
 /* Pages. */
@@ -852,6 +860,16 @@ textarea.studio-input {
 
 .list-controls .studio-input {
   max-width: 320px;
+}
+
+.list-controls > :is(.studio-input, .network-switch) {
+  box-sizing: border-box;
+  height: 32px;
+  min-height: 32px;
+}
+
+.list-controls > .studio-input {
+  padding-block: 0;
 }
 
 .list-controls .network-switch {
@@ -1691,6 +1709,17 @@ button.chip {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+/* The note field, the save button and the icon button beside it share a height. */
+.workbench-actions > :is(.studio-input, .studio-button, .studio-icon-button) {
+  box-sizing: border-box;
+  height: 32px;
+  min-height: 32px;
+}
+
+.workbench-actions > :is(.studio-input, .studio-button) {
+  padding-block: 0;
 }
 
 .note-input {
@@ -3979,6 +4008,9 @@ a.settings-card {
 
 /* The variables stay in reach while the dashboard scrolls under them. */
 .dashboard-vars {
+  --bar-inner: 27px;
+  --bar-outer: calc(var(--bar-inner) + 2 * (3px + var(--control-border)));
+
   position: sticky;
   top: 0;
   z-index: 10;
@@ -3992,12 +4024,101 @@ a.settings-card {
   box-shadow: 0 1px 0 var(--line);
 }
 
+/* The variable bar is a card of its own, not a band across the grid: it floats
+   at the top as you scroll, outlined and casting its shadow like a tile. */
+[data-style='neubrutal'] .dashboard-vars {
+  --bar-outer: var(--bar-inner);
+
+  top: 12px;
+  margin: 0 0 var(--grid-gap);
+  padding: 10px 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Text that sits straight on the graph paper is frosted, line by line: each
+   title and paragraph blurs the ruling behind its own box and no further. The
+   padding is cancelled by the margin, so the text does not move. It is any
+   heading or paragraph in the page area, however deep, except inside something
+   that is already a ground: a card, a menu, a dialog, a table, an alert. */
+[data-style='neubrutal']
+  .studio
+  main
+  :is(h1, h2, h3, p, small, .studio-muted, .guide-section li):not(
+    :is(
+        .studio-card,
+        .chart-card,
+        .item-card,
+        [class*='card'],
+        .menu,
+        .modal,
+        dialog,
+        .opt-panel,
+        .edit-bar,
+        .chart-picker,
+        .edit-drawer,
+        .color-pop,
+        .tile-menu-list,
+        .date-pop,
+        .studio-error,
+        .studio-warning,
+        .studio-banner,
+        .tile-hidden-label,
+        table,
+        button,
+        fieldset
+      )
+      *
+  ) {
+  width: fit-content;
+  max-width: 100%;
+  padding: 1px 6px;
+
+  /* Only the leading edge is pulled back. A trailing margin would cancel an
+     `auto` one, which is what pushes a header's buttons to the far side. */
+  margin-inline-start: -6px;
+  border-radius: var(--radius-control);
+  background: rgb(255 255 255 / 0.55);
+  backdrop-filter: blur(2px);
+}
+
+[data-style='neubrutal'] .guide-toc,
+[data-style='neubrutal'] .guide-table,
+[data-style='neubrutal']
+  .studio
+  main
+  table:not(
+    :is(
+        .studio-card,
+        .chart-card,
+        .item-card,
+        [class*='card'],
+        .menu,
+        .modal,
+        dialog,
+        .opt-panel,
+        .edit-drawer
+      )
+      *
+  ) {
+  border-radius: var(--radius-control);
+  background: rgb(255 255 255 / 0.55);
+  backdrop-filter: blur(2px);
+}
+
+[data-style='neubrutal'] .dashboard-text-tile.is-card {
+  background: var(--paper);
+}
+
 .dashboard-vars:empty {
   display: none;
 }
 
 @media (width <= 900px) {
-  .dashboard-vars {
+  .dashboard-vars,
+  [data-style='neubrutal'] .dashboard-vars {
     top: 52px;
   }
 }
@@ -4050,6 +4171,40 @@ a.settings-card {
   background: var(--yellow);
   color: #171717;
   font-size: 12px;
+}
+
+/* The bar's controls share one outer height. The buttons inside a segmented
+   pill are 27px, and the pill's own padding and rule make the box round them
+   taller in this style; everything that stands alone (the chip, a field, the
+   views menu) takes the pill's outer height so the row sits on one line. */
+.dashboard-vars .network-switch button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  height: var(--bar-inner);
+  min-height: var(--bar-inner);
+  padding-block: 0;
+}
+
+.dashboard-vars .var-chip,
+.dashboard-vars .studio-button,
+.dashboard-vars .var-input :is(input, select) {
+  box-sizing: border-box;
+  height: var(--bar-outer);
+  min-height: var(--bar-outer);
+  padding-block: 0;
+}
+
+.dashboard-vars .studio-button {
+  display: inline-flex;
+  align-items: center;
+}
+
+[data-style='neubrutal'] .var-chip {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+  font-weight: 700;
 }
 
 .var-chip button {
@@ -4643,9 +4798,20 @@ a.settings-card {
 
 [data-style='neubrutal'] .menu,
 [data-style='neubrutal'] .color-pop {
-  border: 3px solid var(--ink);
-  border-radius: 0;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-control);
   box-shadow: var(--shadow-md);
+}
+
+[data-style='neubrutal'] .menu > button {
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+}
+
+[data-style='neubrutal'] .menu > button:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 [data-style='neubrutal'] .chip,
@@ -4653,12 +4819,12 @@ a.settings-card {
 [data-style='neubrutal'] .segmented button,
 [data-style='neubrutal'] .result-tabs button,
 [data-style='neubrutal'] .card-tools .tool {
-  border-radius: 0;
+  border-radius: var(--radius-control);
 }
 
 [data-style='neubrutal'] .opt-panel {
-  border: 3px solid var(--ink);
-  border-radius: 0;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-control);
 }
 
 /* A number tile follows its widget's height, as a chart's plot does: the
@@ -5142,6 +5308,13 @@ a.settings-card {
   position: relative;
 }
 
+/* Room for the 4px shadow a tile casts, plus air. The row gap is read back by
+   the dashboard view to size its rows, so it is set here and nowhere else. */
+[data-style='neubrutal'] .grid-frame {
+  --grid-gap: 16px;
+  --grid-row-gap: 16px;
+}
+
 .grid-guides {
   position: absolute;
   inset: 0;
@@ -5595,36 +5768,36 @@ a.settings-card {
 [data-style='neubrutal'] .edit-bar,
 [data-style='neubrutal'] .chart-picker,
 [data-style='neubrutal'] .edit-drawer {
-  border: 3px solid var(--ink);
-  border-radius: 0;
-  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-control);
+  background: var(--paper);
   box-shadow: var(--shadow-lg);
   backdrop-filter: none;
 }
 
 [data-style='neubrutal'] .tile-toolbar {
   border: 2px solid var(--ink);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   box-shadow: var(--shadow-sm);
 }
 
 [data-style='neubrutal'] .edit-bar-button,
 [data-style='neubrutal'] .edit-bar-save,
 [data-style='neubrutal'] .tile-tool {
-  border-radius: 0;
+  border-radius: var(--radius-control);
 }
 
 [data-style='neubrutal'] .edit-bar-save {
-  background: var(--ink);
-  color: var(--yellow);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 [data-style='neubrutal'] .add-tile {
-  border: 3px dashed var(--ink);
+  border: 2px dashed var(--ink);
 }
 
 [data-style='neubrutal'] .dashboard-cell.editing.selected {
-  outline: 3px solid var(--ink);
+  outline: 2px solid var(--ink);
 }
 
 /* A narrow page: the bar keeps its icons and drops their words. Eleven
@@ -5978,7 +6151,7 @@ a.settings-card {
 }
 
 [data-style='neubrutal'] .search-item[aria-selected='true'] {
-  background: var(--yellow);
+  background: var(--primary);
   outline: var(--control-border) solid var(--ink);
 }
 
@@ -6209,7 +6382,7 @@ a.settings-card {
 }
 
 [data-style='neubrutal'] .lineage-node[aria-pressed='true'] {
-  background: var(--yellow);
+  background: var(--primary);
   color: var(--ink);
   box-shadow: var(--focus-ring);
 }
@@ -6997,6 +7170,20 @@ a.settings-card {
   margin-right: auto;
 }
 
+/* The window pill and the two buttons beside it stand the same height. */
+.run-times-head .segmented,
+.run-times-head .studio-button {
+  box-sizing: border-box;
+  height: 28px;
+  min-height: 28px;
+}
+
+.run-times-head .studio-button {
+  display: inline-flex;
+  align-items: center;
+  padding-block: 0;
+}
+
 .run-times-card {
   display: grid;
   gap: 10px;
@@ -7522,14 +7709,7 @@ a.settings-card {
 [data-style='neubrutal'] .studio-field textarea,
 [data-style='neubrutal'] .studio-input {
   border-color: var(--ink);
-  box-shadow: var(--shadow-sm);
   transition: none;
-}
-
-[data-style='neubrutal'] .studio-field input:hover:not(:disabled, :focus),
-[data-style='neubrutal'] .studio-field select:hover:not(:disabled, :focus),
-[data-style='neubrutal'] .studio-input:hover:not(:disabled, :focus) {
-  background: var(--surface-alt);
 }
 
 [data-style='neubrutal'] .studio-field input:focus,
@@ -7542,38 +7722,73 @@ a.settings-card {
 
 /* A field's label is a small bold capital, like a stamp on a form. */
 [data-style='neubrutal'] .studio-field {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 700;
 }
 
-[data-style='neubrutal'] .studio input[type='checkbox'],
-[data-style='neubrutal'] .studio input[type='radio'] {
-  accent-color: var(--primary);
+/* Checkbox and radio are drawn, as the site's are: a 2px ink box that fills with
+   the main blue and a black mark, and a round one with a black dot. */
+[data-style='neubrutal'] input[type='checkbox'],
+[data-style='neubrutal'] input[type='radio'] {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+[data-style='neubrutal'] input[type='radio'] {
+  border-radius: 50%;
+}
+
+[data-style='neubrutal'] input[type='checkbox']:checked {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='square'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5'/%3E%3C/svg%3E")
+    center / 100% no-repeat,
+    var(--primary);
+}
+
+[data-style='neubrutal'] input[type='radio']:checked {
+  background: radial-gradient(circle, var(--ink) 0 3px, var(--primary) 3.5px);
+}
+
+[data-style='neubrutal'] input[type='checkbox']:focus-visible,
+[data-style='neubrutal'] input[type='radio']:focus-visible {
+  outline: 0;
+  box-shadow: var(--focus-ring);
+}
+
+[data-style='neubrutal'] input[type='checkbox']:disabled,
+[data-style='neubrutal'] input[type='radio']:disabled {
+  border-style: dashed;
+  background: var(--hatch), var(--surface);
+  cursor: default;
 }
 
 /* Page titles: the oversized, tight headline. */
 [data-style='neubrutal'] .studio h1 {
-  font-size: 40px;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  text-transform: uppercase;
+  font-size: 36px;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 
 [data-style='neubrutal'] .studio h2,
 [data-style='neubrutal'] .item-card h3,
 [data-style='neubrutal'] .settings-card-title {
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 
 [data-style='neubrutal'] .nav-link[aria-current='page'] svg {
-  color: var(--yellow);
+  color: var(--on-primary);
 }
 
 [data-style='neubrutal'] .nav-link:hover:not([aria-current='page']) {
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  background: var(--paper);
 }
 
 /* Cards in a list move like a control when they are links to something. */
@@ -7585,8 +7800,8 @@ a.settings-card {
 
 [data-style='neubrutal'] .item-card:hover,
 [data-style='neubrutal'] .item-card:focus-within {
-  box-shadow: var(--shadow-xl);
-  transform: translate(-2px, -2px);
+  box-shadow: none;
+  transform: var(--lift);
 }
 
 /* Segments, tabs and chips: the selected one is inverted, the hovered one yellow. */
@@ -7612,7 +7827,7 @@ a.settings-card {
 [data-style='neubrutal'] .tile-tool:hover,
 [data-style='neubrutal'] .studio-icon-button:hover:not(:disabled),
 [data-style='neubrutal'] button.chip:hover {
-  background: var(--yellow);
+  background: var(--paper);
   color: var(--ink);
 }
 
@@ -7623,8 +7838,8 @@ a.settings-card {
 [data-style='neubrutal'] .studio-icon-button[aria-pressed='true'],
 [data-style='neubrutal'] .tile-tool[aria-pressed='true'] {
   border-color: var(--ink);
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--primary);
+  color: var(--on-primary);
   box-shadow: none;
   outline: 0;
 }
@@ -7643,9 +7858,7 @@ a.settings-card {
   border: var(--control-border) solid var(--ink);
   background: var(--surface);
   color: var(--ink);
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 700;
 }
 
 [data-style='neubrutal'] .badge.ready,
@@ -7668,13 +7881,26 @@ a.settings-card {
 
 [data-style='neubrutal'] .studio-error,
 [data-style='neubrutal'] .studio-warning {
-  border: 3px solid var(--ink);
+  border: 2px solid var(--ink);
   box-shadow: var(--shadow-md);
   color: var(--ink);
 }
 
 [data-style='neubrutal'] .studio-error {
-  background: var(--danger);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+[data-style='neubrutal'] .studio-error small {
+  color: var(--on-ink);
+}
+
+/* Containers draw in the page blue, as the site's cards and menus do. */
+[data-style='neubrutal'] .studio-card,
+[data-style='neubrutal'] .item-card,
+[data-style='neubrutal'] .menu,
+[data-style='neubrutal'] .color-pop {
+  background: var(--paper);
 }
 
 [data-style='neubrutal'] .studio-warning {
@@ -7684,11 +7910,9 @@ a.settings-card {
 /* A table is ruled in ink: a heavy rule under the header, hairlines (2px here)
    between rows, and the hovered row in flat yellow. */
 [data-style='neubrutal'] .results-table th {
-  border-bottom: 3px solid var(--ink);
-  background: var(--yellow);
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  border-bottom: 2px solid var(--ink);
+  background: transparent;
+  font-weight: 700;
 }
 
 [data-style='neubrutal'] .results-table td {
@@ -7696,12 +7920,12 @@ a.settings-card {
 }
 
 [data-style='neubrutal'] .results-table tbody tr:hover td {
-  background: var(--surface-alt);
+  background: var(--surface);
 }
 
 /* Card heads are a ruled band, not a hairline. */
 [data-style='neubrutal'] .card-head {
-  border-bottom: 3px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
 }
 
 .stored-filter {
@@ -8434,6 +8658,23 @@ a.settings-card {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted-2);
+}
+
+/* The two fields and the button stand the same height, on one baseline. */
+.token-row .studio-input,
+.token-row > .studio-button {
+  box-sizing: border-box;
+  height: 34px;
+  min-height: 34px;
+}
+
+.token-row .studio-input {
+  padding-block: 0;
+}
+
+.token-row > .studio-button {
+  align-items: center;
+  padding-block: 0;
 }
 
 .token-row > .token-field:first-child {

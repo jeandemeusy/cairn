@@ -1,3 +1,13 @@
+/* DM Sans, the face neobrutalism.dev is set in. One variable file, Latin only,
+   served from the app so a page never waits on another host. */
+@font-face {
+  font-family: 'DM Sans';
+  src: url('./fonts/dm-sans-latin.woff2') format('woff2');
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
 :where(a, button, [tabindex]):focus-visible {
   outline: 2px solid var(--warn-ink);
   outline-offset: 2px;
@@ -382,13 +392,29 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+/* The tile's footer controls share one height: the freshness badge, the filter
+   box and the two icon buttons all stand 22px tall on one line. */
+.tile-fresh,
+.tile-search,
+.tile-expand,
+.tile-menu > button {
+  box-sizing: border-box;
+  height: 22px;
+  line-height: 1;
+}
+
+.tile-expand,
+.tile-menu > button {
+  width: 22px;
+}
+
 .tile-search {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
   border: var(--control-border) solid var(--input-border);
-  padding: 6px 11px;
+  padding: 0 11px;
   color: var(--muted);
 }
 
@@ -1218,59 +1244,57 @@ html:has(dialog[open]) {
 
 /*
  * ---------------------------------------------------------------------------
- * Neubrutalism.
+ * Neubrutalism, as neobrutalism.dev draws it.
  *
- * The concept: a printed poster, not a softened editorial page. Six rules, and
- * every rule below this comment is one of them.
+ * Six rules, and every rule below this comment is one of them.
  *
- *  1. Ink. One black at one of two weights: 3px round anything that holds
- *     content (tiles, panels, menus, the dialog at 4px), 2px round anything
- *     you act on (buttons, inputs, chips, tabs).
- *  2. Offset, never blur. Depth is a solid shadow of the same ink, in four
- *     sizes (--shadow-sm .. --shadow-xl). A control lifts one pixel towards the
- *     light on hover and is pressed flat into its shadow on :active, so the
- *     feedback is position, which reads in black and white.
- *  3. Flat fills from a small palette: cream paper, white surface, ink, one
- *     primary (electric blue, the main action), yellow (highlight, hover,
- *     the sidebar), pink and mint as accents, and red, orange, mint for
- *     danger, warning and ok. No greys for surfaces, no tints, no gradients.
- *  4. Square. Every radius is 0; only status dots are circles.
- *  5. Type with weight. Titles are Arial Black, set oversized and tight;
- *     reading text drops back to a plain sans; data (cells, code, times) is
- *     mono. Field labels are small bold capitals.
- *  6. States that survive greyscale. Hover is a yellow fill and a lift,
- *     selected is inverted (ink fill, light text), disabled is hatched with a
- *     dashed edge, focus is a thick two-colour ring offset from the box.
+ *  1. Ink. One black, one weight: a 2px border round everything, content and
+ *     controls alike, with a 5px corner.
+ *  2. Offset, never blur. Depth is one solid 4px shadow of the same ink. A
+ *     control (and a card that is a link) moves into its shadow on hover and
+ *     press: the shadow is gone and the box sits where it was, so the feedback
+ *     is position, which reads in black and white.
+ *  3. Flat fills from a small palette: pale blue cards on a white page, black
+ *     ink, one main blue for the main action and the selected state, yellow,
+ *     pink and mint as accents, and red, orange, mint for danger, warning and
+ *     ok. No tints, no gradients.
+ *  4. A graph-paper page: a grey ruled grid on white, behind every
+ *     box, so the cast shadows have something to fall across.
+ *  5. Type with weight. 500 for reading text, 700 for titles, labels and
+ *     buttons, in one friendly sans; data (cells, code, times) is mono.
+ *  6. States that survive greyscale. Hover moves the box, selected is inverted
+ *     (ink fill, light text), disabled is hatched with a dashed edge, focus is
+ *     a thick ink ring offset from the box.
  *
  * Most of this block is token values: the page already reads its appearance
  * from those. The rules after it are only for the places where the shape, not
  * the colour, differs. The chart colours live in `PALETTES.neubrutal` in
  * `app/chart-theme.ts`; recharts takes no cascade, so the two are kept in step
- * by hand. The chart series are deeper than the UI accents on purpose: a
- * yellow line on white is 1.4:1, and a series needs 3:1 against the plot.
+ * by hand. The chart series are deeper than the main blue on purpose: a
+ * series needs 3:1 against the plot, and the main blue is 2.8:1 on white.
  * ---------------------------------------------------------------------------
  */
 [data-style='neubrutal'] {
-  --paper: #f6efe0;
+  --paper: #dcebfe;
   --surface: #fff;
-  --surface-alt: #fff0a8;
+  --surface-alt: #dcebfe;
   --surface-veil: rgb(255 255 255 / 0.88);
   --on-ink: #fff;
 
   /* The one primary: the main action and the selected state's accent. */
-  --primary: #2447f5;
-  --on-primary: #fff;
+  --primary: #5294ff;
+  --on-primary: #000;
 
   /* Text: one black, and a dark warm grey only where a second level is needed. */
-  --ink: #0a0a0a;
-  --ink-soft: #0a0a0a;
-  --muted: #3d3a36;
-  --muted-2: #0a0a0a;
-  --muted-3: #3d3a36;
-  --footer-muted: #3d3a36;
+  --ink: #000;
+  --ink-soft: #000;
+  --muted: #2b2b2b;
+  --muted-2: #000;
+  --muted-3: #2b2b2b;
+  --footer-muted: #2b2b2b;
 
   /* Accents: highlight yellow, then pink and mint. */
-  --yellow: #ffd800;
+  --yellow: #facc00;
   --accent-2: #ff4d6d;
   --accent-3: #00d4aa;
   --sql-keyword: #bf3a52;
@@ -1278,61 +1302,68 @@ html:has(dialog[open]) {
   --sql-number: #007f66;
 
   /* Every rule is the same black. */
-  --line: #0a0a0a;
-  --line-soft: #0a0a0a;
-  --line-strong: #0a0a0a;
-  --input-border: #0a0a0a;
+  --line: #000;
+  --line-soft: #000;
+  --line-strong: #000;
+  --input-border: #000;
   --swatch-unknown: #fff;
 
   /* Rules over the accent band, which here are the same black as the rest. */
-  --rule-strong: #0a0a0a;
-  --rule: #0a0a0a;
-  --rule-soft: #0a0a0a;
-  --rule-text: rgb(10 10 10 / 0.45);
+  --rule-strong: #000;
+  --rule: #000;
+  --rule-soft: #000;
+  --rule-text: rgb(0 0 0 / 0.45);
 
   /* States. */
   --ok: #00d4aa;
   --ok-halo: rgb(0 212 170 / 0.25);
   --warn: #ff8a00;
   --warn-halo: rgb(255 138 0 / 0.25);
-  --warn-ink: #0a0a0a;
+  --warn-ink: #000;
   --danger: #ff4d6d;
   --danger-ink: #b0102e;
-  --overlay: rgb(10 10 10 / 0.55);
+  --overlay: rgb(0 0 0 / 0.8);
 
-  /* Faces: one heavy sans for everything large, mono for data. */
-  --font-sans: 'Arial Black', 'Helvetica Neue', 'Arial', sans-serif;
-  --font-display: 'Arial Black', 'Helvetica Neue', 'Arial', sans-serif;
-  --display-weight: 900;
-  --tile-title-size: 24px;
+  /* Faces: one friendly sans at 500, 700 for titles, mono for data. */
+  --font-sans:
+    'DM Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', roboto,
+    'Helvetica Neue', arial, sans-serif;
+  --font-display: var(--font-sans);
+  --display-weight: 700;
+  --tile-title-size: 20px;
 
-  /* Shape: outlined, square, and casting a solid shadow. */
-  --tile-border: 3px;
+  /* Shape: outlined, softly cornered, and casting a solid shadow. */
+  --tile-border: 2px;
   --tile-border-color: var(--ink);
-  --tile-radius: 0px;
+  --tile-radius: 5px;
   --control-border: 2px;
-  --radius: 0px;
-  --radius-pill: 0px;
-  --radius-control: 0px;
-  --radius-card: 0px;
+  --radius: 5px;
+  --radius-pill: 5px;
+  --radius-control: 5px;
+  --radius-card: 5px;
 
-  /* The offset shadows, small to large, and the two moves a control makes:
-     toward the light on hover, into its own shadow on press (the press is
-     the sm offset, so the box lands exactly where the shadow was). */
-  --shadow-sm: 3px 3px 0 var(--ink);
+  /* One 4px offset shadow. A control hovers and presses into it: it moves by
+     the shadow's own offset and the shadow goes, so the box lands exactly
+     where the shadow was. */
+  --shadow-sm: 4px 4px 0 var(--ink);
   --shadow-md: 4px 4px 0 var(--ink);
-  --shadow-lg: 6px 6px 0 var(--ink);
-  --shadow-xl: 10px 10px 0 var(--ink);
+  --shadow-lg: 4px 4px 0 var(--ink);
+  --shadow-xl: 6px 6px 0 var(--ink);
   --tile-shadow: var(--shadow-lg);
   --shadow-pop: var(--shadow-lg);
-  --lift: translate(-1px, -1px);
-  --press: translate(3px, 3px);
+  --lift: translate(4px, 4px);
+  --press: translate(4px, 4px);
 
-  /* Hover and selected rows are a flat yellow; focus is a paper gap then a
-     blue band, drawn with two solid shadows so it has no blur at all. */
-  --hover: var(--yellow);
-  --pressed: var(--yellow);
-  --focus-ring: 0 0 0 2px var(--paper), 0 0 0 5px var(--primary);
+  /* Hover is a wash of the page blue and selected is the main blue; focus is a paper gap then an
+     ink band, drawn with two solid shadows so it has no blur at all. */
+  --hover: var(--paper);
+  --pressed: var(--primary);
+  --focus-ring: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink);
+
+  /* The graph paper behind the page, as on the site: 80px squares ruled in
+     grey on white. The blue is for the cards that sit on it. */
+  --grid-line: rgb(0 0 0 / 0.2);
+  --grid-size: 80px;
 
   /* Disabled: a hatch over the fill, readable with no colour at all. */
   --hatch: repeating-linear-gradient(
@@ -1345,18 +1376,25 @@ html:has(dialog[open]) {
   --grid-gap: 18px;
 }
 
+[data-style='neubrutal'] body,
+[data-style='neubrutal'] .studio {
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+}
+
 /*
- * The body copy is set in the same heavy sans as the headings, which at running
- * sizes is unreadable. So the face is heavy only where it is large — headings,
- * figures, labels — and everything that is read as a sentence drops back to a
- * normal sans at a normal weight. Data is mono: cells, code, times, and the
- * small facts that sit under a title.
+ * Reading text is 500 and anything that names something is 700, in the one
+ * sans. Data is mono: cells, code, times, and the small facts that sit under a
+ * title.
  */
 [data-style='neubrutal'] body,
 [data-style='neubrutal'] p,
 [data-style='neubrutal'] input {
-  font-family: Arial, Helvetica, sans-serif;
-  font-weight: 400;
+  font-family: var(--font-sans);
+  font-weight: 500;
 }
 
 [data-style='neubrutal'] td,
@@ -1365,23 +1403,18 @@ html:has(dialog[open]) {
 [data-style='neubrutal'] .tile-subtitle,
 [data-style='neubrutal'] .tile-fresh {
   font-family: var(--font-mono);
-  font-weight: 400;
+  font-weight: 500;
 }
 
-/* Titles: oversized, heavy and set tight, so they read as a poster's headline. */
+/* Titles: bold and set slightly tight. */
 [data-style='neubrutal'] .metric > strong,
 [data-style='neubrutal'] .metric strong,
 [data-style='neubrutal'] .modal-number strong,
 [data-style='neubrutal'] .section h2,
 [data-style='neubrutal'] .chart-title h3,
 [data-style='neubrutal'] .modal-head h2 {
-  letter-spacing: -0.04em;
-  line-height: 1.02;
-}
-
-[data-style='neubrutal'] .section h2,
-[data-style='neubrutal'] .chart-title h3 {
-  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 
 /*
@@ -1399,12 +1432,12 @@ html:has(dialog[open]) {
 [data-style='neubrutal'] .chart-actions .tile-source,
 [data-style='neubrutal'] .studio-button {
   border: var(--control-border) solid var(--ink);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   box-shadow: var(--shadow-sm);
-  font-weight: 800;
+  font-weight: 700;
   transition:
-    transform 80ms linear,
-    box-shadow 80ms linear;
+    transform 100ms ease,
+    box-shadow 100ms ease;
 }
 
 [data-style='neubrutal'] .style-switch button:hover:not(:disabled),
@@ -1413,8 +1446,7 @@ html:has(dialog[open]) {
 [data-style='neubrutal'] .modal-head button:hover:not(:disabled),
 [data-style='neubrutal'] .chart-actions .tile-source:hover:not(:disabled),
 [data-style='neubrutal'] .studio-button:hover:not(:disabled) {
-  background: var(--yellow);
-  box-shadow: var(--shadow-md);
+  box-shadow: none;
   transform: var(--lift);
 }
 
@@ -1435,8 +1467,8 @@ html:has(dialog[open]) {
 }
 
 [data-style='neubrutal'] .studio-button.primary:hover:not(:disabled) {
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 [data-style='neubrutal'] .studio-button.danger,
@@ -1447,7 +1479,7 @@ html:has(dialog[open]) {
 
 [data-style='neubrutal'] .studio-button.danger:hover:not(:disabled),
 [data-style='neubrutal'] .studio-button.cancel-run:hover:not(:disabled) {
-  background: var(--surface);
+  background: var(--danger);
 }
 
 /* Disabled: hatched with a dashed edge and no shadow, so it reads with no colour. */
@@ -1488,15 +1520,12 @@ html:has(dialog[open]) {
   color: var(--ink);
 }
 
-[data-style='neubrutal'] .chart-actions button:hover {
-  background: var(--yellow);
-}
 
 /* A table header is a band, and the rows under it are ruled, not tinted. */
 
 [data-style='neubrutal'] .swatch {
   border: 2px solid var(--ink);
-  border-radius: 0;
+  border-radius: 2px;
 }
 
 /*
@@ -1520,25 +1549,25 @@ html:has(dialog[open]) {
 
 /* The dialog is the loudest box on the page, so it casts the longest shadow. */
 [data-style='neubrutal'] .modal {
-  border: 4px solid var(--ink);
-  border-radius: 0;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-xl);
 }
 
 [data-style='neubrutal'] .skip-link {
-  border: 3px solid var(--ink);
+  border: 2px solid var(--ink);
   box-shadow: var(--shadow-sm);
 }
 
 /*
- * Focus is the loudest thing on the page: a 3px blue band standing 3px off the
- * box, which holds against the yellow sidebar as well as the cream page. Fields
- * draw the same band with --focus-ring, a paper gap and then the blue.
+ * Focus is the loudest thing on the page: a 2px ink band standing 3px off the
+ * box, which holds against the blue page and the white surface alike. Fields
+ * draw the same band with --focus-ring, a paper gap and then the ink.
  */
 [data-style='neubrutal'] :where(a, button, [tabindex]):focus-visible {
-  outline: 3px solid var(--primary);
+  outline: 2px solid var(--ink);
   outline-offset: 3px;
-  border-radius: 0;
+  border-radius: var(--radius-control);
 }
 
 /*
@@ -1726,8 +1755,6 @@ html:has(dialog[open]) {
 
 .tile-expand {
   display: grid;
-  width: 28px;
-  height: 28px;
   place-items: center;
   padding: 0;
   border: 0;
@@ -1745,7 +1772,7 @@ html:has(dialog[open]) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 0 8px;
   border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 500;
@@ -1774,8 +1801,6 @@ html:has(dialog[open]) {
 .tile-menu > button {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 28px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-control);
@@ -1830,15 +1855,50 @@ html:has(dialog[open]) {
   color: var(--muted);
 }
 
+/* A status label is not a button: outlined, flat, and quiet enough to leave the
+   menu beside it its room. */
+[data-style='neubrutal'] .tile-flag {
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+/*
+ * Containers draw in the page blue, as the site's cards, dialogs, menus and
+ * popovers do (bg-background); the white is for what you type into and what
+ * floats as a tooltip (bg-secondary-background).
+ */
+[data-style='neubrutal'] .chart-card,
+[data-style='neubrutal'] .modal,
+[data-style='neubrutal'] .tile-menu-list,
+[data-style='neubrutal'] .network-switch .date-pop {
+  background: var(--paper);
+}
+
+/* A menu row lights up in the main blue with an ink edge, as the site's do. */
+[data-style='neubrutal'] .tile-menu-list > a,
+[data-style='neubrutal'] .tile-menu-list > button {
+  border: 2px solid transparent;
+}
+
+[data-style='neubrutal'] .tile-menu-list > a:hover,
+[data-style='neubrutal'] .tile-menu-list > button:hover {
+  border-color: var(--ink);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
 [data-style='neubrutal'] .tile-menu-list {
-  border: 3px solid var(--ink);
-  border-radius: 0;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-control);
   box-shadow: var(--shadow-md);
 }
 
 [data-style='neubrutal'] .tile-fresh {
   border: 2px solid var(--ink);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   font-weight: 700;
 }
 
@@ -1853,6 +1913,11 @@ html:has(dialog[open]) {
 
 [data-style='neubrutal'] .style-switch {
   gap: 0;
+
+  /* The two halves are one control with one fixed shadow. Nothing moves: a
+     hover only washes the half under the pointer, as the site's tabs do. */
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-sm);
 }
 
 [data-style='neubrutal'] .network-switch button,
@@ -1863,14 +1928,34 @@ html:has(dialog[open]) {
 }
 
 [data-style='neubrutal'] .network-switch button.active {
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 [data-style='neubrutal'] .style-switch button.active {
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--primary);
+  color: var(--on-primary);
   box-shadow: none;
+}
+
+[data-style='neubrutal'] .style-switch button,
+[data-style='neubrutal'] .style-switch button:is(:hover, :active):not(:disabled) {
+  box-shadow: none;
+  transform: none;
+}
+
+[data-style='neubrutal'] .style-switch button:hover:not(:disabled, .active) {
+  background: var(--paper);
+}
+
+[data-style='neubrutal'] .style-switch button:not(:first-child) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+[data-style='neubrutal'] .style-switch button:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 /* A tile busy in the background: its age gives way to what it is doing, and
