@@ -104,6 +104,12 @@ export function DateField({
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
+        onKeyDown={(event) => {
+          if (open && event.key === 'Escape') {
+            event.preventDefault();
+            close(true);
+          }
+        }}
         onClick={() => {
           if (open) return close(false);
           setCursor(clampDay(value || today, min, max));
@@ -123,6 +129,11 @@ export function DateField({
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a popover under its field, not a modal <dialog>
           role="dialog"
           aria-labelledby={titleId}
+          onBlur={(event) => {
+            // Tabbing out of the popover closes it.
+            if (!anchor.current?.contains(event.relatedTarget as Node | null))
+              setOpen(false);
+          }}
           onKeyDown={(event) => {
             const step: Record<string, () => void> = {
               ArrowLeft: () => move(addDays(cursor, -1)),
@@ -180,15 +191,16 @@ export function DateField({
             <tbody ref={grid}>
               {weeks.map((week) => (
                 <tr key={week[0].day}>
-                  {week.map(({ day, inMonth }) => {
+                  {week.map(({ day, inMonth }, column) => {
                     const disabled = isDisabled(day, min, max);
                     const selected = day === selectedDay;
                     const inSpan =
                       span !== undefined && day >= span.from && day <= span.to;
                     return (
-                      <td key={day} aria-selected={selected}>
+                      <td key={`${day}-${column}`}>
                         <button
                           type="button"
+                          aria-pressed={selected}
                           aria-disabled={disabled}
                           aria-label={formatDay(day)}
                           aria-current={day === today ? 'date' : undefined}
