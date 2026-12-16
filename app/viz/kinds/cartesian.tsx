@@ -236,6 +236,7 @@ export const Cartesian = memo(function Cartesian({
   rows,
   height,
   title,
+  rangeEnd,
   onSelect,
 }: VisualizationProps) {
   const palette = usePalette();
@@ -244,8 +245,8 @@ export const Cartesian = memo(function Cartesian({
     type === 'line' || type === 'area' ? type : 'bar'
   ) as SeriesMark;
   const shaped = useMemo(
-    () => pivot(columns, rows, encoding, options, palette, fallback),
-    [columns, rows, encoding, options, palette, fallback],
+    () => pivot(columns, rows, encoding, options, palette, fallback, rangeEnd),
+    [columns, rows, encoding, options, palette, fallback, rangeEnd],
   );
   // Series switched off from the legend: this view only, never saved.
   const [off, setOff] = useState<Set<string>>(() => new Set());

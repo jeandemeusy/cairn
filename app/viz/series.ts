@@ -106,11 +106,15 @@ function styleSeries(
  * stops earlier, an empty point for today is added: only the axis moves, the
  * data stays where it was (a line or area stops at its last value, a bar slot
  * is empty), nothing is filled or set to zero. Null when nothing was added.
+ *
+ * Under a custom range that ended on an earlier day (`rangeEnd`, `YYYY-MM-DD`)
+ * the axis ends on that day instead, at its very end for a timestamp.
  */
 export function extendToToday(
   data: Array<Record<string, unknown>>,
   xType: string | undefined,
   now: Date = new Date(),
+  rangeEnd?: string,
 ): Record<string, unknown> | null {
   if (xType !== 'date' && xType !== 'timestamptz' && xType !== 'timestamp')
     return null;
@@ -120,9 +124,18 @@ export function extendToToday(
   const last = times[times.length - 1];
   // Only when the rows come in time order: otherwise the point lands mid-chart.
   if (last !== Math.max(...times)) return null;
-  const today = now.toISOString().slice(0, 10);
+  const nowDay = now.toISOString().slice(0, 10);
+  const closed = rangeEnd !== undefined && rangeEnd < nowDay;
+  const today = closed ? rangeEnd : nowDay;
   if (new Date(last).toISOString().slice(0, 10) >= today) return null;
-  const point = { x: xType === 'date' ? today : now.toISOString() };
+  const point = {
+    x:
+      xType === 'date'
+        ? today
+        : closed
+          ? `${today}T23:59:59.999Z`
+          : now.toISOString(),
+  };
   data.push(point);
   return point;
 }
@@ -142,6 +155,7 @@ export function pivot(
   options: Options,
   palette: Palette,
   fallbackMark: SeriesMark,
+  rangeEnd?: string,
 ): Pivoted | string {
   const xAt = index(columns, encoding.x);
   if (xAt < 0)
@@ -182,7 +196,7 @@ export function pivot(
         : [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([key]) => key)
       : ys.map((y) => y.name);
   const data = [...byX.values()];
-  if (!options.xAxis?.reverse) extendToToday(data, xType);
+  if (!options.xAxis?.reverse) extendToToday(data, xType, new Date(), rangeEnd);
   return {
     data,
     series: styleSeries(keys, options, palette, fallbackMark, (key) =>

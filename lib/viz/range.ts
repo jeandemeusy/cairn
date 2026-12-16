@@ -100,6 +100,26 @@ export function parseRange(value: unknown, now?: Date): Range | null {
   return absolute ? { kind: 'absolute', ...absolute } : null;
 }
 
+/**
+ * The last day an absolute range ends on, from the range steps of a chart and
+ * the dashboard's variables; undefined when none ends on a given day (presets,
+ * since ranges). The day is as written, unchecked.
+ */
+export function rangeEndDay(
+  steps: Array<{ op: string; window?: unknown; var?: string }> | undefined,
+  vars: Record<string, string | undefined>,
+): string | undefined {
+  let end: string | undefined;
+  for (const step of steps ?? []) {
+    if (step.op !== 'range') continue;
+    const value =
+      typeof step.window === 'string' ? step.window : vars[step.var ?? 'range'];
+    const to = splitAbsoluteRange(value)?.to;
+    if (to && (!end || to > end)) end = to;
+  }
+  return end;
+}
+
 const isPreset = (option: string) => RELATIVE.test(option);
 
 /**
