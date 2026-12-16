@@ -88,6 +88,25 @@ socket URL it prints (`postgresql://postgres@localhost:54329/postgres?host=<repo
 run every query of the Gnosis VPN example bundle. Node 22.18 or newer runs the TypeScript
 directly; nothing else is needed.
 
+Test files run in parallel (`--test-concurrency=4`, set in `npm test`); each
+database-backed file builds its own databases, so they do not interfere. On a
+12-core laptop the suite takes about 67 s with one file at a time, 37 s with
+four and 35 s with eight or more.
+
+`sh scripts/with-test-db.sh npm run test:coverage` runs the suite with Node's
+built-in coverage and writes `coverage/lcov.info`. CI runs it in its own job
+and uploads the file to Codecov when the repository secret `CODECOV_TOKEN`
+exists; without it the upload is skipped.
+
+The Nix store cache is the Cachix cache named by the repository variable
+`CACHIX_CACHE`. With the variable set, every run pulls from it, so the cache
+must be public or pull requests from forks and without secrets fail. Without
+the variable the step is skipped. Only pushes to `main` and `v*` tags push to
+the cache, using the secret `CACHIX_AUTH_TOKEN` of the `cachix` environment,
+which is restricted to those refs. Any collaborator with write access can push
+a `v*` tag and so enter that environment: add a tag ruleset that limits
+creating `v*` tags to admins.
+
 ## Container publishing
 
 The image is built from the flake, so the container and the development shell
