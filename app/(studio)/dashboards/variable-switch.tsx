@@ -97,6 +97,7 @@ export function VariableSwitch({
             span={{ from: custom?.from ?? today, to: custom?.to || today }}
             emptyLabel="Today"
             clearable
+            todayIsEmpty
             onChange={(day) => onChange(`${custom?.from ?? today}..${day}`)}
           />
         </span>

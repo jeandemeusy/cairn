@@ -71,6 +71,14 @@ export function isDisabled(day: string, min?: string, max?: string): boolean {
   return (min !== undefined && day < min) || (max !== undefined && day > max);
 }
 
+/**
+ * An end day as it is stored: today means the same as no end ("up to today"),
+ * so it is the empty string.
+ */
+export function endOrEmpty(day: string, today: string): string {
+  return day >= today ? '' : day;
+}
+
 export type Cell = { day: string; inMonth: boolean };
 
 /** The weeks of a month, Monday first, padded with the days around it. */

@@ -8,6 +8,7 @@ import {
   addDays,
   addMonths,
   clampDay,
+  endOrEmpty,
   formatDay,
   formatMonth,
   isDisabled,
@@ -30,6 +31,7 @@ export function DateField({
   span,
   emptyLabel,
   clearable = false,
+  todayIsEmpty = false,
 }: {
   /** The accessible name of the field. */
   label: string;
@@ -45,6 +47,8 @@ export function DateField({
   emptyLabel?: string;
   /** Offers "Clear", which sets the empty value. */
   clearable?: boolean;
+  /** Today and no day are the same: picking today clears, and it reads empty. */
+  todayIsEmpty?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(value || today);
@@ -54,6 +58,8 @@ export function DateField({
   const grid = useRef<HTMLTableSectionElement>(null);
   const titleId = useId();
 
+  const shown = todayIsEmpty ? endOrEmpty(value, today) : value;
+  const selectedDay = value || (todayIsEmpty ? today : '');
   const { year, month } = partsOf(cursor);
   const cells = useMemo(() => monthCells(year, month), [year, month]);
   const weeks = Array.from({ length: cells.length / 7 }, (_, index) =>
@@ -85,7 +91,7 @@ export function DateField({
   const move = (day: string) => setCursor(clampDay(day, min, max));
 
   const pick = (day: string) => {
-    onChange(day);
+    onChange(todayIsEmpty ? endOrEmpty(day, today) : day);
     close(true);
   };
 
@@ -94,7 +100,7 @@ export function DateField({
       <button
         ref={trigger}
         type="button"
-        className={`date-field-trigger${value ? '' : ' empty'}`}
+        className={`date-field-trigger${shown ? '' : ' empty'}`}
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -108,7 +114,7 @@ export function DateField({
           setOpen(true);
         }}
       >
-        {value ? formatDay(value) : (emptyLabel ?? 'Pick a day')}
+        {shown ? formatDay(shown) : (emptyLabel ?? 'Pick a day')}
       </button>
       {open && (
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the keys move between the day buttons inside
@@ -176,7 +182,7 @@ export function DateField({
                 <tr key={week[0].day}>
                   {week.map(({ day, inMonth }) => {
                     const disabled = isDisabled(day, min, max);
-                    const selected = day === value;
+                    const selected = day === selectedDay;
                     const inSpan =
                       span !== undefined && day >= span.from && day <= span.to;
                     return (
@@ -218,7 +224,7 @@ export function DateField({
             {clearable && (
               <button
                 type="button"
-                disabled={!value}
+                disabled={!shown}
                 onClick={() => {
                   onChange('');
                   close(true);

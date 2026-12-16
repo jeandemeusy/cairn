@@ -6,6 +6,7 @@ import {
   addMonths,
   clampDay,
   daysInMonth,
+  endOrEmpty,
   formatDay,
   formatMonth,
   isDisabled,
@@ -64,6 +65,12 @@ describe('calendar', () => {
       clampDay('2026-05-01', '2026-06-02', '2026-06-10'),
       '2026-06-02',
     );
+  });
+
+  it('stores today as no end day', () => {
+    assert.equal(endOrEmpty('2026-12-16', '2026-12-16'), '');
+    assert.equal(endOrEmpty('2026-12-17', '2026-12-16'), '');
+    assert.equal(endOrEmpty('2026-12-15', '2026-12-16'), '2026-12-15');
   });
 
   it('formats days and months', () => {
