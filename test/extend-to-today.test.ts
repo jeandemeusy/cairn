@@ -70,6 +70,33 @@ describe('extendToToday', () => {
     assert.equal(rangeEndDay(steps, { range: '7d' }), undefined);
   });
 
+  it('takes the earliest end across chained range steps', () => {
+    const steps = [
+      { op: 'range', var: 'range' },
+      { op: 'range', var: 'other' },
+      { op: 'range', window: '7d' },
+    ];
+    assert.equal(
+      rangeEndDay(steps, {
+        range: '2026-12-05..2026-12-09',
+        other: '2026-12-01..2026-12-03',
+      }),
+      '2026-12-03',
+    );
+    // A preset, a fixed trailing window or `all` end today: they do not move it.
+    assert.equal(
+      rangeEndDay(steps, { range: '2026-12-05..2026-12-09', other: '30d' }),
+      '2026-12-09',
+    );
+    assert.equal(rangeEndDay(steps, { range: 'all', other: '7d' }), undefined);
+    assert.equal(
+      rangeEndDay([{ op: 'range', window: '7d' }], {
+        range: '2026-12-01..2026-12-02',
+      }),
+      undefined,
+    );
+  });
+
   it('leaves non-temporal, empty and unordered data alone', () => {
     const text = [{ x: 'a' }];
     extendToToday(text, 'text', NOW);

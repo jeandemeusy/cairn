@@ -101,9 +101,11 @@ export function parseRange(value: unknown, now?: Date): Range | null {
 }
 
 /**
- * The last day an absolute range ends on, from the range steps of a chart and
- * the dashboard's variables; undefined when none ends on a given day (presets,
- * since ranges). The day is as written, unchecked.
+ * The last day the data of a chart can reach, from its range steps and the
+ * dashboard's variables. Chained range steps intersect, so this is the
+ * earliest end among absolute ranges; a trailing window, a preset, `all` and a
+ * since range end today, which no day can precede, so they never lower it.
+ * Undefined when nothing ends before today. The day is as written, unchecked.
  */
 export function rangeEndDay(
   steps: Array<{ op: string; window?: unknown; var?: string }> | undefined,
@@ -115,7 +117,7 @@ export function rangeEndDay(
     const value =
       typeof step.window === 'string' ? step.window : vars[step.var ?? 'range'];
     const to = splitAbsoluteRange(value)?.to;
-    if (to && (!end || to > end)) end = to;
+    if (to && (!end || to < end)) end = to;
   }
   return end;
 }
