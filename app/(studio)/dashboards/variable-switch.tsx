@@ -86,6 +86,9 @@ export function VariableSwitch({
               onChange(`${event.target.value}..${custom?.to ?? ''}`)
             }
           />
+          <span className="date-range-sep" aria-hidden="true">
+            –
+          </span>
           <input
             type="date"
             aria-label="End date (UTC), empty for today"

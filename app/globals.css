@@ -447,16 +447,33 @@ main {
     color 120ms ease;
 }
 
+/* The custom range sits in the pill as one more segment: an inset field with
+   the buttons' height and font, holding two borderless dates and a dash. */
 .network-switch .date-range {
   display: inline-flex;
-  gap: 4px;
+  flex-wrap: wrap;
   align-items: center;
-  padding-inline: 4px;
+  gap: 6px;
+  padding-inline: 10px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
 }
 
 .network-switch .date-range input {
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  color-scheme: inherit;
   font: inherit;
   font-size: 12px;
+  min-inline-size: 0;
+}
+
+.network-switch .date-range-sep {
+  color: var(--muted);
 }
 
 .network-switch button:hover:not(.active) {
