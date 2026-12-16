@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { parseDateRange } from '@/lib/viz/range';
 import {
   buildSql,
   niceSize,
@@ -177,7 +178,15 @@ describe('window steps', () => {
   });
 
   it('writes only a known window function into the SQL', () => {
-    for (const fn of ['min', 'max', 'sum', 'count', 'first_value', 'row_number', 'rank']) {
+    for (const fn of [
+      'min',
+      'max',
+      'sum',
+      'count',
+      'first_value',
+      'row_number',
+      'rank',
+    ]) {
       const built = buildSql(base, [window(fn) as never], {});
       assert.match(built.sql, new RegExp(`${fn}\\(`));
     }
@@ -198,5 +207,67 @@ describe('window steps', () => {
         String(fn),
       );
     }
+  });
+});
+
+describe('absolute date ranges', () => {
+  const now = new Date('2026-06-15T10:00:00Z');
+  const base = {
+    sql: 'SELECT * FROM t',
+    columns: [
+      { name: 'day', type: 'date' as const },
+      { name: 'at', type: 'timestamptz' as const },
+      { name: 'local', type: 'timestamp' as const },
+    ],
+  };
+  const range = (column: string, value: string) =>
+    buildSql(base, [{ op: 'range', column, anchor: 'now' }], { range: value });
+
+  it('parses a range and a since date, ends inclusive', () => {
+    assert.deepEqual(parseDateRange('2026-06-01..2026-06-07', now), {
+      from: '2026-06-01',
+      to: '2026-06-07',
+      days: 7,
+    });
+    assert.deepEqual(parseDateRange('2026-06-10..', now), {
+      from: '2026-06-10',
+      to: '2026-06-15',
+      days: 6,
+    });
+    assert.equal(parseDateRange('7d', now), null);
+    assert.equal(parseDateRange('all', now), null);
+  });
+
+  it('rejects bad dates, reversed ranges and the future', () => {
+    for (const value of [
+      '2026-02-31..2026-03-01',
+      '2026-13-01..',
+      '2026-06-10..2026-06-01',
+      '2026-06-16..',
+      '0000-01-01..2026-06-01',
+      '2026-06-01..2026-06-16',
+    ])
+      assert.throws(() => parseDateRange(value, now), { status: 400 });
+  });
+
+  it('binds the dates and never writes them into the SQL', () => {
+    for (const column of ['day', 'at', 'local']) {
+      const built = range(column, '2020-01-01..2020-01-31');
+      assert.ok(!built.sql.includes('2020'));
+      assert.deepEqual(built.values, ['2020-01-01', '2020-01-31']);
+    }
+    assert.match(
+      range('at', '2020-01-01..2020-01-31').sql,
+      /AT TIME ZONE 'UTC'/,
+    );
+  });
+
+  it('counts the days for an auto bucket', () => {
+    assert.equal(rangeDays('2020-01-01..2020-01-31'), 31);
+    assert.equal(rangeDays('2020-01-01..2020-03-01'), 61);
+  });
+
+  it('keeps presets as they were', () => {
+    assert.deepEqual(range('day', '7d').values, ['7 days']);
   });
 });

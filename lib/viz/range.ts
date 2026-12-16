@@ -1,0 +1,162 @@
+import { badRequest } from '../api/errors';
+import { asText } from './text';
+
+/**
+ * A range variable is `all`, a trailing window (`7d`, `12h`, `2w`, `6m`) or,
+ * on a time column, absolute UTC days: `2026-01-31..2026-02-15`, or
+ * `2026-01-31..` for "since", ending today. This module is the one place that
+ * reads that syntax.
+ */
+
+const RELATIVE = /^(\d{1,4})(h|d|w|m)$/;
+const ABSOLUTE = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})?$/;
+const DAY = 86_400_000;
+
+export type DateRange = {
+  /** First day, inclusive, as `YYYY-MM-DD` (UTC). */
+  from: string;
+  /** Last day, inclusive, as `YYYY-MM-DD` (UTC). */
+  to: string;
+  /** Whole days covered. */
+  days: number;
+};
+
+/** The UTC day of a date. */
+export function utcDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** The first day PostgreSQL has (it has no year 0). */
+export const MIN_DAY = '0001-01-01';
+
+/** Whether text is a real UTC day, `YYYY-MM-DD`, from year 1 on. */
+export function isRealDay(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || text < MIN_DAY) return false;
+  const time = Date.parse(`${text}T00:00:00Z`);
+  // Date.parse rolls 2026-02-31 over to March, so compare the round trip.
+  return Number.isFinite(time) && utcDay(new Date(time)) === text;
+}
+
+function dayNumber(text: string, label: string): number {
+  if (text < MIN_DAY)
+    throw badRequest(`Range ${label} ${text} is before year 1`);
+  if (!isRealDay(text))
+    throw badRequest(`Range ${label} ${text} is not a real date`);
+  return Date.parse(`${text}T00:00:00Z`) / DAY;
+}
+
+/**
+ * Parses an absolute range variable, or returns null for anything that is not
+ * written in that form (a preset like `7d`, `all`). The end defaults to today
+ * and both days are inclusive; invalid dates, a start after the end and days
+ * in the future are rejected.
+ */
+export function parseDateRange(
+  value: unknown,
+  now: Date = new Date(),
+): DateRange | null {
+  if (typeof value !== 'string') return null;
+  const parts = splitAbsoluteRange(value);
+  if (!parts) return null;
+  const today = utcDay(now);
+  const from = parts.from;
+  const to = parts.to || today;
+  const start = dayNumber(from, 'start');
+  const end = dayNumber(to, 'end');
+  if (from > today) throw badRequest(`Range start ${from} is in the future`);
+  if (to > today) throw badRequest(`Range end ${to} is in the future`);
+  if (start > end)
+    throw badRequest(`Range start ${from} is after its end ${to}`);
+  return { from, to, days: end - start + 1 };
+}
+
+export type RelativeUnit = 'h' | 'd' | 'w' | 'm';
+
+export type Range =
+  | { kind: 'all' }
+  | { kind: 'relative'; count: number; unit: RelativeUnit }
+  | ({ kind: 'absolute' } & DateRange);
+
+/**
+ * The two days of an absolute range as written, without checking them (the
+ * end is empty for a since range), or null if it is not written that way.
+ * Safe to call while rendering; `parseRange` is the checked reading.
+ */
+export function splitAbsoluteRange(
+  value: unknown,
+): { from: string; to: string } | null {
+  if (typeof value !== 'string') return null;
+  const match = ABSOLUTE.exec(value.trim());
+  return match ? { from: match[1], to: match[2] ?? '' } : null;
+}
+
+/**
+ * Reads a range variable: `all` (also empty or missing), a trailing window or
+ * an absolute range. Null for anything else; an absolute range that is
+ * written right but wrong (see `parseDateRange`) throws a 400.
+ */
+export function parseRange(value: unknown, now?: Date): Range | null {
+  if (value === undefined || value === null || value === '' || value === 'all')
+    return { kind: 'all' };
+  const relative = RELATIVE.exec(asText(value));
+  if (relative)
+    return {
+      kind: 'relative',
+      count: Number(relative[1]),
+      unit: relative[2] as RelativeUnit,
+    };
+  const absolute = parseDateRange(value, now);
+  return absolute ? { kind: 'absolute', ...absolute } : null;
+}
+
+/**
+ * The last day the data of a chart can reach, from its range steps and the
+ * dashboard's variables. Chained range steps intersect, so this is the
+ * earliest end among absolute ranges; a trailing window, a preset, `all` and a
+ * since range end today, which no day can precede, so they never lower it.
+ * Undefined when nothing ends before today. The day is as written, unchecked.
+ */
+export function rangeEndDay(
+  steps: Array<{ op: string; window?: unknown; var?: string }> | undefined,
+  vars: Record<string, string | undefined>,
+): string | undefined {
+  let end: string | undefined;
+  for (const step of steps ?? []) {
+    if (step.op !== 'range') continue;
+    const value =
+      typeof step.window === 'string' ? step.window : vars[step.var ?? 'range'];
+    const to = splitAbsoluteRange(value)?.to;
+    if (to && (!end || to < end)) end = to;
+  }
+  return end;
+}
+
+const isPreset = (option: string) => RELATIVE.test(option);
+
+/**
+ * Whether a variable's options make it a time range: at least one trailing
+ * window, and nothing but windows and `all`. A block-count range, a select or
+ * a lone `all` is not.
+ */
+export function isTimeRangeOptions(options: string[] | undefined): boolean {
+  return (
+    !!options?.some(isPreset) &&
+    options.every((option) => option === 'all' || isPreset(option))
+  );
+}
+
+/**
+ * Whether a value may be used for a variable that lists options: one of the
+ * options, or an absolute range on a time range variable.
+ */
+export function isAcceptedRangeValue(
+  variable: { type: string; options?: string[] },
+  value: string,
+): boolean {
+  if (!variable.options || variable.options.includes(value)) return true;
+  return (
+    variable.type === 'range' &&
+    isTimeRangeOptions(variable.options) &&
+    parseRange(value)?.kind === 'absolute'
+  );
+}

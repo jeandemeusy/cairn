@@ -1,5 +1,6 @@
 import { badRequest } from '../api/errors';
 import { STORAGE_TYPE, type ColumnType } from '../query/columns';
+import { parseRange } from './range';
 import { asText } from './text';
 
 /**
@@ -151,20 +152,25 @@ export const MAX_ROWS = 50_000;
 const NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 const NUMERIC: ColumnType[] = ['integer', 'bigint', 'float', 'numeric'];
 const TEMPORAL: ColumnType[] = ['date', 'timestamp', 'timestamptz'];
-const RANGE = /^(\d{1,4})(h|d|w|m)$/;
 
 export function quote(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`;
 }
 
-/** How many days a range spans, or null for `all` and anything unreadable. */
+/**
+ * How many days a range spans, or null for `all` and anything unreadable.
+ * Throws a 400 for an absolute range that is invalid.
+ */
 export function rangeDays(value: unknown): number | null {
-  const match = RANGE.exec(asText(value ?? ''));
-  if (!match) return null;
-  const amount = Number(match[1]);
-  return { h: amount / 24, d: amount, w: amount * 7, m: amount * 31 }[
-    match[2] as 'h' | 'd' | 'w' | 'm'
-  ];
+  const range = parseRange(value);
+  if (range?.kind === 'absolute') return range.days;
+  if (range?.kind !== 'relative') return null;
+  return {
+    h: range.count / 24,
+    d: range.count,
+    w: range.count * 7,
+    m: range.count * 31,
+  }[range.unit];
 }
 
 const COUNT = /^\d{1,15}$/;
@@ -202,24 +208,14 @@ export function niceSize(raw: number): number {
 
 /** Parses a range variable into a PostgreSQL interval, or null for `all`. */
 export function rangeInterval(value: unknown): string | null {
-  if (
-    value === undefined ||
-    value === null ||
-    value === '' ||
-    value === 'all'
-  ) {
-    return null;
-  }
-  const match = RANGE.exec(asText(value));
-  if (!match)
+  const range = parseRange(value);
+  if (range?.kind === 'all') return null;
+  if (range?.kind !== 'relative')
     throw badRequest(
-      `Range must look like 7d, 12h, 6m or all; got ${asText(value)}`,
+      `Range must look like 7d, 12h, 6m, 2026-01-31..2026-02-15, 2026-01-31.. or all; got ${asText(value)}`,
     );
-  const amount = Number(match[1]);
-  const unit = { h: 'hours', d: 'days', w: 'weeks', m: 'months' }[
-    match[2] as 'h' | 'd' | 'w' | 'm'
-  ];
-  return `${amount} ${unit}`;
+  const unit = { h: 'hours', d: 'days', w: 'weeks', m: 'months' }[range.unit];
+  return `${range.count} ${unit}`;
 }
 
 /** The window functions a step may use; the name is written into the SQL. */
@@ -496,9 +492,23 @@ export function buildSql(
             `${where}: "${column.name}" is ${column.type}, not a date, a time or a number`,
           );
         }
-        const interval = rangeInterval(
-          step.window ?? vars[step.var ?? 'range'],
-        );
+        const selected = step.window ?? vars[step.var ?? 'range'];
+        const absolute = parseRange(selected);
+        if (absolute?.kind === 'absolute') {
+          // Whole UTC days, the end day included. Dates are bound, not
+          // written into the SQL.
+          const from = bind(absolute.from, 'date');
+          const to = bind(absolute.to, 'date');
+          const condition =
+            column.type === 'date'
+              ? `${col} >= ${from} AND ${col} <= ${to}`
+              : column.type === 'timestamptz'
+                ? `${col} >= ${from}::timestamp AT TIME ZONE 'UTC' AND ${col} < (${to} + 1)::timestamp AT TIME ZONE 'UTC'`
+                : `${col} >= ${from} AND ${col} < (${to} + 1)`;
+          add(`SELECT * FROM ${current} WHERE ${condition}`, scope);
+          return;
+        }
+        const interval = rangeInterval(selected);
         if (!interval) return;
         const anchor =
           step.anchor === 'now'

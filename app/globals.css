@@ -447,6 +447,158 @@ main {
     color 120ms ease;
 }
 
+/* The custom range sits in the pill as one more segment: an inset field with
+   the buttons' height and font, holding two borderless dates and a dash. */
+.network-switch .date-range {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 10px;
+  border-radius: max(var(--radius-control) - 2px, 0px);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.network-switch .date-field {
+  position: relative;
+  display: inline-flex;
+}
+
+/* The date reads as text in the field; its button drops the segment padding. */
+.network-switch .date-field-trigger {
+  padding: 5px 0;
+  background: none;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.network-switch .date-field-trigger.empty {
+  color: var(--muted);
+}
+
+.network-switch .date-field-trigger:hover:not(.active) {
+  background: none;
+  text-decoration: underline;
+}
+
+/* The calendar opens under its field, above the fieldset's own clipping. */
+.network-switch .date-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: 8px;
+  inline-size: 252px;
+  max-inline-size: calc(100vw - 32px);
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.14);
+  color: var(--ink);
+}
+
+.network-switch .date-pop.align-end {
+  right: 0;
+  left: auto;
+}
+
+.network-switch .date-pop button {
+  padding: 0;
+  color: var(--ink);
+}
+
+.network-switch .date-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.network-switch .date-pop-head strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.network-switch .date-pop-head button {
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+}
+
+.network-switch .date-grid {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 2px;
+  table-layout: fixed;
+}
+
+.network-switch .date-grid th {
+  padding-block: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.network-switch .date-grid td {
+  padding: 0;
+}
+
+.network-switch .date-grid button {
+  inline-size: 100%;
+  block-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.network-switch .date-grid button.outside {
+  color: var(--muted);
+}
+
+.network-switch .date-grid button.in-span {
+  background: var(--hover);
+}
+
+.network-switch .date-grid button.today {
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+.network-switch .date-grid button.active {
+  color: var(--on-ink);
+}
+
+.network-switch .date-pop button:disabled,
+.network-switch .date-pop button:disabled:hover {
+  background: none;
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.45;
+}
+
+.network-switch .date-pop button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.network-switch .date-pop-foot {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.network-switch .date-pop-foot button {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.network-switch .date-range-sep {
+  color: var(--muted);
+}
+
 .network-switch button:hover:not(.active) {
   background: var(--hover);
   color: var(--ink);

@@ -4,6 +4,7 @@ import { Lock } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Encoding, Options, VisualizationConfig, VisualizationType } from '@/lib/viz/config';
+import { rangeEndDay } from '@/lib/viz/range';
 import { asText, filterRows } from '@/lib/viz/text';
 
 import { Tile, type Freshness, type PanelStatus } from '../tile';
@@ -139,6 +140,7 @@ function Chart({
   rows,
   height = 260,
   title,
+  rangeEnd,
   onSelect,
 }: {
   spec: ChartSpec;
@@ -146,6 +148,7 @@ function Chart({
   rows: unknown[][];
   height?: number;
   title?: string;
+  rangeEnd?: string;
   onSelect?: (row: Record<string, unknown>) => void;
 }) {
   return (
@@ -157,6 +160,7 @@ function Chart({
       rows={rows}
       height={height}
       title={title}
+      rangeEnd={rangeEnd}
       onSelect={onSelect}
     />
   );
@@ -378,6 +382,7 @@ export function WidgetTile({
         rows={shownRows}
         height={height}
         title={title}
+        rangeEnd={rangeEndDay(detailConfig?.steps, detailVars ?? {})}
         onSelect={onSelect}
       />
     );
