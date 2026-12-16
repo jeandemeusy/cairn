@@ -10,8 +10,10 @@ import {
   formatDay,
   formatMonth,
   isDisabled,
+  partsOf,
   monthCells,
 } from '../lib/viz/calendar';
+import { isRealDay } from '../lib/viz/range';
 
 describe('calendar', () => {
   it('knows month lengths and leap days', () => {
@@ -76,5 +78,53 @@ describe('calendar', () => {
   it('formats days and months', () => {
     assert.equal(formatDay('2026-01-05'), '5 Jan 2026');
     assert.equal(formatMonth('2026-09-30'), 'September 2026');
+  });
+});
+
+describe('bad input', () => {
+  it('tells real days from impossible ones', () => {
+    for (const day of ['2026-06-15', '2028-02-29', '0001-01-01'])
+      assert.equal(isRealDay(day), true, day);
+    for (const day of [
+      '2026-00-05',
+      '2026-13-01',
+      '2026-01-32',
+      '2026-02-30',
+      '2026-02-29',
+      '0000-12-31',
+      '2026-1-1',
+      '',
+    ])
+      assert.equal(isRealDay(day), false, day);
+  });
+
+  it('never throws, whatever the string', () => {
+    for (const junk of [
+      '',
+      'x',
+      '2026-13-01',
+      '2026-00-05',
+      '0000-01-01',
+      '2026-02-30',
+    ]) {
+      assert.doesNotThrow(() => {
+        addDays(junk, 1);
+        addDays(junk, -1);
+        addMonths(junk, 1);
+        addMonths(junk, -1);
+        formatDay(junk);
+        formatMonth(junk);
+        const { year, month } = partsOf(junk);
+        monthCells(year, month);
+      }, junk);
+    }
+  });
+
+  it('stays within years 1 to 9999', () => {
+    assert.equal(addDays('0001-01-01', -1), '0001-01-01');
+    assert.equal(addDays('9999-12-31', 1), '9999-12-31');
+    assert.equal(addMonths('0001-01-15', -1), '0001-01-15');
+    assert.equal(addMonths('9999-12-15', 1), '9999-12-15');
+    assert.equal(monthCells(0, 0)[3].day.slice(0, 4), '0001');
   });
 });

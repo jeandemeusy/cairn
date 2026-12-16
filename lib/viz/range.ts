@@ -26,14 +26,23 @@ export function utcDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function dayNumber(text: string, label: string): number {
+/** The first day PostgreSQL has (it has no year 0). */
+export const MIN_DAY = '0001-01-01';
+
+/** Whether text is a real UTC day, `YYYY-MM-DD`, from year 1 on. */
+export function isRealDay(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || text < MIN_DAY) return false;
   const time = Date.parse(`${text}T00:00:00Z`);
   // Date.parse rolls 2026-02-31 over to March, so compare the round trip.
-  if (text < '0001-01-01')
+  return Number.isFinite(time) && utcDay(new Date(time)) === text;
+}
+
+function dayNumber(text: string, label: string): number {
+  if (text < MIN_DAY)
     throw badRequest(`Range ${label} ${text} is before year 1`);
-  if (!Number.isFinite(time) || utcDay(new Date(time)) !== text)
+  if (!isRealDay(text))
     throw badRequest(`Range ${label} ${text} is not a real date`);
-  return time / DAY;
+  return Date.parse(`${text}T00:00:00Z`) / DAY;
 }
 
 /**

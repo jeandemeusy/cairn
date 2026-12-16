@@ -2,7 +2,12 @@
 
 import { useState } from 'react';
 
-import { splitAbsoluteRange, utcDay } from '@/lib/viz/range';
+import {
+  MIN_DAY,
+  isRealDay,
+  splitAbsoluteRange,
+  utcDay,
+} from '@/lib/viz/range';
 import type { DashboardVariable } from '../api';
 import { DateField } from './date-field';
 
@@ -27,7 +32,13 @@ export function VariableSwitch({
   /** Offers a custom date range; only for time ranges on a dashboard. */
   allowCustom?: boolean;
 }) {
-  const custom = splitAbsoluteRange(value);
+  // Anything that is not a real day reads as empty, so a mistyped link shows
+  // empty fields (and the server's error) instead of breaking the calendar.
+  const written = splitAbsoluteRange(value);
+  const custom = written && {
+    from: isRealDay(written.from) ? written.from : '',
+    to: isRealDay(written.to) ? written.to : '',
+  };
   const [open, setOpen] = useState(false);
   const [today] = useState(() => utcDay(new Date()));
   const editing =
@@ -81,8 +92,9 @@ export function VariableSwitch({
             label="Start date (UTC)"
             value={custom?.from ?? ''}
             today={today}
+            min={MIN_DAY}
             max={custom?.to || today}
-            span={{ from: custom?.from ?? today, to: custom?.to || today }}
+            span={{ from: custom?.from || today, to: custom?.to || today }}
             onChange={(day) => onChange(`${day}..${custom?.to ?? ''}`)}
           />
           <span className="date-range-sep" aria-hidden="true">
@@ -92,13 +104,16 @@ export function VariableSwitch({
             label="End date (UTC), empty for today"
             value={custom?.to ?? ''}
             today={today}
-            min={custom?.from}
+            min={custom?.from || MIN_DAY}
             max={today}
-            span={{ from: custom?.from ?? today, to: custom?.to || today }}
+            span={{ from: custom?.from || today, to: custom?.to || today }}
             emptyLabel="Today"
             clearable
             todayIsEmpty
-            onChange={(day) => onChange(`${custom?.from ?? today}..${day}`)}
+            onChange={(day) => {
+              // Until a start day exists there is nothing to end.
+              if (custom?.from) onChange(`${custom.from}..${day}`);
+            }}
           />
         </span>
       )}
