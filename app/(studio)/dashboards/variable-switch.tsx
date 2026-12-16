@@ -1,6 +1,11 @@
 'use client';
 
+import { useState } from 'react';
+
+import { utcDay } from '@/lib/viz/date-range';
 import type { DashboardVariable } from '../api';
+
+const CUSTOM = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})?$/;
 
 /**
  * The choices of a `range` or `select` variable, drawn as a row of buttons.
@@ -20,6 +25,10 @@ export function VariableSwitch({
   onChange: (value: string) => void;
   showLabel?: boolean;
 }) {
+  const custom = typeof value === 'string' ? CUSTOM.exec(value) : null;
+  const [open, setOpen] = useState(false);
+  const [today] = useState(() => utcDay(new Date()));
+  const editing = variable.type === 'range' && (open || custom !== null);
   return (
     <fieldset
       className="network-switch"
@@ -29,7 +38,9 @@ export function VariableSwitch({
           : undefined
       }
     >
-      <legend className={showLabel ? undefined : 'sr-only'}>{variable.label}</legend>
+      <legend className={showLabel ? undefined : 'sr-only'}>
+        {variable.label}
+      </legend>
       {(variable.options ?? []).map((option) => (
         <button
           key={option}
@@ -41,6 +52,44 @@ export function VariableSwitch({
           {variable.labels?.[option] ?? (option === 'all' ? 'All' : option)}
         </button>
       ))}
+      {variable.type === 'range' && (
+        <button
+          type="button"
+          aria-pressed={editing}
+          className={editing ? 'active' : ''}
+          title="A start and end date, in UTC; leave the end empty for since the start"
+          onClick={() => {
+            setOpen(true);
+            if (!custom) onChange(`${today}..`);
+          }}
+        >
+          Custom
+        </button>
+      )}
+      {editing && (
+        <span className="date-range">
+          <input
+            type="date"
+            aria-label="Start date (UTC)"
+            value={custom?.[1] ?? ''}
+            max={custom?.[2] ?? today}
+            onChange={(event) =>
+              event.target.value &&
+              onChange(`${event.target.value}..${custom?.[2] ?? ''}`)
+            }
+          />
+          <input
+            type="date"
+            aria-label="End date (UTC), empty for today"
+            value={custom?.[2] ?? ''}
+            min={custom?.[1]}
+            max={today}
+            onChange={(event) =>
+              onChange(`${custom?.[1] ?? today}..${event.target.value}`)
+            }
+          />
+        </span>
+      )}
     </fieldset>
   );
 }

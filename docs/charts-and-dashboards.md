@@ -55,7 +55,7 @@ column's most common value, so the chart draws at once.
 | Step | Does |
 |---|---|
 | Filter | `=`, `!=`, `<`…, `contains`, `in`, null checks; against a value or a dashboard variable, optionally skipped while the variable is unset. |
-| Range | Keeps the trailing `7d`, `30d`, `12h`, `6m`… of a time column, or the last `500000` of a number column such as a block, named by a variable (default `range`) or fixed in the step. A time window counts back from the newest row or from now; a number window from its newest value, or from a column holding where it ends (`head_block`). `all` keeps everything. |
+| Range | Keeps the trailing `7d`, `30d`, `12h`, `6m`… of a time column, or the last `500000` of a number column such as a block, named by a variable (default `range`) or fixed in the step. A time window counts back from the newest row or from now; a number window from its newest value, or from a column holding where it ends (`head_block`). `all` keeps everything. A time window can also be absolute: `2026-01-31..2026-02-15` (both UTC days, the end day included) or `2026-01-31..` (since that day, up to today); invalid dates, a start after the end and future days are rejected. |
 | Bucket | A time to its hour, day, week or month, or to hour-of-day and day-of-week; or *day or week, by range* — daily up to 31 days, weekly beyond. A number into bins of a fixed width, or about forty round-width bins (1, 2 or 5 × 10ⁿ) over the window, each named by its start. |
 | Compute | `+ − × ÷` between columns or with a number; days or months between two dates. |
 | Window | `min`, `max`, `sum`, `count`, `first_value`, `row_number`, `rank` over partitions, as a new column — first-seen months for cohorts, say. |
@@ -137,7 +137,7 @@ text variable such as a selected client. A chart reads them through its steps,
 and a widget can be linked so that clicking a row or bar sets a variable here or
 on another dashboard, and can be shown only while a variable is set — which is
 how a drill-down works. Variables travel in the address
-(`/dashboards/usage?range=7d&client=0x…`), so any view can be linked to.
+(`/dashboards/usage?range=7d&client=0x…`), so any view can be linked to. A range variable also offers a **Custom** choice with a start and an optional end date (UTC; no end means until today), written in the address as `range=2026-01-31..2026-02-15` or `range=2026-01-31..`.
 Editors can save named views of the current variables for dashboard readers.
 Tile settings let them choose a destination dashboard and one of its variables
 for a row or bar click. Click a number or select **Why this value?** from a

@@ -16,7 +16,7 @@ const NETWORK_SCHEMA = {
 const VARIABLES_SCHEMA = {
   type: 'object',
   additionalProperties: { type: 'string' },
-  description: 'Dashboard filters by name, for example {"range": "7d"}. The names are in get_dashboard.',
+  description: 'Dashboard filters by name, for example {"range": "7d"}, or a UTC date range such as {"range": "2026-01-31..2026-02-15"} or {"range": "2026-01-31.."} (since, to today). The names are in get_dashboard.',
 };
 
 function text(args: Args, key: string, required = false): string | undefined {
