@@ -41,12 +41,19 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The flake's own nixConfig (substituters, trusted keys) is not
       # accepted: a change to flake.nix must not be able to point the build
       # at another binary cache.
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      # Before the Cachix step: it fetches an unpinned prefetch-npm-deps, which
+      # must not run while the write token is on disk.
+      - name: Verify Nix npm dependency hash
+        run: sh scripts/check-npm-deps-hash.sh
 
       - name: Use the Cachix binary cache
         if: vars.CACHIX_CACHE != ''
@@ -58,9 +65,6 @@ jobs:
           skipPush: ${{ github.event_name != 'push' }}
           # Not the image tarball and its layers: the registry serves those.
           pushFilter: '(\.tar\.gz$|-layer$)'
-
-      - name: Verify Nix npm dependency hash
-        run: sh scripts/check-npm-deps-hash.sh
 
       # Type check, lint, the Nix formatting and the whole test suite, the
       # last against a PostgreSQL the check starts itself. The same command
@@ -106,8 +110,10 @@ jobs:
         run: nix develop --command sh scripts/with-test-db.sh npm run test:coverage
 
       # Skipped when CODECOV_TOKEN is not available (forks, no token yet). The
-      # token is in scope of this step only. A failed upload never fails the
-      # build.
+      # token is given to this step only, after the test step has run. The
+      # test step runs repo and dev dependency code as the same runner user,
+      # but the token only allows uploading coverage, so the impact of a leak
+      # is limited. A failed upload never fails the build.
       - name: Upload coverage to Codecov
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
@@ -134,6 +140,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The flake's own nixConfig (substituters, trusted keys) is not
       # accepted: a change to flake.nix must not be able to point the build
