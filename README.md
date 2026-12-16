@@ -1,7 +1,7 @@
 # Cairn
 
 [![Publish container](https://github.com/jeandemeusy/cairn/actions/workflows/publish-container.yaml/badge.svg?branch=main)](https://github.com/jeandemeusy/cairn/actions/workflows/publish-container.yaml)
-[![Codecov](https://codecov.io/gh/jeandemeusy/cairn/graph/badge.svg)](https://codecov.io/gh/jeandemeusy/cairn)
+[![codecov](https://codecov.io/gh/jeandemeusy/cairn/graph/badge.svg?token=5PI6HG7AVI)](https://codecov.io/gh/jeandemeusy/cairn)
 
 Query a database in SQL, keep the answers as charts, and arrange the charts on
 dashboards — for anyone to read, with each figure traceable to the SQL behind
