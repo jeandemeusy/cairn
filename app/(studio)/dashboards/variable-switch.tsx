@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { splitAbsoluteRange, utcDay } from '@/lib/viz/range';
 import type { DashboardVariable } from '../api';
+import { DateField } from './date-field';
 
 /**
  * The choices of a `range` or `select` variable, drawn as a row of buttons.
@@ -76,28 +77,27 @@ export function VariableSwitch({
       )}
       {editing && (
         <span className="date-range">
-          <input
-            type="date"
-            aria-label="Start date (UTC)"
+          <DateField
+            label="Start date (UTC)"
             value={custom?.from ?? ''}
+            today={today}
             max={custom?.to || today}
-            onChange={(event) =>
-              event.target.value &&
-              onChange(`${event.target.value}..${custom?.to ?? ''}`)
-            }
+            span={{ from: custom?.from ?? today, to: custom?.to || today }}
+            onChange={(day) => onChange(`${day}..${custom?.to ?? ''}`)}
           />
           <span className="date-range-sep" aria-hidden="true">
             –
           </span>
-          <input
-            type="date"
-            aria-label="End date (UTC), empty for today"
+          <DateField
+            label="End date (UTC), empty for today"
             value={custom?.to ?? ''}
+            today={today}
             min={custom?.from}
             max={today}
-            onChange={(event) =>
-              onChange(`${custom?.from ?? today}..${event.target.value}`)
-            }
+            span={{ from: custom?.from ?? today, to: custom?.to || today }}
+            emptyLabel="Today"
+            clearable
+            onChange={(day) => onChange(`${custom?.from ?? today}..${day}`)}
           />
         </span>
       )}
