@@ -18,6 +18,7 @@ import {
   type Variable,
   type Visualization,
 } from './store';
+import { isAcceptedRangeValue } from './range';
 import { normalizeVariableValue } from './variable-value';
 
 /**
@@ -83,8 +84,7 @@ export function resolveVariables(
     let value = supplied[variable.name];
     if (value === undefined || value === '') value = variable.default;
     if (value !== undefined) {
-      if (variable.options && !variable.options.includes(value))
-        value = variable.default;
+      if (!isAcceptedRangeValue(variable, value)) value = variable.default;
       if (variable.type === 'text') value = value?.slice(0, 500);
     }
     out[variable.name] = normalizeVariableValue(variable, value);
@@ -118,7 +118,8 @@ export function sourcesOffered(
     const variable = variables.find((entry) => entry.type === 'network');
     if (!variable) return configured;
     if (variable.fixed && variable.default) offered.add(variable.default);
-    else if (variable.networks) variable.networks.forEach((id) => offered.add(id));
+    else if (variable.networks)
+      variable.networks.forEach((id) => offered.add(id));
     else return configured;
   }
   // Restrictions naming sources that are not configured here, a demo or a

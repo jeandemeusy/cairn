@@ -2,10 +2,8 @@
 
 import { useState } from 'react';
 
-import { utcDay } from '@/lib/viz/date-range';
+import { splitAbsoluteRange, utcDay } from '@/lib/viz/range';
 import type { DashboardVariable } from '../api';
-
-const CUSTOM = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})?$/;
 
 /**
  * The choices of a `range` or `select` variable, drawn as a row of buttons.
@@ -28,7 +26,7 @@ export function VariableSwitch({
   /** Offers a custom date range; only for time ranges on a dashboard. */
   allowCustom?: boolean;
 }) {
-  const custom = typeof value === 'string' ? CUSTOM.exec(value) : null;
+  const custom = splitAbsoluteRange(value);
   const [open, setOpen] = useState(false);
   const [today] = useState(() => utcDay(new Date()));
   const editing =
@@ -54,7 +52,10 @@ export function VariableSwitch({
           type="button"
           aria-pressed={value === option}
           className={value === option ? 'active' : ''}
-          onClick={() => onChange(option)}
+          onClick={() => {
+            setOpen(false);
+            onChange(option);
+          }}
         >
           {variable.labels?.[option] ?? (option === 'all' ? 'All' : option)}
         </button>
@@ -78,21 +79,21 @@ export function VariableSwitch({
           <input
             type="date"
             aria-label="Start date (UTC)"
-            value={custom?.[1] ?? ''}
-            max={custom?.[2] ?? today}
+            value={custom?.from ?? ''}
+            max={custom?.to || today}
             onChange={(event) =>
               event.target.value &&
-              onChange(`${event.target.value}..${custom?.[2] ?? ''}`)
+              onChange(`${event.target.value}..${custom?.to ?? ''}`)
             }
           />
           <input
             type="date"
             aria-label="End date (UTC), empty for today"
-            value={custom?.[2] ?? ''}
-            min={custom?.[1]}
+            value={custom?.to ?? ''}
+            min={custom?.from}
             max={today}
             onChange={(event) =>
-              onChange(`${custom?.[1] ?? today}..${event.target.value}`)
+              onChange(`${custom?.from ?? today}..${event.target.value}`)
             }
           />
         </span>

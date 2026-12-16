@@ -3,6 +3,7 @@
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
+import { isTimeRangeOptions } from '@/lib/viz/range';
 import { api, type DashboardVariable, type Network } from '../api';
 import { VariableSwitch } from './variable-switch';
 
@@ -24,12 +25,18 @@ function useChoices(
   variable: DashboardVariable,
   network: string,
 ): Choices | null {
-  const [choices, setChoices] = useState<{ key: string; value: Choices } | null>(null);
+  const [choices, setChoices] = useState<{
+    key: string;
+    value: Choices;
+  } | null>(null);
   const key = `${slug}|${variable.name}|${network}|${JSON.stringify(variable.source)}`;
   useEffect(() => {
     if (!slug || !variable.source) return;
     const controller = new AbortController();
-    const params = new URLSearchParams({ name: variable.name, 'v.network': network });
+    const params = new URLSearchParams({
+      name: variable.name,
+      'v.network': network,
+    });
     api<Choices>(`/api/v1/dashboards/${slug}/options?${params}`, {
       signal: controller.signal,
     })
@@ -57,7 +64,9 @@ function QueryInput({
   const choices = useChoices(slug, variable, network);
   const listId = `var-options-${variable.name}`;
   const hidden = variable.showLabel === false ? 'sr-only' : undefined;
-  const named = choices?.options.find((option) => option.value === value)?.label;
+  const named = choices?.options.find(
+    (option) => option.value === value,
+  )?.label;
   if (value)
     return (
       <span className="var-chip">
@@ -111,12 +120,16 @@ function QueryInput({
       <datalist id={listId}>
         {choices?.options.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label ? `${option.label} (${shortValue(option.value)})` : option.value}
+            {option.label
+              ? `${option.label} (${shortValue(option.value)})`
+              : option.value}
           </option>
         ))}
       </datalist>
       {choices?.truncated && (
-        <span className="var-input-note">First {choices.max} choices shown; type any other value.</span>
+        <span className="var-input-note">
+          First {choices.max} choices shown; type any other value.
+        </span>
       )}
     </label>
   );
@@ -143,8 +156,9 @@ export function VariableBar({
   onChange: (name: string, value: string | undefined) => void;
 }) {
   const sourceNetwork =
-    vars[variables.find((variable) => variable.type === 'network')?.name ?? ''] ??
-    'all';
+    vars[
+      variables.find((variable) => variable.type === 'network')?.name ?? ''
+    ] ?? 'all';
   return (
     <div className="dashboard-vars">
       {variables.map((variable) => {
@@ -171,9 +185,7 @@ export function VariableBar({
               key={variable.name}
               variable={variable}
               showLabel={variable.showLabel !== false}
-              allowCustom={(variable.options ?? []).every((option) =>
-                /^(\d{1,4}[hdwm]|all)$/.test(option),
-              )}
+              allowCustom={isTimeRangeOptions(variable.options)}
               value={value}
               onChange={(option) => onChange(variable.name, option)}
             />
@@ -251,7 +263,8 @@ export function VariableBar({
               autoCapitalize={variable.lowercase ? 'none' : undefined}
               onChange={(event) => {
                 if (variable.lowercase)
-                  event.currentTarget.value = event.currentTarget.value.toLowerCase();
+                  event.currentTarget.value =
+                    event.currentTarget.value.toLowerCase();
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter')

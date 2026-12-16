@@ -9,7 +9,14 @@ import { after, before, describe, it } from 'node:test';
 
 import { Client } from 'pg';
 
-import { parseDateRange, utcDay } from '@/lib/viz/date-range';
+import { resolveVariables } from '@/lib/viz/dashboard-data';
+import {
+  isAcceptedRangeValue,
+  isTimeRangeOptions,
+  parseDateRange,
+  parseRange,
+  utcDay,
+} from '@/lib/viz/range';
 import { buildSql } from '@/lib/viz/transform';
 import { adminUrl, createTestDatabases } from './support';
 
@@ -116,4 +123,76 @@ describe('absolute range against PostgreSQL', { skip: !adminUrl }, () => {
       assert.deepEqual(await ids(column, '2026-02-16..2026-02-16'), [4]);
     });
   }
+});
+
+describe('parseRange', () => {
+  it('reads every form of a range', () => {
+    assert.deepEqual(parseRange('all'), { kind: 'all' });
+    assert.deepEqual(parseRange(undefined), { kind: 'all' });
+    assert.deepEqual(parseRange('12h'), {
+      kind: 'relative',
+      count: 12,
+      unit: 'h',
+    });
+    assert.deepEqual(parseRange('6m'), {
+      kind: 'relative',
+      count: 6,
+      unit: 'm',
+    });
+    assert.deepEqual(parseRange('2026-06-01..2026-06-03', now), {
+      kind: 'absolute',
+      from: '2026-06-01',
+      to: '2026-06-03',
+      days: 3,
+    });
+    assert.equal(parseRange('2026-06-10..', now)?.kind, 'absolute');
+  });
+
+  it('returns null for junk', () => {
+    for (const value of ['x', '7', '7y', '2026-06-01', '..2026-06-01'])
+      assert.equal(parseRange(value), null);
+    assert.throws(() => parseRange('2999-01-01..'), { status: 400 });
+  });
+});
+
+describe('range options', () => {
+  it('tells time ranges from other variables', () => {
+    assert.equal(isTimeRangeOptions(['7d', '30d', 'all']), true);
+    assert.equal(isTimeRangeOptions(['all']), false);
+    assert.equal(isTimeRangeOptions(['100000', '500000']), false);
+    assert.equal(isTimeRangeOptions(['7d', 'x']), false);
+    assert.equal(isTimeRangeOptions(undefined), false);
+  });
+
+  it('accepts a custom range only on a time range variable', () => {
+    const time = { type: 'range', options: ['7d', 'all'] };
+    const blocks = { type: 'range', options: ['100000', 'all'] };
+    const select = { type: 'select', options: ['7d', 'all'] };
+    const value = '2026-01-01..2026-01-31';
+    assert.equal(isAcceptedRangeValue(time, '7d'), true);
+    assert.equal(isAcceptedRangeValue(time, value), true);
+    assert.equal(isAcceptedRangeValue(time, '30d'), false);
+    assert.equal(isAcceptedRangeValue(blocks, value), false);
+    assert.equal(isAcceptedRangeValue(select, value), false);
+  });
+
+  it('keeps a custom range when dashboards resolve their variables', () => {
+    const value = '2026-01-01..2026-01-31';
+    const variable = (
+      name: string,
+      type: 'range' | 'select',
+      options: string[],
+    ) => ({ name, label: name, type, options, default: options[0] }) as never;
+    const resolved = resolveVariables(
+      [
+        variable('range', 'range', ['7d', '30d', 'all']),
+        variable('blocks', 'range', ['100000', 'all']),
+        variable('pick', 'select', ['7d', 'all']),
+      ],
+      { range: value, blocks: value, pick: value },
+    );
+    assert.equal(resolved.range, value);
+    assert.equal(resolved.blocks, '100000');
+    assert.equal(resolved.pick, '7d');
+  });
 });

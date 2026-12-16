@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { parseDateRange } from '@/lib/viz/date-range';
+import { parseDateRange } from '@/lib/viz/range';
 import {
   buildSql,
   niceSize,
