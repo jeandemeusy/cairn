@@ -1,5 +1,7 @@
 name: Publish container
 
+# Never switch these to pull_request_target or workflow_run: both would run
+# a pull request's code with secrets and a writable token in scope.
 on:
   push:
     branches:
@@ -21,15 +23,21 @@ concurrency:
 env:
   IMAGE_NAME: ghcr.io/jeandemeusy/cairn
 
-# There is deliberately no Nix store cache here. Everything these jobs pull is
-# stock nixpkgs, already served by cache.nixos.org; the only paths this repo
-# builds are the cairn package and its npm-deps FOD, and both change on
-# almost every push. Uploading the closure to the Actions cache cost ~5 min a
-# run and saved nothing.
+# Nix store cache: the Cachix cache named by the repository variable
+# CACHIX_CACHE. Stock nixpkgs comes from cache.nixos.org; the cache holds what
+# this repo builds (the cairn package, its npm-deps FOD, the check
+# derivations). Jobs only pull from it, except on pushes to main and tags,
+# which also push. Only those runs enter the `cachix` environment, which
+# holds the secret CACHIX_AUTH_TOKEN and is restricted to main and v* tags in
+# the repository settings. Pull requests, manual runs and forks never get the
+# token. Without the variable the step is skipped and the jobs run uncached.
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Pushes to main and tags enter the environment that holds the Cachix
+    # token; every other run has no environment and so no secret of that name.
+    environment: ${{ github.event_name == 'push' && 'cachix' || '' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,6 +48,15 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
+      - name: Use the Cachix binary cache
+        if: vars.CACHIX_CACHE != ''
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: ${{ vars.CACHIX_CACHE }}
+          # Empty outside the cachix environment, so the action only pulls.
+          authToken: ${{ github.event_name == 'push' && secrets.CACHIX_AUTH_TOKEN || '' }}
+          skipPush: ${{ github.event_name != 'push' }}
+
       - name: Verify Nix npm dependency hash
         run: sh scripts/check-npm-deps-hash.sh
 
@@ -49,6 +66,24 @@ jobs:
       - name: Flake checks
         run: nix flake check --print-build-logs
 
+      # Runs the suite again under Node's built-in coverage, against the same
+      # throwaway PostgreSQL, so the integration suites count. The flake check
+      # cannot hand its lcov file out of the sandbox.
+      - name: Test coverage
+        run: nix develop --command sh scripts/with-test-db.sh npm run test:coverage
+
+      # Skipped when CODECOV_TOKEN is not available (forks, no token yet). A
+      # failed upload never fails the build.
+      - name: Upload coverage to Codecov
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        if: env.CODECOV_TOKEN != ''
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ env.CODECOV_TOKEN }}
+          files: coverage/lcov.info
+          fail_ci_if_error: false
+
       # Known advisories in what the image ships. Development-only tools are
       # left out: they never run in production.
       - name: Audit production dependencies
@@ -57,6 +92,7 @@ jobs:
   publish:
     needs: check
     runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'push' && 'cachix' || '' }}
     permissions:
       contents: read
       packages: write
@@ -75,6 +111,15 @@ jobs:
       # at another binary cache.
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Use the Cachix binary cache
+        if: vars.CACHIX_CACHE != ''
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: ${{ vars.CACHIX_CACHE }}
+          # Empty outside the cachix environment, so the action only pulls.
+          authToken: ${{ github.event_name == 'push' && secrets.CACHIX_AUTH_TOKEN || '' }}
+          skipPush: ${{ github.event_name != 'push' }}
 
       - name: Build the image
         run: nix build .#container --print-build-logs
