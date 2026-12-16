@@ -176,23 +176,42 @@ describe('range options', () => {
     assert.equal(isAcceptedRangeValue(select, value), false);
   });
 
-  it('keeps a custom range when dashboards resolve their variables', () => {
-    const value = '2026-01-01..2026-01-31';
-    const variable = (
-      name: string,
-      type: 'range' | 'select',
-      options: string[],
-    ) => ({ name, label: name, type, options, default: options[0] }) as never;
-    const resolved = resolveVariables(
-      [
-        variable('range', 'range', ['7d', '30d', 'all']),
-        variable('blocks', 'range', ['100000', 'all']),
-        variable('pick', 'select', ['7d', 'all']),
-      ],
-      { range: value, blocks: value, pick: value },
-    );
-    assert.equal(resolved.range, value);
-    assert.equal(resolved.blocks, '100000');
-    assert.equal(resolved.pick, '7d');
+  describe('when dashboards resolve their variables', () => {
+    const saved = {
+      DATA_SOURCES: process.env.DATA_SOURCES,
+      DATABASE_URL: process.env.DATABASE_URL,
+    };
+    before(() => {
+      delete process.env.DATABASE_URL;
+      process.env.DATA_SOURCES = JSON.stringify([
+        { id: 'jura', label: 'Jura', databaseUrl: 'postgres://unused/jura' },
+      ]);
+    });
+    after(() => {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    });
+
+    it('keeps a custom range', () => {
+      const value = '2026-01-01..2026-01-31';
+      const variable = (
+        name: string,
+        type: 'range' | 'select',
+        options: string[],
+      ) => ({ name, label: name, type, options, default: options[0] }) as never;
+      const resolved = resolveVariables(
+        [
+          variable('range', 'range', ['7d', '30d', 'all']),
+          variable('blocks', 'range', ['100000', 'all']),
+          variable('pick', 'select', ['7d', 'all']),
+        ],
+        { range: value, blocks: value, pick: value },
+      );
+      assert.equal(resolved.range, value);
+      assert.equal(resolved.blocks, '100000');
+      assert.equal(resolved.pick, '7d');
+    });
   });
 });
