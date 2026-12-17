@@ -758,7 +758,7 @@ describe(
         await lib.scheduler.runSchedulerOnce();
         const after = await result('recent-redemptions');
         assert.ok(after.finished_at! > before.finished_at!);
-        const other = await result('indexed-contracts');
+        const other = await result('relay-options');
         assert.ok(other, 'the others ran in the first pass');
       });
     });
