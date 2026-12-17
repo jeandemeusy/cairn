@@ -388,6 +388,93 @@ describe(
       assert.equal((await make('board', { visualization: 'not-a-uuid' })).status, 404);
     });
 
+    describe('filters fixed in the link', () => {
+      const widgetsOf = async (slug: string, chart: string) => {
+        const response = await routes.widgets.PUT(
+          request('PUT', `/api/v1/dashboards/${slug}/widgets`, {
+            cookie: admin,
+            body: {
+              widgets: [
+                {
+                  kind: 'visualization',
+                  visualization: chart,
+                  width: 6,
+                  height: 200,
+                  options: { requires: 'who' },
+                },
+              ],
+            },
+          }),
+          context({ slug }),
+        );
+        assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+      };
+
+      before(async () => {
+        await dashboard('needy', 'private', [charts.plain]);
+        const patched = await routes.dashboard.PATCH(
+          request('PATCH', '/api/v1/dashboards/needy', {
+            cookie: admin,
+            body: { variables: [{ name: 'who', type: 'text', label: 'Who' }] },
+          }),
+          context({ slug: 'needy' }),
+        );
+        assert.equal(patched.status, 200, JSON.stringify(await patched.clone().json()));
+        await widgetsOf('needy', charts.plain);
+      });
+
+      it('shows a chart that needs a filter only once the link carries it', async () => {
+        const bare = await issue('needy', charts.plain);
+        const empty = await lib.view.embedView(bare.token, {});
+        assert.equal(empty!.payload.state, 'error');
+        assert.match((empty!.payload as Json).error.message, /needs a filter/);
+
+        const pinned = await issue('needy', charts.plain, { filters: { who: '0xabc' } });
+        assert.deepEqual(pinned.body.embed.filters, { who: '0xabc' });
+        const view = await lib.view.embedView(pinned.token, {});
+        assert.equal(view!.payload.state, 'ok');
+      });
+
+      it('keeps the filters it was made with, whatever the caller passes', async () => {
+        const pinned = await issue('needy', charts.plain, { filters: { who: 'fixed' } });
+        const resolved = await lib.tokens.resolveEmbedToken(pinned.token);
+        assert.deepEqual(resolved!.filters, { who: 'fixed' });
+        const view = await lib.view.embedView(pinned.token, { who: 'someone else' });
+        assert.equal(view!.payload.state, 'ok');
+      });
+
+      it('is listed with its filters', async () => {
+        const { body } = await issue('needy', charts.plain, { filters: { who: 'listed' } });
+        const listed = await json(
+          await routes.embeds.GET(
+            request('GET', '/api/v1/dashboards/needy/embeds', { cookie: admin }),
+            context({ slug: 'needy' }),
+          ),
+        );
+        const mine = listed.embeds.find((entry: Json) => entry.id === body.embed.id);
+        assert.deepEqual(mine.filters, { who: 'listed' });
+      });
+
+      it('checks the filters it is given', async () => {
+        for (const bad of [
+          { who: 3 },
+          { who: 'x'.repeat(501) },
+          { nope: 'x' },
+          ['who'],
+          'who',
+        ]) {
+          assert.equal(
+            (await make('needy', { visualization: charts.plain, filters: bad })).status,
+            400,
+            JSON.stringify(bad),
+          );
+        }
+        // An empty value is no filter.
+        const empty = await issue('needy', charts.plain, { filters: { who: '' } });
+        assert.deepEqual(empty.body.embed.filters, {});
+      });
+    });
+
     it('takes dashboard filters from the link, and only the ones it has', async () => {
       const { token } = await issue('board', charts.secret);
       const filtered = await lib.view.embedView(token, { range: '7d', nonsense: 'x' });

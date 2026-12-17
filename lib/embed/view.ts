@@ -55,9 +55,15 @@ export async function embedView(
 
   let widgets;
   try {
-    ({ widgets } = await dashboardData(dashboard, filters, 'member', {
-      visualization: chart.id,
-    }));
+    // The link's own filters win: an address never changes what a link shows.
+    ({ widgets } = await dashboardData(
+      dashboard,
+      { ...filters, ...resolved.filters },
+      'member',
+      {
+        visualization: chart.id,
+      },
+    ));
   } catch (error) {
     if (error instanceof HttpError) return null;
     throw error;

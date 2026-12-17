@@ -410,6 +410,7 @@ main {
 
 .tile-search {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -436,7 +437,7 @@ main {
      a pasted address is readable without the box swallowing the footer row.
      `width` is the fallback where field-sizing is unsupported. */
   width: 220px;
-  min-width: 220px;
+  min-width: 0;
   max-width: 430px;
   field-sizing: content;
 }
@@ -1111,6 +1112,41 @@ html:has(dialog[open]) {
   color: var(--ink);
 }
 
+/* The actions of an enlarged tile sit in the heading's flow, left of the close
+   button that is pinned to the corner. */
+.modal-head .modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-head .modal-actions > button,
+.modal-head .modal-actions > a {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  height: 32px;
+  padding: 0 10px;
+  border: var(--control-border) solid transparent;
+  border-radius: max(var(--radius-control) - 1px, 0px);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.modal-head .modal-actions > button:hover,
+.modal-head .modal-actions > a:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
 /* The tooltip is placed from the cursor, so the frame is its containing block. */
 .chart-hover {
   position: relative;
@@ -1427,6 +1463,7 @@ html:has(dialog[open]) {
 [data-style='neubrutal'] .network-switch button,
 [data-style='neubrutal'] .chart-actions button,
 [data-style='neubrutal'] .modal-head button,
+[data-style='neubrutal'] .modal-head .modal-actions > a,
 [data-style='neubrutal'] .tile-search,
 [data-style='neubrutal'] .tile-flag,
 [data-style='neubrutal'] .chart-actions .tile-source,
@@ -1444,6 +1481,7 @@ html:has(dialog[open]) {
 [data-style='neubrutal'] .network-switch button:hover:not(:disabled),
 [data-style='neubrutal'] .chart-actions button:hover:not(:disabled),
 [data-style='neubrutal'] .modal-head button:hover:not(:disabled),
+[data-style='neubrutal'] .modal-head .modal-actions > a:hover,
 [data-style='neubrutal'] .chart-actions .tile-source:hover:not(:disabled),
 [data-style='neubrutal'] .studio-button:hover:not(:disabled) {
   box-shadow: none;
@@ -1747,6 +1785,7 @@ html:has(dialog[open]) {
    in the foot, so a title never wraps around a badge. */
 .tile-status {
   display: flex;
+  flex: none;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
@@ -1873,6 +1912,12 @@ html:has(dialog[open]) {
 [data-style='neubrutal'] .chart-card,
 [data-style='neubrutal'] .modal,
 [data-style='neubrutal'] .tile-menu-list,
+/* The dates are boxed buttons here, not text in a field: give them the room
+   every other segment has. */
+[data-style='neubrutal'] .network-switch .date-field-trigger {
+  padding: 5px 12px;
+}
+
 [data-style='neubrutal'] .network-switch .date-pop {
   background: var(--paper);
 }

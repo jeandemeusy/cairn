@@ -15,7 +15,11 @@ type Embed = {
   expired: boolean;
   revokedAt: string | null;
   lastUsedAt: string | null;
+  filters?: Record<string, string>;
 };
+
+/** A dashboard filter a link can carry: what it is called, and its value now. */
+export type EmbedFilter = { name: string; label: string; value: string };
 
 type Listed = {
   embeds: Embed[];
@@ -74,10 +78,13 @@ function Segmented<T extends string>({
 export function EmbedDialog({
   slug,
   chart,
+  filters = [],
   onClose,
 }: {
   slug: string;
   chart: { id: string; title: string };
+  /** The filters set on the dashboard now, which the link can fix in place. */
+  filters?: EmbedFilter[];
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -93,6 +100,8 @@ export function EmbedDialog({
   const [theme, setTheme] = useState<'system' | 'light' | 'dark'>('system');
   const [copied, setCopied] = useState<string | null>(null);
   const [showEnded, setShowEnded] = useState(false);
+  // Fixed into the link when made, so a chart that needs a filter can be shown.
+  const [pin, setPin] = useState(true);
   const freshRef = useRef<HTMLElement>(null);
 
   const load = useCallback(async () => {
@@ -124,6 +133,9 @@ export function EmbedDialog({
           visualization: chart.id,
           label: label.trim(),
           ...(expiry ? { expiresInDays: Number(expiry) } : {}),
+          ...(pin && filters.length
+            ? { filters: Object.fromEntries(filters.map((entry) => [entry.name, entry.value])) }
+            : {}),
         },
       });
       setFresh(`${window.location.origin}${made.path}`);
@@ -189,6 +201,14 @@ export function EmbedDialog({
             {embed.lastUsedAt ? `opened ${day(embed.lastUsedAt)}` : 'never opened'}
             {embed.expiresAt && state === 'Active' ? ` · ends ${day(embed.expiresAt)}` : ''}
           </small>
+          {embed.filters && Object.keys(embed.filters).length > 0 && (
+            <small>
+              Filters:{' '}
+              {Object.entries(embed.filters)
+                .map(([name, value]) => `${name} = ${value}`)
+                .join(', ')}
+            </small>
+          )}
         </div>
         {state === 'Active' && (
           <button
@@ -294,6 +314,32 @@ export function EmbedDialog({
               </select>
             </label>
           </div>
+          {filters.length > 0 && (
+            <div className="embed-field">
+              <label className="embed-pin">
+                <input
+                  type="checkbox"
+                  checked={pin}
+                  onChange={(event) => setPin(event.target.checked)}
+                />
+                <span>Show the chart with the filters set on the dashboard now</span>
+              </label>
+              {pin && (
+                <ul className="embed-pinned">
+                  {filters.map((entry) => (
+                    <li key={entry.name}>
+                      <span>{entry.label}</span> <code>{entry.value}</code>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="embed-hint">
+                {pin
+                  ? 'They are fixed in the link: it always shows the chart for these values.'
+                  : 'The link shows the chart at the dashboard’s defaults, and a chart that needs a filter with no default stays empty.'}
+              </p>
+            </div>
+          )}
           <div className="embed-row is-look">
             <div className="embed-field">
               <span aria-hidden="true">Style</span>

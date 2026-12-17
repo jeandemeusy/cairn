@@ -21,17 +21,19 @@ export const GET = route(async (request: Request, context: Context) => {
 
 /**
  * Makes a token that shows one chart of this dashboard in a frame on another
- * site: `{ visualization, label?, expiresInDays? }`. The answer carries the
+ * site: `{ visualization, label?, expiresInDays?, filters? }`. `filters` are
+ * dashboard filter values (`{ client: "0x…" }`) fixed into the link, for a chart
+ * that needs one. The answer carries the
  * link's path once; the secret is not kept and cannot be read again.
  */
 export const POST = route(async (request: Request, context: Context) => {
   const principal = await requireEditor(request);
   const { slug } = await context.params;
   await requireDashboard(slug, 'editor');
-  const { visualization, label, expiresInDays } = await readBody(request);
+  const { visualization, label, expiresInDays, filters } = await readBody(request);
   const { token, embed } = await createEmbedToken(
     { userId: principal.userId, name: principal.username },
-    { dashboard: slug, visualization, label, expiresInDays },
+    { dashboard: slug, visualization, label, expiresInDays, filters },
   );
   return noStore(request, { embed, path: `/embed/${token}` }, 201);
 });
