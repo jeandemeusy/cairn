@@ -8,6 +8,15 @@
   font-display: swap;
 }
 
+/* Fraunces, the wordmark's face. One weight, Latin only. */
+@font-face {
+  font-family: Fraunces;
+  src: url('./fonts/fraunces-600-latin.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 :where(a, button, [tabindex]):focus-visible {
   outline: 2px solid var(--warn-ink);
   outline-offset: 2px;
