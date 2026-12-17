@@ -614,7 +614,7 @@ describe(
         bySafe.map((row) => [row.safe, row.shared_by]),
         [[pad(0x5f), 2], [pad(0x5f), 2]],
       );
-      const nodes = await read('curvy-safe-nodes', 'safe, node, shared_by');
+      const nodes = await read('safe-nodes', 'safe, node, shared_by');
       assert.deepEqual(
         nodes.map((row) => [row.safe, row.node, row.shared_by]),
         [

@@ -31,7 +31,7 @@ const STORED = [
   'channel-events',
   'win-probability',
   'chain-head',
-  'node-safes',
+  'stake-safes',
 ];
 // The queries whose cost was channel-events, read over stored fragments only.
 const DEPENDENTS = [
