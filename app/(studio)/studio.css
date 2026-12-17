@@ -98,8 +98,18 @@
   text-decoration: none;
 }
 
-.sidebar-brand img {
+.sidebar-brand img,
+.sidebar-brand svg {
   flex: 0 0 auto;
+}
+
+/* The wordmark: Fraunces, set like the logo's lockup, in every style. */
+.sidebar-brand span {
+  font-family: Fraunces, georgia, serif;
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 
 .sidebar-icon {

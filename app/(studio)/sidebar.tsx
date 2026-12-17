@@ -235,7 +235,7 @@ export function Sidebar() {
         </button>
         <Link className="sidebar-brand" href="/">
           <Logo />
-          <span>Cairn</span>
+          <span>cairn</span>
         </Link>
       </header>
 
@@ -247,7 +247,7 @@ export function Sidebar() {
         <div className="sidebar-head">
           <Link className="sidebar-brand" href="/" onClick={close} title="Home">
             <Logo />
-            <span>Cairn</span>
+            <span>cairn</span>
           </Link>
           <button
             type="button"
