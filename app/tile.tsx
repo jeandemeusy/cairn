@@ -183,7 +183,11 @@ async function exportChart(
   palette: Palette,
   legend: LegendEntry[] = [],
 ) {
-  const source = frame?.querySelector('svg');
+  // The frame holds icons too (the "show as table" toggle comes first), so the
+  // first `svg` is not necessarily the chart: skip every one inside a control.
+  const source = Array.from(frame?.querySelectorAll('svg') ?? []).find(
+    (candidate) => !candidate.closest('button, a'),
+  );
   if (!source) return;
   const faces = palette.faces;
 
@@ -742,8 +746,34 @@ export function Tile({
       >
         <div className="modal-head">
           <h2 id={`${ids}-title`}>{title}</h2>
+          <div className="modal-actions">
+            {source && (
+              <Link href={source.href} title={source.label}>
+                <Code2 size={14} aria-hidden="true" /> Open the query
+              </Link>
+            )}
+            {canDownload && (
+              <button type="button" onClick={download}>
+                <Download size={14} aria-hidden="true" />
+                {chart ? 'Download image' : 'Download data'}
+              </button>
+            )}
+            {onEmbed && (
+              <button
+                type="button"
+                onClick={() => {
+                  // One dialog at a time: the embed dialog opens over the page.
+                  onExpand(null);
+                  onEmbed();
+                }}
+              >
+                <Link2 size={14} aria-hidden="true" /> Embed…
+              </button>
+            )}
+          </div>
           <button
             type="button"
+            className="modal-close"
             onClick={() => onExpand(null)}
             aria-label="Close"
           >
