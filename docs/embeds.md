@@ -5,8 +5,10 @@ else, inside a frame on another site: a wiki, a status page, a blog post.
 
 ## Making a link
 
-On a dashboard, open a tile's `•••` menu and choose **Embed…**. Add a note for
-yourself, pick when the link ends, and make it. The link and an `<iframe>`
+On a dashboard, open a tile's `•••` menu (or the enlarged tile) and choose
+**Embed…**. Add a note for yourself, pick when the link ends, and make it. The
+filters set on the dashboard when you open the dialog, such as a client or a
+relay, can be fixed into the link, which is how a chart that needs one is shown. The link and an `<iframe>`
 snippet are shown once. Only a hash of the link is kept, so it cannot be shown
 again; make another if it is lost.
 
@@ -26,9 +28,10 @@ revoked or expired link never does.
   query are private. Treat the link like a password for that chart's data.
 - The tile's title, note, type and look, and its rows. Never the query's SQL,
   the chart's steps or the rest of the dashboard.
-- The chart at the dashboard's default filters. The address cannot change them,
-  so a link never shows the chart for other values. A chart that needs a filter
-  with no default shows "needs a filter that is not set".
+- The chart with the filters the link was made with, else at the dashboard's
+  defaults. The address cannot change them, so a link never shows the chart for
+  other values. A chart that needs a filter with no default, and a link made
+  without it, shows "needs a filter that is not set".
 - Every column of the chart's output, including ones a table hides, and the
   tile's CSV download. Embed a chart whose output you are happy to publish.
 

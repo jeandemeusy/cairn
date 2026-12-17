@@ -37,7 +37,13 @@ export type EmbedToken = {
   expired: boolean;
   revokedAt: string | null;
   lastUsedAt: string | null;
+  /** The dashboard filters the link was made with, by variable name. */
+  filters: Record<string, string>;
 };
+
+/** Most filters a link may carry, and the longest value, as a text variable allows. */
+const MAX_FILTERS = 20;
+const MAX_FILTER_LENGTH = 500;
 
 export const hashToken = (token: string) =>
   createHash('sha256').update(token).digest();
@@ -53,6 +59,7 @@ type Row = {
   expired: boolean;
   revoked_at: Date | null;
   last_used_at: Date | null;
+  filters: Record<string, string>;
 };
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
@@ -68,12 +75,13 @@ const shape = (row: Row): EmbedToken => ({
   expired: row.expired,
   revokedAt: iso(row.revoked_at),
   lastUsedAt: iso(row.last_used_at),
+  filters: row.filters,
 });
 
 const COLUMNS = `t.id, t.label, t.visualization_id, v.title, t.created_at,
   u.username AS created_by, t.expires_at,
   (t.expires_at IS NOT NULL AND t.expires_at <= now()) AS expired,
-  t.revoked_at, t.last_used_at`;
+  t.revoked_at, t.last_used_at, t.filters`;
 
 /**
  * Makes a token for a chart that is on a dashboard. The secret is returned
@@ -86,6 +94,7 @@ export async function createEmbedToken(
     visualization: unknown;
     label?: unknown;
     expiresInDays?: unknown;
+    filters?: unknown;
   },
 ): Promise<{ token: string; embed: EmbedToken }> {
   if (typeof input.visualization !== 'string' || !input.visualization) {
@@ -103,10 +112,14 @@ export async function createEmbedToken(
     }
     expiresAt = new Date(Date.now() + days * 86_400_000);
   }
+  const filters = readFilters(input.filters);
   const token = PREFIX + randomBytes(32).toString('base64url');
   const embed = await transaction(async (client) => {
-    const { rows: shown } = await client.query<{ id: string }>(
-      `SELECT d.id FROM dashboards d
+    const { rows: shown } = await client.query<{
+      id: string;
+      variables: Array<{ name: string }>;
+    }>(
+      `SELECT d.id, d.variables FROM dashboards d
         WHERE d.slug = $1 AND d.archived_at IS NULL
           AND EXISTS (SELECT 1 FROM dashboard_widgets w
                        WHERE w.dashboard_id = d.id AND w.kind = 'visualization'
@@ -116,16 +129,31 @@ export async function createEmbedToken(
     if (!shown.length) {
       throw notFound(`Dashboard "${input.dashboard}" has no such chart`);
     }
+    const known = new Set(shown[0].variables.map((variable) => variable.name));
+    for (const name of Object.keys(filters)) {
+      if (!known.has(name)) {
+        throw badRequest(`"${name}" is not a filter of this dashboard`);
+      }
+    }
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO embed_tokens
-         (token_hash, dashboard_id, visualization_id, label, created_by, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [hashToken(token), shown[0].id, input.visualization, label, actor.userId, expiresAt],
+         (token_hash, dashboard_id, visualization_id, label, created_by, expires_at, filters)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [
+        hashToken(token),
+        shown[0].id,
+        input.visualization,
+        label,
+        actor.userId,
+        expiresAt,
+        JSON.stringify(filters),
+      ],
     );
     await recordAudit(client, actor, 'embed.create', input.dashboard, {
       chart: input.visualization,
       label,
       expiresAt: expiresAt?.toISOString() ?? null,
+      filters,
     });
     const { rows: made } = await client.query<Row>(
       `SELECT ${COLUMNS} FROM embed_tokens t
@@ -137,6 +165,29 @@ export async function createEmbedToken(
     return shape(made[0]);
   });
   return { token, embed };
+}
+
+/** `{ name: value }` with text values only, or a 400. */
+function readFilters(raw: unknown): Record<string, string> {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw badRequest('filters must be an object of filter names and values');
+  }
+  const entries = Object.entries(raw);
+  if (entries.length > MAX_FILTERS) {
+    throw badRequest(`filters may hold at most ${MAX_FILTERS} values`);
+  }
+  const out: Record<string, string> = {};
+  for (const [name, value] of entries) {
+    if (typeof value !== 'string' || value.length > MAX_FILTER_LENGTH) {
+      throw badRequest(
+        `filter "${name}" must be text of at most ${MAX_FILTER_LENGTH} characters`,
+      );
+    }
+    // An empty value is no filter: it would fall back to the default anyway.
+    if (value) out[name] = value;
+  }
+  return out;
 }
 
 /** The tokens of a dashboard, newest first. Never the secrets. */
@@ -177,6 +228,7 @@ export type ResolvedEmbed = {
   id: string;
   dashboard: string;
   visualization: string;
+  filters: Record<string, string>;
 };
 
 /** What a link's token opens, or null. The only way a token is ever read. */
@@ -189,8 +241,9 @@ export async function resolveEmbedToken(
     id: string;
     slug: string;
     visualization_id: string;
+    filters: Record<string, string>;
   }>(
-    `SELECT t.id, d.slug, t.visualization_id
+    `SELECT t.id, d.slug, t.visualization_id, t.filters
        FROM embed_tokens t
        JOIN dashboards d ON d.id = t.dashboard_id
       WHERE t.token_hash = $1
@@ -211,5 +264,10 @@ export async function resolveEmbedToken(
       [row.id, TOUCH_MINUTES],
     )
     .catch(() => undefined);
-  return { id: row.id, dashboard: row.slug, visualization: row.visualization_id };
+  return {
+    id: row.id,
+    dashboard: row.slug,
+    visualization: row.visualization_id,
+    filters: row.filters,
+  };
 }

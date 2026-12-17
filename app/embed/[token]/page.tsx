@@ -30,9 +30,10 @@ type Props = { params: Promise<{ token: string }> };
  * read and no session, so signing in changes nothing about this page.
  *
  * The address carries no filters: the chart is always the one the editor
- * embedded, at the dashboard's defaults, so a link cannot be turned into a
- * way to read the chart for other values, or to make the server compute
- * values it has never seen. Callers are counted per address like any
+ * embedded, with the filters fixed when the link was made (else the
+ * dashboard's defaults), so a link cannot be turned into a way to read the
+ * chart for other values, or to make the server compute values it has never
+ * seen. Callers are counted per address like any
  * signed-out reader.
  */
 export default async function EmbedPage({ params }: Props) {

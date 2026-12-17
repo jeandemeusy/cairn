@@ -49,7 +49,7 @@ import { LockedButton } from '../locked-link';
 import { ShareButton } from '../share';
 import { SavedViews } from './saved-views';
 import { DataDialog } from './data-dialog';
-import { EmbedDialog } from './embed-dialog';
+import { EmbedDialog, type EmbedFilter } from './embed-dialog';
 import { uploadImage } from './image-tile';
 import { editHistory, type EditSettings } from './edit-history';
 
@@ -1145,6 +1145,12 @@ export function DashboardView({
         <EmbedDialog
           slug={slug}
           chart={embedding}
+          filters={dashboard.variables.flatMap((variable): EmbedFilter[] => {
+            const value = vars[variable.name];
+            return value && value !== variable.default
+              ? [{ name: variable.name, label: variable.label, value }]
+              : [];
+          })}
           onClose={() => setEmbedding(null)}
         />
       )}
