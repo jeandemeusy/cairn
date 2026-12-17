@@ -501,17 +501,9 @@ describe(
       assert.ok(exits.slice(0, 2).every((row) => Number(row.redemptions) > 0));
     });
 
-    it('uses configured exit names and falls back to registry names', async () => {
+    it('names the exits from the service registry and keeps one that deregistered', async () => {
       const app = await lib.app.appDb();
       const pad = (id: number) => `0x${id.toString(16).padStart(40, '0')}`;
-      await app.query(`INSERT INTO list_values (list_id, source, value, label)
-        SELECT id, source, value, label FROM lists
-        CROSS JOIN (VALUES
-          (NULL::text, $1::text, 'Manual override'),
-          ('jura'::text, $2::text, ''),
-          ('jura'::text, $3::text, 'Manual exit')
-        ) AS entries(source, value, label)
-        WHERE name = 'exits'`, [pad(4), pad(5), pad(8)]);
       const response = await routes.run.POST(
         request('POST', '/api/v1/queries/exit-nodes/run', { cookie, body: { network: 'jura' } }),
         context({ slug: 'exit-nodes' }),
@@ -528,11 +520,10 @@ describe(
         `SELECT exit, name, found_in FROM results.${result[0].table_name} ORDER BY exit`,
       );
       assert.deepEqual(rows.map((row) => [row.exit, row.name, row.found_in]), [
-        [pad(4), 'Manual override', 'registry and list'],
-        [pad(5), 'GVPN-KR-5', 'registry and list'],
+        [pad(4), 'GVPN-OLD-4', 'registry'],
+        [pad(5), 'GVPN-KR-5', 'registry'],
         [pad(6), 'GVPN-GONE', 'registry'],
         [pad(7), null, 'registry'],
-        [pad(8), 'Manual exit', 'list'],
       ]);
     });
 
@@ -614,7 +605,7 @@ describe(
         bySafe.map((row) => [row.safe, row.shared_by]),
         [[pad(0x5f), 2], [pad(0x5f), 2]],
       );
-      const nodes = await read('curvy-safe-nodes', 'safe, node, shared_by');
+      const nodes = await read('safe-nodes', 'safe, node, shared_by');
       assert.deepEqual(
         nodes.map((row) => [row.safe, row.node, row.shared_by]),
         [
@@ -819,14 +810,14 @@ describe(
         dashboards: Array<{ widgets: Array<{ chart?: string }> }>;
       };
       newer.queries = newer.queries.filter(
-        (query) => query.slug !== 'indexed-contracts',
+        (query) => query.slug !== 'recent-redemptions',
       );
       newer.charts = newer.charts.filter(
-        (chart) => chart.key !== 'gnosis-vpn/contracts',
+        (chart) => chart.key !== 'gnosis-vpn/feed',
       );
       for (const dashboard of newer.dashboards)
         dashboard.widgets = dashboard.widgets.filter(
-          (widget) => widget.chart !== 'gnosis-vpn/contracts',
+          (widget) => widget.chart !== 'gnosis-vpn/feed',
         );
       const { plan } = await body<{ plan: Plan }>(
         await post(routes.preview, '/api/v1/bundles/preview', {
@@ -838,7 +829,7 @@ describe(
           .filter((item) => item.action === 'archive')
           .map((item) => `${item.kind} ${item.name}`)
           .sort(),
-        ['chart gnosis-vpn/contracts', 'query indexed-contracts'],
+        ['chart gnosis-vpn/feed', 'query recent-redemptions'],
       );
       const archivedCount = async () =>
         Number(
@@ -846,7 +837,7 @@ describe(
             await (
               await lib.app.appDb()
             ).query(
-              `SELECT count(*) AS n FROM queries WHERE slug = 'indexed-contracts' AND archived_at IS NOT NULL`,
+              `SELECT count(*) AS n FROM queries WHERE slug = 'recent-redemptions' AND archived_at IS NOT NULL`,
             )
           ).rows[0].n,
         );
@@ -864,7 +855,7 @@ describe(
       const { rows } = await (
         await lib.app.appDb()
       ).query<{ archived: boolean }>(
-        `SELECT archived_at IS NOT NULL AS archived FROM queries WHERE slug = 'indexed-contracts'`,
+        `SELECT archived_at IS NOT NULL AS archived FROM queries WHERE slug = 'recent-redemptions'`,
       );
       assert.equal(rows[0].archived, true);
     });

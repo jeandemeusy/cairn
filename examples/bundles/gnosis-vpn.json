@@ -4,28 +4,77 @@
   "name": "gnosis-vpn",
   "title": "Gnosis VPN",
   "description": "Who uses Gnosis VPN, how much traffic it carries and where, read from the HOPR network’s on-chain ticket redemptions.",
-  "exportedAt": "2026-12-09T14:09:32.517Z",
-  "lists": [
+  "exportedAt": "2026-12-17T08:13:11.801Z",
+  "lists": [],
+  "queries": [
     {
-      "name": "curvy_exits",
-      "type": "bytes",
-      "description": "Exit Safe addresses the service registry lacks, per data source, with a name."
+      "slug": "hex",
+      "title": "Hex",
+      "description": "Expression fragment: bytes as a 0x-prefixed hex string. {{> hex(address)}}.",
+      "kind": "fragment",
+      "sql": "-- Bytes as 0x-prefixed hex text, the way addresses are read everywhere.\n--\n--   {{> hex(account.chain_key)}}   →   '0x6b3c…'\n'0x' || encode({{$value = '\\x00ff'::bytea}}, 'hex')",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
     },
     {
-      "name": "exits",
-      "type": "bytes",
-      "description": "Exit node addresses, per data source. Downstream volume counts only the exits listed here."
-    }
-  ],
-  "queries": [
+      "slug": "short-hex",
+      "title": "Short hex",
+      "description": "Expression fragment: bytes as a short 0x label, their first and last two bytes. {{> short-hex(address)}}.",
+      "kind": "fragment",
+      "sql": "-- Bytes as a short 0x-prefixed label, their first and last two bytes: how a\n-- node that has no name is shown.\n--\n--   {{> short-hex(x.node)}}   →   '0x6b3c…9f01'\n'0x' || LEFT(encode({{$value = '\\x00ff'::bytea}}, 'hex'), 4) || '…' || RIGHT(encode({{$value}}, 'hex'), 4)",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "uint56",
+      "title": "uint56",
+      "description": "Expression fragment: a big-endian integer of up to 7 bytes as a bigint. {{> uint56(SUBSTRING(data FROM 1 FOR 4))}}.",
+      "kind": "fragment",
+      "sql": "-- An unsigned big-endian integer of up to 7 bytes as a bigint: an epoch, a\n-- ticket index, a length, a key id. Seven bytes is the most a bigint holds\n-- unsigned; an amount is wider, and is uint256's.\n--\n--   {{> uint56(SUBSTRING(data FROM 157 FOR 4))}}   →   17\n('x' || LPAD(encode({{$value = '\\x0011'::bytea}}, 'hex'), 14, '0'))::bit(56)::bigint",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "uint256",
+      "title": "uint256",
+      "description": "Expression fragment: a 32-byte big-endian integer as an exact numeric. {{> uint256(balance)}}.",
+      "kind": "fragment",
+      "sql": "-- An unsigned big-endian integer of up to 32 bytes — how Blokli stores token\n-- amounts — as an exact numeric. Read four bytes at a time, since no integer\n-- type holds 256 bits.\n--\n--   {{> uint256(balance)}}   →   171260453116000000000000\n(\n  SELECT SUM(\n    ('x' || SUBSTRING(LPAD(encode({{$value = '\\x0de0b6b3a7640000'::bytea}}, 'hex'), 64, '0') FROM 8 * i + 1 FOR 8))::bit(32)::bigint::numeric\n    * (4294967296::numeric ^ (7 - i))\n  )\n  FROM generate_series(0, 7) AS i\n)",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
     {
       "slug": "event-logs",
       "title": "Event logs",
       "description": "Fragment: every stored log of the given events, by signature hash — the raw rows Blokli keeps in `log`, less those a reorg removed. FROM {{> event-logs(ARRAY['\\x…'::bytea])}} AS e.",
       "kind": "fragment",
-      "sql": "-- Every stored log of the given events, by signature hash: the raw rows\n-- Blokli keeps in `log` for the contracts it watches, less those a reorg\n-- removed. The other fragments read the chain through this one.\n--\n--   FROM {{> event-logs(ARRAY[event_topic('TicketRedeemed(bytes32,bytes32)')])}} AS e\n--\n-- `topics` is the event's topics concatenated, 32 bytes each, the signature\n-- first; an indexed address is the last 20 bytes of its topic. `data` is the\n-- ABI encoding of the arguments that are not indexed, a 32-byte word each.\n--\n-- `block_time` is when the block was mined, from the `block` table the index\n-- fills with the headers of the blocks that hold logs. The headers arrive a\n-- little after the logs, so the newest logs can have no time yet: the join is\n-- a LEFT JOIN and `block_time` is NULL until the header is stored.\nSELECT l.block_number, l.tx_index, l.log_index, b.timestamp AS block_time, l.address, l.topics, l.data\nFROM log AS l\nLEFT JOIN block AS b ON b.number = l.block_number\nWHERE l.removed = FALSE\n  AND SUBSTRING(l.topics FROM 1 FOR 32) = ANY ({{$signatures = ARRAY[event_topic('ChannelOpened(bytes32,address,address,bytes32)')]}})",
+      "sql": "-- Every stored log of the given events, by signature hash: the raw rows\n-- Blokli keeps in `log` for the contracts it watches, less those a reorg\n-- removed. The other fragments read the chain through this one.\n--\n--   FROM {{> event-logs(ARRAY[event_topic('TicketRedeemed(bytes32,bytes32)')])}} AS e\n--\n-- `topics` is the event's topics concatenated, 32 bytes each, the signature\n-- first; an indexed address is the last 20 bytes of its topic. `data` is the\n-- ABI encoding of the arguments that are not indexed, a 32-byte word each.\n-- `transaction_hash` is the transaction that emitted it.\n--\n-- `block_time` is when the block was mined, from the `block` table the index\n-- fills with the headers of the blocks that hold logs. The headers arrive a\n-- little after the logs, so the newest logs can have no time yet: the join is\n-- a LEFT JOIN and `block_time` is NULL until the header is stored.\nSELECT l.block_number, l.tx_index, l.log_index, b.timestamp AS block_time, l.transaction_hash, l.address, l.topics, l.data\nFROM log AS l\nLEFT JOIN block AS b ON b.number = l.block_number\nWHERE l.removed = FALSE\n  AND SUBSTRING(l.topics FROM 1 FOR 32) = ANY ({{$signatures = ARRAY[event_topic('ChannelOpened(bytes32,address,address,bytes32)')]}})",
       "parameters": [],
       "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "chain-head",
+      "title": "Chain head",
+      "description": "Fragment: the last block the index has read, as one row. Stored, so the queries that need the head read it with the rest of what they use.",
+      "kind": "fragment",
+      "sql": "-- The last block the index has read: the head every block window counts back from.\n-- One row, or none while the index has read nothing.\nSELECT last_indexed_block AS indexed_block\nFROM chain_info\nORDER BY id\nLIMIT 1",
+      "parameters": [],
+      "refreshSeconds": 300,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -35,7 +84,7 @@
       "title": "Key bindings",
       "description": "Fragment: every account — a chain key bound to a packet key — once, at its first KeyBinding event, with its key id.",
       "kind": "fragment",
-      "sql": "-- Every account: a chain key bound to a packet key, once, at its first\n-- binding, where Blokli creates the account (the key id is its account id).\n--\n-- The Announcements contract's KeyBinding(bytes32 ed25519_sig_0,\n-- bytes32 ed25519_sig_1, bytes32 ed25519_pub_key, address chain_key,\n-- uint256 key_id) indexes nothing: the chain key is the last 20 bytes of data\n-- word 3, the key id word 4. Blokli refuses a key id above 2³²−1, and so does\n-- this; it also verifies the binding's ed25519 signature, which SQL cannot.\nSELECT DISTINCT ON (chain_key)\n  chain_key,\n  key_id,\n  block_number,\n  block_time,\n  tx_index,\n  log_index\nFROM (\n  SELECT\n    SUBSTRING(data FROM 109 FOR 20) AS chain_key,\n    ('x' || encode(SUBSTRING(data FROM 157 FOR 4), 'hex'))::bit(32)::bigint AS key_id,\n    block_number,\n    block_time,\n    tx_index,\n    log_index\n  FROM {{> event-logs(ARRAY[event_topic('KeyBinding(bytes32,bytes32,bytes32,address,uint256)')])}} AS e\n  WHERE OCTET_LENGTH(data) >= 160\n    AND SUBSTRING(data FROM 129 FOR 28) = decode(repeat('00', 28), 'hex')\n) AS binding\nORDER BY chain_key, block_number, tx_index, log_index",
+      "sql": "-- Every account: a chain key bound to a packet key, once, at its first\n-- binding, where Blokli creates the account (the key id is its account id).\n--\n-- The Announcements contract's KeyBinding(bytes32 ed25519_sig_0,\n-- bytes32 ed25519_sig_1, bytes32 ed25519_pub_key, address chain_key,\n-- uint256 key_id) indexes nothing: the chain key is the last 20 bytes of data\n-- word 3, the key id word 4. Blokli refuses a key id above 2³²−1, and so does\n-- this; it also verifies the binding's ed25519 signature, which SQL cannot.\nSELECT DISTINCT ON (chain_key)\n  chain_key,\n  key_id,\n  block_number,\n  block_time,\n  tx_index,\n  log_index\nFROM (\n  SELECT\n    SUBSTRING(data FROM 109 FOR 20) AS chain_key,\n    {{> uint56(SUBSTRING(data FROM 157 FOR 4))}} AS key_id,\n    block_number,\n    block_time,\n    tx_index,\n    log_index\n  FROM {{> event-logs(ARRAY[event_topic('KeyBinding(bytes32,bytes32,bytes32,address,uint256)')])}} AS e\n  WHERE OCTET_LENGTH(data) >= 160\n    AND SUBSTRING(data FROM 129 FOR 28) = decode(repeat('00', 28), 'hex')\n) AS binding\nORDER BY chain_key, block_number, tx_index, log_index",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -47,57 +96,9 @@
       "title": "VPN nodes",
       "description": "Fragment: every announced node (relays and exits), by address, from the announcement events.",
       "kind": "fragment",
-      "sql": "-- The network's infrastructure, relays and exits alike: every account whose\n-- latest announcement stands. Announcements do not tell relays from exits; the\n-- exits are told by the service registry (registry-entries) and the list\n-- \"exits\" (Settings → Lists).\n--\n-- The Announcements contract's AddressAnnouncement(address node,\n-- string baseMultiaddr) announces and RevokeAnnouncement(address node)\n-- withdraws every announcement before it. Neither indexes its arguments, so\n-- the node is data word 0. An empty address is skipped, as Blokli skips it:\n-- its encoding is then three words, no more. Only accounts count.\nWITH account AS MATERIALIZED {{> key-bindings}}\nSELECT announced.node AS address\nFROM (\n  SELECT DISTINCT ON (node) node, revoked\n  FROM (\n    SELECT\n      SUBSTRING(data FROM 13 FOR 20) AS node,\n      SUBSTRING(topics FROM 1 FOR 32) = event_topic('RevokeAnnouncement(address)') AS revoked,\n      block_number,\n      tx_index,\n      log_index\n    FROM {{> event-logs(ARRAY[event_topic('AddressAnnouncement(address,string)'), event_topic('RevokeAnnouncement(address)')])}} AS e\n    WHERE OCTET_LENGTH(data) >= 32\n      AND (SUBSTRING(topics FROM 1 FOR 32) = event_topic('RevokeAnnouncement(address)') OR OCTET_LENGTH(data) > 96)\n  ) AS event\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n) AS announced\nWHERE NOT announced.revoked\n  AND announced.node IN (SELECT chain_key FROM account)",
+      "sql": "-- The network's infrastructure, relays and exits alike: every account whose\n-- latest announcement stands. Announcements do not tell relays from exits; the\n-- exits are the announced nodes the service registry lists or that withdrew\n-- from Curvy (exit-addresses); every announced node is a relay, exits included.\n--\n-- The Announcements contract's AddressAnnouncement(address node,\n-- string baseMultiaddr) announces and RevokeAnnouncement(address node)\n-- withdraws every announcement before it. Neither indexes its arguments, so\n-- the node is data word 0. An empty address is skipped, as Blokli skips it:\n-- its encoding is then three words, no more. Only accounts count.\nWITH account AS MATERIALIZED {{> key-bindings}}\nSELECT announced.node AS address\nFROM (\n  SELECT DISTINCT ON (node) node, revoked\n  FROM (\n    SELECT\n      SUBSTRING(data FROM 13 FOR 20) AS node,\n      SUBSTRING(topics FROM 1 FOR 32) = event_topic('RevokeAnnouncement(address)') AS revoked,\n      block_number,\n      tx_index,\n      log_index\n    FROM {{> event-logs(ARRAY[event_topic('AddressAnnouncement(address,string)'), event_topic('RevokeAnnouncement(address)')])}} AS e\n    WHERE OCTET_LENGTH(data) >= 32\n      AND (SUBSTRING(topics FROM 1 FOR 32) = event_topic('RevokeAnnouncement(address)') OR OCTET_LENGTH(data) > 96)\n  ) AS event\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n) AS announced\nWHERE NOT announced.revoked\n  AND announced.node IN (SELECT chain_key FROM account)",
       "parameters": [],
       "refreshSeconds": 3600,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "registry-entries",
-      "title": "Registered exits",
-      "description": "The gvpn:exit entries in the service registry, standing or since deregistered.",
-      "kind": "fragment",
-      "sql": "-- The Gnosis VPN exits the service registry has ever listed: one row per node\n-- that registered a gvpn:exit entry, whether or not it still stands. The exit\n-- is the registered node: its address is what pays relays for the return path.\n-- A node that deregistered stays, with `standing` false: the downstream\n-- traffic it paid while registered still has to count.\n--\n-- The HoprServiceRegistry emits Registered and Updated as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe,\n-- bytes metadata, uint48 registeredAt, uint256 burned) and Deregistered as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe).\n-- The topics hold the type (topic 1), the node (2) and the safe (3); the data\n-- is the offset of the metadata, two words, then its length and its bytes.\n-- An entry stands from its latest event on: Updated replaces the metadata,\n-- Deregistered ends it. The name and server fields come from the latest event\n-- that carried metadata, so a deregistered exit keeps them. The service type is its name right-padded with zeros,\n-- here 'gvpn:exit'.\n--\n-- The metadata of a gvpn:exit entry is a JSON object that says where the exit\n-- is reached, for example\n--\n--   {\"version\": 1, \"gnosis_vpn_server\": \"host:8000\",\n--    \"wireguard_server\": \"host:51820\", \"meta\": {\"name\": \"GVPN-KR-1\"}}\n--\n-- The fields are picked out by pattern, so a malformed object, or one without\n-- a field, costs that field and not the entry.\nWITH registry_event AS (\n  SELECT\n    SUBSTRING(topics FROM 77 FOR 20) AS node,\n    SUBSTRING(topics FROM 109 FOR 20) AS safe,\n    SUBSTRING(topics FROM 1 FOR 32) = event_topic('Deregistered(bytes32,address,address)') AS deregistered,\n    CASE\n      WHEN OCTET_LENGTH(data) >= 128 THEN SUBSTRING(\n        data FROM 129\n        FOR LEAST(('x' || encode(SUBSTRING(data FROM 125 FOR 4), 'hex'))::bit(32)::bigint, 2048)::int\n      )\n    END AS metadata,\n    block_number,\n    tx_index,\n    log_index\n  FROM {{> event-logs(ARRAY[event_topic('Registered(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Updated(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Deregistered(bytes32,address,address)')])}} AS e\n  WHERE OCTET_LENGTH(topics) >= 128\n    AND SUBSTRING(topics FROM 33 FOR 32) = decode(rpad(encode('gvpn:exit'::bytea, 'hex'), 64, '0'), 'hex')\n),\nlatest AS (\n  SELECT DISTINCT ON (node) node, safe, deregistered\n  FROM registry_event\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n),\ndescribed AS (\n  SELECT DISTINCT ON (node) node, encode(metadata, 'escape') AS metadata\n  FROM registry_event\n  WHERE NOT deregistered\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n)\nSELECT\n  latest.node AS address,\n  latest.safe,\n  NOT latest.deregistered AS standing,\n  (regexp_match(described.metadata, '\"name\"\\s*:\\s*\"([^\"]*)\"'))[1] AS name,\n  (regexp_match(described.metadata, '\"gnosis_vpn_server\"\\s*:\\s*\"([^\"]*)\"'))[1] AS vpn_server,\n  (regexp_match(described.metadata, '\"wireguard_server\"\\s*:\\s*\"([^\"]*)\"'))[1] AS wireguard_server,\n  described.metadata\nFROM latest\nLEFT JOIN described ON described.node = latest.node",
-      "parameters": [],
-      "refreshSeconds": 3600,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "exit-addresses",
-      "title": "Exit addresses",
-      "description": "The exits: registered ones (former included) plus those listed by hand.",
-      "kind": "fragment",
-      "sql": "-- The addresses of the network's Gnosis VPN exits: registry entries, including\n-- those since deregistered, and the list \"exits\" (Settings → Lists). A former\n-- exit stays so that the downstream traffic it paid is still counted. A manually configured name takes\n-- precedence over the registry name. If neither has a name, it is null.\n-- One row per address; in_registry and in_list identify its sources, and\n-- current is true while the registry still lists it or the list holds it.\nWITH found AS (\n  SELECT address, NULLIF(name, '') AS name, 'registry' AS origin, standing\n  FROM {{> registry-entries}} AS entry\n  UNION ALL\n  SELECT address, NULLIF(name, '') AS name, 'list' AS origin, TRUE AS standing\n  FROM unnest({{list:exits:values}}, {{list:exits:names}}) AS listed(address, name)\n)\nSELECT\n  address,\n  COALESCE(\n    MAX(name) FILTER (WHERE origin = 'list'),\n    MAX(name) FILTER (WHERE origin = 'registry')\n  ) AS name,\n  BOOL_OR(origin = 'registry') AS in_registry,\n  BOOL_OR(origin = 'list') AS in_list,\n  BOOL_OR(standing) AS current\nFROM found\nGROUP BY address",
-      "parameters": [],
-      "refreshSeconds": 3600,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "channel-events",
-      "title": "Channel events",
-      "description": "Fragment: every event on a payment channel, decoded — the channel's ends, and its status, epoch, ticket index and balance after the event. Stored and refreshed from the last block it read.",
-      "kind": "fragment",
-      "sql": "-- Every event on a payment channel, decoded: the channel's two ends and its\n-- state after the event.\n--\n-- The Channels contract's ChannelOpened, ChannelBalanceIncreased and\n-- ChannelBalanceDecreased, TicketRedeemed, OutgoingChannelClosureInitiated\n-- and ChannelClosed each index the channel id (topic 1) and carry the whole\n-- channel, packed into one 32-byte word:\n--\n--   bytes 0-5 padding · 6 status · 7-9 epoch · 10-13 closure time ·\n--   14-19 ticket index · 20-31 balance (wei)\n--\n-- Status is 0 closed, 1 open, 2 closure initiated. Only ChannelOpened names\n-- the ends, as topics 2 (source, the payer) and 3 (destination), so every\n-- event takes them from its channel's opening, by a window over the channel\n-- rather than a join: the planner cannot estimate how many rows a byte\n-- pattern matches, and would run a join as a nested loop over the whole log.\n--\n-- Blokli records a channel only between two accounts, and marks an event on a\n-- channel it never saw opened as corrupted; both are left out here.\n--\n-- Stored, it is refreshed from a block rather than from the start:\n-- {{since_block}} is the block the refresh reads from, and 0 otherwise, so run\n-- on its own this reads every event. Events from that block on are read\n-- together with every opening, which is all a later event needs to take its\n-- ends from. A stored row below the refresh's margin is not read again.\nWITH account AS MATERIALIZED {{> key-bindings}}\nSELECT\n  channel_id,\n  SUBSTRING(ends FROM 13 FOR 20) AS source,\n  SUBSTRING(ends FROM 45 FOR 20) AS destination,\n  event,\n  block_number,\n  block_time,\n  tx_index,\n  log_index,\n  status,\n  epoch,\n  closure_time,\n  ticket_index,\n  balance\nFROM (\n  SELECT\n    decoded.*,\n    FIRST_VALUE(opening) OVER channel AS ends\n  FROM (\n    SELECT\n      SUBSTRING(topics FROM 33 FOR 32) AS channel_id,\n      CASE SUBSTRING(topics FROM 1 FOR 32)\n        WHEN event_topic('ChannelOpened(bytes32,address,address,bytes32)') THEN 'opened'\n        WHEN event_topic('ChannelBalanceIncreased(bytes32,bytes32)') THEN 'balance-increased'\n        WHEN event_topic('ChannelBalanceDecreased(bytes32,bytes32)') THEN 'balance-decreased'\n        WHEN event_topic('TicketRedeemed(bytes32,bytes32)') THEN 'ticket-redeemed'\n        WHEN event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)') THEN 'closure-initiated'\n        ELSE 'closed'\n      END AS event,\n      -- An opening between two accounts: its topics 2 and 3.\n      CASE\n        WHEN SUBSTRING(topics FROM 1 FOR 32) = event_topic('ChannelOpened(bytes32,address,address,bytes32)')\n          AND OCTET_LENGTH(topics) >= 128\n          AND SUBSTRING(topics FROM 77 FOR 20) IN (SELECT chain_key FROM account)\n          AND SUBSTRING(topics FROM 109 FOR 20) IN (SELECT chain_key FROM account)\n          THEN SUBSTRING(topics FROM 65 FOR 64)\n      END AS opening,\n      block_number,\n      block_time,\n      tx_index,\n      log_index,\n      GET_BYTE(data, 6) AS status,\n      ('x' || encode(SUBSTRING(data FROM 8 FOR 3), 'hex'))::bit(24)::bigint AS epoch,\n      ('x' || encode(SUBSTRING(data FROM 11 FOR 4), 'hex'))::bit(32)::bigint AS closure_time,\n      ('x' || encode(SUBSTRING(data FROM 15 FOR 6), 'hex'))::bit(48)::bigint AS ticket_index,\n      SUBSTRING(data FROM 21 FOR 12) AS balance\n    FROM {{> event-logs(ARRAY[event_topic('ChannelOpened(bytes32,address,address,bytes32)'), event_topic('ChannelBalanceIncreased(bytes32,bytes32)'), event_topic('ChannelBalanceDecreased(bytes32,bytes32)'), event_topic('TicketRedeemed(bytes32,bytes32)'), event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)'), event_topic('ChannelClosed(bytes32,bytes32)')])}} AS e\n    WHERE OCTET_LENGTH(topics) >= 64\n      AND OCTET_LENGTH(data) >= 32\n      AND (\n        block_number >= {{since_block}}\n        OR SUBSTRING(topics FROM 1 FOR 32) = event_topic('ChannelOpened(bytes32,address,address,bytes32)')\n      )\n  ) AS decoded\n  WINDOW channel AS (\n    PARTITION BY channel_id\n    ORDER BY opening IS NULL, block_number, tx_index, log_index\n    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n  )\n) AS event\nWHERE ends IS NOT NULL\n  AND block_number >= {{since_block}}",
-      "parameters": [],
-      "refreshSeconds": 3600,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": 300
-    },
-    {
-      "slug": "vpn-redemptions",
-      "title": "VPN redemptions",
-      "description": "Fragment: every ticket redemption that carried VPN traffic, upstream or downstream, with its block and tickets.",
-      "kind": "fragment",
-      "sql": "-- Ticket redemptions that carried Gnosis VPN traffic, one row each.\n--\n-- Every channel event carries the channel's ticket index, and only a\n-- redemption advances it: an event whose index is above the previous event's,\n-- in the same epoch, marks a redemption on that channel. The jump is not the\n-- tickets redeemed: a client numbers a ticket for every packet and only\n-- winners are redeemed, so it estimates the packets paid for.\n--\n-- `block` is the block number, which prices a redemption at the winning\n-- probability in force there; `time` is when that block was mined, NULL until\n-- its header is stored.\n--\n-- Payment follows the sender of each hop and a packet's destination is never\n-- paid, so one VPN session leaves two paid hops on chain:\n--\n--   upstream     a client — an account that never announced — paying a relay\n--   downstream   one of the network's configured exits paying a relay for\n--                the answer\n--\n-- Everything else on these channels is announced nodes probing each other,\n-- and is left out. The exits are those the service registry lists as gvpn:exit\n-- and those in the list \"exits\" (exit-addresses), those that have deregistered\n-- since included, so past traffic keeps its direction; none at all means no\n-- downstream rather than a guess.\n--\n-- The qualifying channels are picked FIRST, so the window function runs over\n-- their events only: every predicate is a property of the channel, and the\n-- window partitions by channel, so dropping a channel cannot change the LAG of\n-- a row that survives.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nexit_node AS MATERIALIZED {{> exit-addresses}},\nvpn_event AS (\n  SELECT\n    e.*,\n    CASE\n      WHEN e.source NOT IN (SELECT address FROM node) THEN 'upstream'\n      ELSE 'downstream'\n    END AS direction\n  FROM {{> channel-events}} AS e\n  WHERE e.destination IN (SELECT address FROM node)\n    AND (\n      e.source NOT IN (SELECT address FROM node)\n      OR e.source IN (SELECT address FROM exit_node)\n    )\n),\nordered AS (\n  SELECT\n    direction,\n    source AS payer,\n    destination AS relay,\n    channel_id,\n    block_number,\n    block_time,\n    tx_index,\n    log_index,\n    epoch,\n    ticket_index,\n    LAG(epoch) OVER w AS previous_epoch,\n    LAG(ticket_index) OVER w AS previous_ticket_index\n  FROM vpn_event\n  WINDOW w AS (\n    PARTITION BY channel_id\n    ORDER BY block_number, tx_index, log_index\n  )\n)\nSELECT\n  direction,\n  payer,\n  relay,\n  encode(channel_id, 'hex') AS channel,\n  block_number AS block,\n  block_time AS time,\n  tx_index,\n  log_index,\n  ticket_index - previous_ticket_index AS tickets\nFROM ordered\nWHERE previous_ticket_index IS NOT NULL\n  AND epoch = previous_epoch\n  AND ticket_index > previous_ticket_index",
-      "parameters": [],
-      "refreshSeconds": null,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -115,27 +116,143 @@
       "timeoutSeconds": null
     },
     {
-      "slug": "rolling-activity",
-      "title": "Rolling client activity",
-      "description": "Distinct clients active over the trailing 30 days, one row per day.",
-      "kind": "query",
-      "sql": "-- Distinct clients active over the trailing 30 days, one row per day.\n--\n-- A client is active on a day when a relay redeemed one of its tickets that\n-- day or when it was deployed that day, as in client-activity. Each row counts\n-- the clients active on the day or the 29 before it, so a client stays counted\n-- for 30 days after its last activity.\n--\n--   day      the day, in UTC\n--   clients  distinct clients active in the trailing 30 days\n--\n-- Days run from the first activity to today, quiet days included. Activity\n-- whose block has no stored time yet is not counted.\nWITH active AS (\n  SELECT r.payer AS client, (r.time AT TIME ZONE 'UTC')::date AS day\n  FROM {{> vpn-redemptions}} AS r\n  WHERE r.direction = 'upstream'\n    AND r.time IS NOT NULL\n  UNION\n  SELECT clients.client, (clients.deployed_at AT TIME ZONE 'UTC')::date\n  FROM {{> vpn-clients}} AS clients\n  WHERE clients.deployed_at IS NOT NULL\n),\nspan AS (\n  SELECT MIN(day) AS first_day, (now() AT TIME ZONE 'UTC')::date AS head_day\n  FROM active\n)\nSELECT\n  days.day::date AS day,\n  COUNT(DISTINCT active.client)::integer AS clients\nFROM span\nCROSS JOIN LATERAL generate_series(span.first_day::timestamp, span.head_day::timestamp, interval '1 day') AS days(day)\nLEFT JOIN active ON active.day BETWEEN days.day::date - 29 AND days.day::date\nGROUP BY days.day\nORDER BY days.day",
+      "slug": "stake-safes",
+      "title": "Stake safes",
+      "description": "Fragment: every safe the stake factory created a node module for, once each.",
+      "kind": "fragment",
+      "sql": "-- The safes the stake factory's NewHoprNodeStakeModuleForSafe(address module,\n-- address safe) names, once each: the safe is data word 1.\nSELECT DISTINCT SUBSTRING(data FROM 45 FOR 20) AS safe\nFROM {{> event-logs(ARRAY[event_topic('NewHoprNodeStakeModuleForSafe(address,address)')])}} AS e\nWHERE OCTET_LENGTH(data) >= 64",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
-      "networks": [
-        "piz-palu-prod",
-        "jura-prod"
-      ],
       "combine": "concat",
       "timeoutSeconds": null
     },
     {
-      "slug": "hex",
-      "title": "Hex",
-      "description": "Expression fragment: bytes as a 0x-prefixed hex string. {{> hex(address)}}.",
+      "slug": "registry-events",
+      "title": "Registry events",
+      "description": "Fragment: every gvpn:exit event of the service registry, decoded, one row each.",
       "kind": "fragment",
-      "sql": "-- Bytes as 0x-prefixed hex text, the way addresses are read everywhere.\n--\n--   {{> hex(account.chain_key)}}   →   '0x6b3c…'\n'0x' || encode({{$value = '\\x00ff'::bytea}}, 'hex')",
+      "sql": "-- Every event of the Gnosis VPN exits in the service registry: one row per\n-- Registered, Updated or Deregistered of a gvpn:exit entry. The exit\n-- fragments read the registry through this one.\n--\n-- The HoprServiceRegistry emits Registered and Updated as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe,\n-- bytes metadata, uint48 registeredAt, uint256 burned) and Deregistered as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe).\n-- The topics hold the type (topic 1), the node (2) and the safe (3); the data\n-- is the offset of the metadata, two words, then its length and its bytes.\n-- Only 'gvpn:exit' entries count: the service type is its name right-padded\n-- with zeros.\n--\n-- The metadata of a gvpn:exit entry is a JSON object that says where the exit\n-- is reached, for example\n--\n--   {\"version\": 1, \"gnosis_vpn_server\": \"host:8000\",\n--    \"wireguard_server\": \"host:51820\", \"meta\": {\"name\": \"GVPN-KR-1\"}}\n--\n-- The fields are picked out by pattern, so a malformed object, or one without\n-- a field, costs that field and not the entry. A Deregistered carries no\n-- metadata, so its `metadata` and the fields from it are NULL.\nSELECT\n  event.*,\n  (regexp_match(event.metadata, '\"name\"\\s*:\\s*\"([^\"]*)\"'))[1] AS name,\n  (regexp_match(event.metadata, '\"gnosis_vpn_server\"\\s*:\\s*\"([^\"]*)\"'))[1] AS vpn_server,\n  (regexp_match(event.metadata, '\"wireguard_server\"\\s*:\\s*\"([^\"]*)\"'))[1] AS wireguard_server\nFROM (\n  SELECT\n    SUBSTRING(topics FROM 77 FOR 20) AS node,\n    SUBSTRING(topics FROM 109 FOR 20) AS safe,\n    SUBSTRING(topics FROM 1 FOR 32) = event_topic('Deregistered(bytes32,address,address)') AS deregistered,\n    CASE\n      WHEN OCTET_LENGTH(data) >= 128 THEN encode(\n        SUBSTRING(data FROM 129 FOR LEAST({{> uint56(SUBSTRING(data FROM 125 FOR 4))}}, 2048)::int),\n        'escape'\n      )\n    END AS metadata,\n    block_number,\n    tx_index,\n    log_index\n  FROM {{> event-logs(ARRAY[event_topic('Registered(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Updated(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Deregistered(bytes32,address,address)')])}} AS e\n  WHERE OCTET_LENGTH(topics) >= 128\n    AND SUBSTRING(topics FROM 33 FOR 32) = decode(rpad(encode('gvpn:exit'::bytea, 'hex'), 64, '0'), 'hex')\n) AS event",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "registry-entries",
+      "title": "Registered exits",
+      "description": "The gvpn:exit entries in the service registry, standing or since deregistered.",
+      "kind": "fragment",
+      "sql": "-- The Gnosis VPN exits the service registry has ever listed: one row per node\n-- that registered a gvpn:exit entry, whether or not it still stands. The exit\n-- is the registered node: its address is what pays relays for the return path.\n-- A node that deregistered stays, with `standing` false: the downstream\n-- traffic it paid while registered still has to count.\n--\n-- An entry stands from its latest event on (registry-events): Updated replaces\n-- the metadata, Deregistered ends it. The name and server fields come from the\n-- latest event that carried metadata, so a deregistered exit keeps them.\nWITH latest AS (\n  SELECT DISTINCT ON (node) node, safe, deregistered\n  FROM {{> registry-events}} AS event\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n),\ndescribed AS (\n  SELECT DISTINCT ON (node) node, name, vpn_server, wireguard_server, metadata\n  FROM {{> registry-events}} AS event\n  WHERE NOT deregistered\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n)\nSELECT\n  latest.node AS address,\n  latest.safe,\n  NOT latest.deregistered AS standing,\n  described.name,\n  described.vpn_server,\n  described.wireguard_server,\n  described.metadata\nFROM latest\nLEFT JOIN described ON described.node = latest.node",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "node-safe-spans",
+      "title": "Node Safe spans",
+      "description": "Fragment: every stretch of time a node was registered to a Safe.",
+      "kind": "fragment",
+      "sql": "-- Every stretch of time a node was registered to a Safe, from the node-safe\n-- registry's history rather than its latest state.\n--\n-- HoprNodeSafeRegistry emits RegisteredNodeSafe(address indexed safeAddress,\n-- address indexed nodeAddress) and DergisteredNodeSafe with the same\n-- arguments (the misspelling is the contract's): the Safe is topic 1, the node\n-- topic 2. A node stands with a Safe from a registration until the node's next\n-- event, a deregistration or a registration to another Safe. The span is half\n-- open, in chain order: it holds the position (block, tx_index, log_index) of\n-- its start and not that of its end, which is NULL while the span is open.\nSELECT node, safe, from_block, from_tx, from_log, to_block, to_tx, to_log\nFROM (\n  SELECT\n    node,\n    safe,\n    deregistered,\n    block_number AS from_block,\n    tx_index AS from_tx,\n    log_index AS from_log,\n    LEAD(block_number) OVER w AS to_block,\n    LEAD(tx_index) OVER w AS to_tx,\n    LEAD(log_index) OVER w AS to_log\n  FROM (\n    SELECT\n      SUBSTRING(topics FROM 77 FOR 20) AS node,\n      SUBSTRING(topics FROM 45 FOR 20) AS safe,\n      SUBSTRING(topics FROM 1 FOR 32) = event_topic('DergisteredNodeSafe(address,address)') AS deregistered,\n      block_number,\n      tx_index,\n      log_index\n    FROM {{> event-logs(ARRAY[event_topic('RegisteredNodeSafe(address,address)'), event_topic('DergisteredNodeSafe(address,address)')])}} AS e\n    WHERE OCTET_LENGTH(topics) = 96\n  ) AS event\n  WINDOW w AS (PARTITION BY node ORDER BY block_number, tx_index, log_index)\n) AS span\nWHERE NOT deregistered",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "node-safe-registry",
+      "title": "Node Safe registry",
+      "description": "Fragment: every node and the Safe it is registered to now.",
+      "kind": "fragment",
+      "sql": "-- Every node and the Safe it is registered to now, from the node-safe\n-- registry (node-safe-spans): a node stands with the Safe of its latest\n-- registration until a deregistration, so its open span is where it stands.\n-- A node has one Safe; a Safe can have many nodes.\nSELECT span.node, span.safe\nFROM {{> node-safe-spans}} AS span\nWHERE span.to_block IS NULL",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-withdrawals",
+      "title": "Curvy withdrawals",
+      "description": "Fragment: every Vault withdrawal, by recipient, in whole tokens.",
+      "kind": "fragment",
+      "sql": "-- Every withdrawal out of the Curvy Vault: shielded wxHOPR leaving the pool\n-- for a public address. On HOPR that address is a node Safe, and the nodes\n-- withdrawing are the exits cashing out what clients paid them.\n--\n-- CurvyVaultV2 emits Withdraw(address indexed tokenAddress, address indexed to,\n-- uint256 amount): the token is topic 1, the recipient topic 2, the amount data\n-- word 0. Amounts are in whole tokens (18 decimals, as wxHOPR has).\nSELECT\n  e.block_number AS block,\n  e.block_time AS time,\n  e.tx_index,\n  e.log_index,\n  e.transaction_hash,\n  SUBSTRING(e.topics FROM 45 FOR 20) AS token,\n  SUBSTRING(e.topics FROM 77 FOR 20) AS recipient,\n  {{> uint256(SUBSTRING(e.data FROM 1 FOR 32))}} / 1e18 AS amount\nFROM {{> event-logs(ARRAY[event_topic('Withdraw(address,address,uint256)')])}} AS e\nWHERE OCTET_LENGTH(e.topics) = 96\n  AND OCTET_LENGTH(e.data) >= 32",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-exits",
+      "title": "Curvy exits",
+      "description": "Fragment: the exits, one row per Safe with its exit node and a label, from the service registry.",
+      "kind": "fragment",
+      "sql": "-- The exits, one row per Safe with its exit node: those the service registry\n-- has listed, plus the nodes in the list \"curvy_exits\" (Settings → Lists) for\n-- exits the registry lacks. A listed node is matched to its Safe through the\n-- node-safe registry; one without a Safe there cannot be told in withdrawals.\n-- A name in the list takes precedence over the registry's.\n--\n-- Curvy pays the Safe, so the registry's events (registry-events) are taken by\n-- Safe: its latest node, whether its latest event leaves it registered, and\n-- the name of its latest registration or update, kept after it deregisters so\n-- an exit that has left still has its name next to what it earned.\n--\n-- status: 'registered' (standing in the registry), 'deregistered' (listed\n-- once, since withdrawn) or 'listed' (from the list only). Curvy pays the\n-- Safe, so a Safe with two exits counts once, as its registered one.\n--\n-- label: the name, or the short address of the node when it has none.\nWITH registry_event AS {{> registry-events}},\nlatest AS (\n  SELECT DISTINCT ON (safe) safe, node, deregistered\n  FROM registry_event\n  ORDER BY safe, block_number DESC, tx_index DESC, log_index DESC\n),\nnamed AS (\n  SELECT DISTINCT ON (safe) safe, name\n  FROM registry_event\n  WHERE NOT deregistered AND NULLIF(name, '') IS NOT NULL\n  ORDER BY safe, block_number DESC, tx_index DESC, log_index DESC\n),\nregistry AS (\n  SELECT latest.safe, latest.node, named.name, NOT latest.deregistered AS registered\n  FROM latest\n  LEFT JOIN named ON named.safe = latest.safe\n),\nfound AS (\n  SELECT\n    r.safe AS safe,\n    r.node AS node,\n    r.name AS name,\n    CASE\n      WHEN r.safe IS NULL THEN 'listed'\n      WHEN r.registered THEN 'registered'\n      ELSE 'deregistered'\n    END AS status\n  FROM registry AS r\n)\nSELECT DISTINCT ON (safe)\n  safe,\n  node,\n  name,\n  status,\n  COALESCE(name, {{> short-hex(node)}}) AS label\nFROM found\nWHERE safe IS NOT NULL\nORDER BY safe, status = 'registered' DESC, status = 'deregistered' DESC, node",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-exit-payouts",
+      "title": "Curvy exit payouts",
+      "description": "Fragment: every Curvy withdrawal with the exit it paid.",
+      "kind": "fragment",
+      "sql": "-- Every Curvy withdrawal, with the exit it paid: what the exits earned, as\n-- they cash it out.\n--\n-- Curvy is a shielded pool: clients pay exits inside it, and those payments\n-- are private. What is public is the moment an exit withdraws to its Safe,\n-- so earnings show up when they are withdrawn, not when they were earned,\n-- and an exit's unwithdrawn balance is invisible.\n--\n-- `node` is the exit node: the registry's or the list's, or else the Safe's\n-- node in the node-safe registry when it has exactly one (a Safe with several\n-- cannot say which one earned). A recipient that is neither in the registry\n-- nor in the list \"curvy_exits\" is still shown, with status 'unregistered' and\n-- its node as its name: every Curvy withdrawal on HOPR so far has gone to a\n-- node Safe.\n--\n-- `time` is when the withdrawal's block was mined.\nSELECT\n  w.time,\n  COALESCE(x.label, {{> short-hex(COALESCE(sole.node, w.recipient))}}) AS exit,\n  {{> hex(COALESCE(x.node, sole.node))}} AS node,\n  {{> hex(w.recipient)}} AS safe,\n  COALESCE(x.status, 'unregistered') AS status,\n  w.amount,\n  {{> hex(w.transaction_hash)}} AS transaction\nFROM {{> curvy-withdrawals}} AS w\nLEFT JOIN {{> curvy-exits}} AS x ON x.safe = w.recipient\nLEFT JOIN (\n  SELECT safe, (ARRAY_AGG(node))[1] AS node\n  FROM {{> node-safe-registry}} AS node_safe\n  GROUP BY safe\n  HAVING COUNT(*) = 1\n) AS sole ON sole.safe = w.recipient\nORDER BY w.block, w.tx_index, w.log_index",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "exit-addresses",
+      "title": "Exit addresses",
+      "description": "The exits: announced nodes that are in the service registry (former ones included) or that withdrew from Curvy.",
+      "kind": "fragment",
+      "sql": "-- The addresses of the network's Gnosis VPN exits. Among the announced nodes,\n-- an exit is one the service registry lists as gvpn:exit (including those since\n-- deregistered) or one that withdrew from the Curvy Vault (curvy-exit-payouts);\n-- every announced node is a relay, exits included, and an account that never\n-- announced is a client. A node that withdrew from Curvy without announcing is\n-- therefore not an exit. A former exit stays so that the downstream traffic it\n-- paid is still counted. A name from the registry is used when there is one;\n-- otherwise it is null.\n-- One row per address; in_registry, in_list and in_curvy identify its sources\n-- (in_list is kept for the list \"exits\" and is false while there is none), and\n-- current is true while the registry still lists it, and for a node known only\n-- from its Curvy withdrawals.\nWITH found AS (\n  SELECT address, NULLIF(name, '') AS name, 'registry' AS origin, standing\n  FROM {{> registry-entries}} AS entry\n  UNION ALL\n  SELECT DISTINCT announced.address, NULL, 'curvy', TRUE\n  FROM {{> curvy-exit-payouts}} AS payout\n  JOIN {{> vpn-nodes}} AS announced\n    ON announced.address = decode(SUBSTRING(payout.node FROM 3), 'hex')\n  WHERE payout.node IS NOT NULL\n)\nSELECT\n  address,\n  COALESCE(\n    MAX(name) FILTER (WHERE origin = 'list'),\n    MAX(name) FILTER (WHERE origin = 'registry')\n  ) AS name,\n  BOOL_OR(origin = 'registry') AS in_registry,\n  BOOL_OR(origin = 'list') AS in_list,\n  BOOL_OR(origin = 'curvy') AS in_curvy,\n  BOOL_OR(standing) AS current\nFROM found\nGROUP BY address",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "channel-events",
+      "title": "Channel events",
+      "description": "Fragment: every event on a payment channel, decoded — the channel's ends, and its status, epoch, ticket index and balance after the event. Stored and refreshed from the last block it read.",
+      "kind": "fragment",
+      "sql": "-- Every event on a payment channel, decoded: the channel's two ends and its\n-- state after the event.\n--\n-- The Channels contract's ChannelOpened, ChannelBalanceIncreased and\n-- ChannelBalanceDecreased, TicketRedeemed, OutgoingChannelClosureInitiated\n-- and ChannelClosed each index the channel id (topic 1) and carry the whole\n-- channel, packed into one 32-byte word:\n--\n--   bytes 0-5 padding · 6 status · 7-9 epoch · 10-13 closure time ·\n--   14-19 ticket index · 20-31 balance (wei)\n--\n-- Status is 0 closed, 1 open, 2 closure initiated. Only ChannelOpened names\n-- the ends, as topics 2 (source, the payer) and 3 (destination), so every\n-- event takes them from its channel's opening, by a window over the channel\n-- rather than a join: the planner cannot estimate how many rows a byte\n-- pattern matches, and would run a join as a nested loop over the whole log.\n--\n-- Blokli records a channel only between two accounts, and marks an event on a\n-- channel it never saw opened as corrupted; both are left out here.\n--\n-- Stored, it is refreshed from a block rather than from the start:\n-- {{since_block}} is the block the refresh reads from, and 0 otherwise, so run\n-- on its own this reads every event. Events from that block on are read\n-- together with every opening, which is all a later event needs to take its\n-- ends from. A stored row below the refresh's margin is not read again.\nWITH account AS MATERIALIZED {{> key-bindings}}\nSELECT\n  channel_id,\n  SUBSTRING(ends FROM 13 FOR 20) AS source,\n  SUBSTRING(ends FROM 45 FOR 20) AS destination,\n  event,\n  block_number,\n  block_time,\n  tx_index,\n  log_index,\n  status,\n  epoch,\n  closure_time,\n  ticket_index,\n  balance\nFROM (\n  SELECT\n    decoded.*,\n    FIRST_VALUE(opening) OVER channel AS ends\n  FROM (\n    SELECT\n      SUBSTRING(topics FROM 33 FOR 32) AS channel_id,\n      CASE SUBSTRING(topics FROM 1 FOR 32)\n        WHEN event_topic('ChannelOpened(bytes32,address,address,bytes32)') THEN 'opened'\n        WHEN event_topic('ChannelBalanceIncreased(bytes32,bytes32)') THEN 'balance-increased'\n        WHEN event_topic('ChannelBalanceDecreased(bytes32,bytes32)') THEN 'balance-decreased'\n        WHEN event_topic('TicketRedeemed(bytes32,bytes32)') THEN 'ticket-redeemed'\n        WHEN event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)') THEN 'closure-initiated'\n        ELSE 'closed'\n      END AS event,\n      -- An opening between two accounts: its topics 2 and 3.\n      CASE\n        WHEN SUBSTRING(topics FROM 1 FOR 32) = event_topic('ChannelOpened(bytes32,address,address,bytes32)')\n          AND OCTET_LENGTH(topics) >= 128\n          AND SUBSTRING(topics FROM 77 FOR 20) IN (SELECT chain_key FROM account)\n          AND SUBSTRING(topics FROM 109 FOR 20) IN (SELECT chain_key FROM account)\n          THEN SUBSTRING(topics FROM 65 FOR 64)\n      END AS opening,\n      block_number,\n      block_time,\n      tx_index,\n      log_index,\n      GET_BYTE(data, 6) AS status,\n      {{> uint56(SUBSTRING(data FROM 8 FOR 3))}} AS epoch,\n      {{> uint56(SUBSTRING(data FROM 11 FOR 4))}} AS closure_time,\n      {{> uint56(SUBSTRING(data FROM 15 FOR 6))}} AS ticket_index,\n      SUBSTRING(data FROM 21 FOR 12) AS balance\n    FROM {{> event-logs(ARRAY[event_topic('ChannelOpened(bytes32,address,address,bytes32)'), event_topic('ChannelBalanceIncreased(bytes32,bytes32)'), event_topic('ChannelBalanceDecreased(bytes32,bytes32)'), event_topic('TicketRedeemed(bytes32,bytes32)'), event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)'), event_topic('ChannelClosed(bytes32,bytes32)')])}} AS e\n    WHERE OCTET_LENGTH(topics) >= 64\n      AND OCTET_LENGTH(data) >= 32\n      AND (\n        block_number >= {{since_block}}\n        OR SUBSTRING(topics FROM 1 FOR 32) = event_topic('ChannelOpened(bytes32,address,address,bytes32)')\n      )\n  ) AS decoded\n  WINDOW channel AS (\n    PARTITION BY channel_id\n    ORDER BY opening IS NULL, block_number, tx_index, log_index\n    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n  )\n) AS event\nWHERE ends IS NOT NULL\n  AND block_number >= {{since_block}}",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": 300
+    },
+    {
+      "slug": "vpn-redemptions",
+      "title": "VPN redemptions",
+      "description": "Fragment: every ticket redemption that carried VPN traffic, upstream or downstream, with its block and tickets.",
+      "kind": "fragment",
+      "sql": "-- Ticket redemptions that carried Gnosis VPN traffic, one row each.\n--\n-- Every channel event carries the channel's ticket index, and only a\n-- redemption advances it: an event whose index is above the previous event's,\n-- in the same epoch, marks a redemption on that channel. The jump is not the\n-- tickets redeemed: a client numbers a ticket for every packet and only\n-- winners are redeemed, so it estimates the packets paid for.\n--\n-- `block` is the block number, which prices a redemption at the winning\n-- probability in force there; `time` is when that block was mined, NULL until\n-- its header is stored.\n--\n-- Payment follows the sender of each hop and a packet's destination is never\n-- paid, so one VPN session leaves two paid hops on chain:\n--\n--   upstream     a client — an account that never announced — paying a relay\n--   downstream   one of the network's configured exits paying a relay for\n--                the answer\n--\n-- Everything else on these channels is announced nodes probing each other,\n-- and is left out. The exits are those the service registry lists as gvpn:exit\n-- and the announced nodes that withdrew from Curvy (exit-addresses), those that have deregistered\n-- since included, so past traffic keeps its direction; none at all means no\n-- downstream rather than a guess.\n--\n-- The qualifying channels are picked FIRST, so the window function runs over\n-- their events only: every predicate is a property of the channel, and the\n-- window partitions by channel, so dropping a channel cannot change the LAG of\n-- a row that survives.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nexit_node AS MATERIALIZED {{> exit-addresses}},\nvpn_event AS (\n  SELECT\n    e.*,\n    CASE\n      WHEN e.source NOT IN (SELECT address FROM node) THEN 'upstream'\n      ELSE 'downstream'\n    END AS direction\n  FROM {{> channel-events}} AS e\n  WHERE e.destination IN (SELECT address FROM node)\n    AND (\n      e.source NOT IN (SELECT address FROM node)\n      OR e.source IN (SELECT address FROM exit_node)\n    )\n),\nordered AS (\n  SELECT\n    direction,\n    source AS payer,\n    destination AS relay,\n    channel_id,\n    block_number,\n    block_time,\n    tx_index,\n    log_index,\n    epoch,\n    ticket_index,\n    LAG(epoch) OVER w AS previous_epoch,\n    LAG(ticket_index) OVER w AS previous_ticket_index\n  FROM vpn_event\n  WINDOW w AS (\n    PARTITION BY channel_id\n    ORDER BY block_number, tx_index, log_index\n  )\n)\nSELECT\n  direction,\n  payer,\n  relay,\n  encode(channel_id, 'hex') AS channel,\n  block_number AS block,\n  block_time AS time,\n  tx_index,\n  log_index,\n  ticket_index - previous_ticket_index AS tickets\nFROM ordered\nWHERE previous_ticket_index IS NOT NULL\n  AND epoch = previous_epoch\n  AND ticket_index > previous_ticket_index",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "exit-channel-flows",
+      "title": "Exit channel flows",
+      "description": "Every ticket redemption on a channel touching an announced node, with the amount it moved, payer and redeemer.",
+      "kind": "fragment",
+      "sql": "-- Every ticket redemption on a channel that touches an announced node, with the\n-- amount it moved: what an exit spends on its outgoing channels, and what it\n-- earns as a relayer on the incoming ones.\n--\n-- A redemption moves the redeemed value out of the channel, so its amount is\n-- the channel's balance before the redemption minus the balance after it.\n-- Every channel event carries the balance after, so the previous event of the\n-- same channel gives the one before. When that previous event is a balance\n-- decrease in the same transaction, it is the redemption's own and the\n-- balance before is the one before it. A redemption in a new epoch follows a\n-- closure and reopening, where the balance restarts, so it is left out.\n--\n-- `source` pays and `destination` redeems: an exit spends when it is the\n-- source and earns when it is the destination. Amounts are in whole tokens,\n-- as in the Curvy withdrawals, so the two can be added up.\n--\n-- Channels are on the HOPR chain and Curvy withdrawals on Curvy's: each has its\n-- own blocks, but both carry the time of the block, so the two line up on it.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nordered AS (\n  SELECT\n    e.source,\n    e.destination,\n    e.event,\n    e.block_number,\n    e.block_time,\n    e.tx_index,\n    e.log_index,\n    e.epoch,\n    e.balance,\n    LAG(e.balance) OVER w AS previous_balance,\n    LAG(e.balance, 2) OVER w AS earlier_balance,\n    LAG(e.event) OVER w AS previous_event,\n    LAG(e.block_number) OVER w AS previous_block,\n    LAG(e.tx_index) OVER w AS previous_tx_index,\n    LAG(e.epoch) OVER w AS previous_epoch\n  FROM {{> channel-events}} AS e\n  WHERE e.source IN (SELECT address FROM node)\n    OR e.destination IN (SELECT address FROM node)\n  WINDOW w AS (\n    PARTITION BY e.channel_id\n    ORDER BY e.block_number, e.tx_index, e.log_index\n  )\n)\nSELECT\n  block_time AS time,\n  {{> hex(source)}} AS source,\n  {{> hex(destination)}} AS destination,\n  ({{> uint256(\n    CASE\n      WHEN previous_event = 'balance-decreased'\n        AND previous_block = block_number\n        AND previous_tx_index = tx_index\n        AND earlier_balance IS NOT NULL\n        THEN earlier_balance\n      ELSE previous_balance\n    END\n  )}} - {{> uint256(balance)}}) / 1e18 AS amount\nFROM ordered\nWHERE event = 'ticket-redeemed'\n  AND previous_balance IS NOT NULL\n  AND epoch = previous_epoch",
       "parameters": [],
       "refreshSeconds": null,
       "rowLimit": null,
@@ -147,7 +264,7 @@
       "title": "Decode winning probability",
       "description": "Expression fragment: the 7-byte encoded winning probability as a number between 0 and 1.",
       "kind": "fragment",
-      "sql": "-- HOPR's 7-byte winning probability as a number from 0 to 1.\n--\n-- As hopr-types' WinningProbability::as_f64 does it: read big-endian, add\n-- one, and keep the top 52 bits as the mantissa of a float in [1, 2), less\n-- one. That is ((v + 1) >> 4) / 2^52 — exact in double precision, and 0 and 1\n-- for the all-zero and all-ones encodings.\n--\n--   {{> decode-win-prob(value)}}   →   0.2\n((('x' || encode({{$value = '\\xffffffffffffff'::bytea}}, 'hex'))::bit(56)::bigint + 1) >> 4)::float8\n  / 4503599627370496",
+      "sql": "-- HOPR's 7-byte winning probability as a number from 0 to 1.\n--\n-- As hopr-types' WinningProbability::as_f64 does it: read big-endian, add\n-- one, and keep the top 52 bits as the mantissa of a float in [1, 2), less\n-- one. That is ((v + 1) >> 4) / 2^52 — exact in double precision, and 0 and 1\n-- for the all-zero and all-ones encodings.\n--\n--   {{> decode-win-prob(value)}}   →   0.2\n(({{> uint56($value)}} + 1) >> 4)::float8\n  / 4503599627370496",
       "parameters": [],
       "refreshSeconds": null,
       "rowLimit": null,
@@ -179,17 +296,43 @@
       "timeoutSeconds": null
     },
     {
-      "slug": "vpn-traffic",
-      "title": "VPN traffic",
-      "description": "Every VPN redemption, by time, with its direction, payer, relay and data volume.",
+      "slug": "vpn-volume",
+      "title": "VPN volume",
+      "description": "Fragment: every Gnosis VPN redemption with the winning probability in force at its block and the data volume it stands for.",
+      "kind": "fragment",
+      "sql": "-- Every Gnosis VPN redemption (vpn-redemptions) priced: the winning\n-- probability in force at its block and the data it stands for, in gigabytes.\n--\n-- A redemption pays for one winning ticket, and with winning probability p a\n-- winner stands for 1/p tickets, and each ticket stands for the data of one\n-- packet: 1068 bytes downstream, 170 upstream. It so accounts for\n-- size / (2^30 × p) GB at the p in force at its block. Before the oracle's\n-- first update p is unknown, and the redemption counts with no volume.\nSELECT\n  r.direction,\n  r.payer,\n  r.relay,\n  r.channel,\n  r.block,\n  r.time,\n  r.tx_index,\n  r.log_index,\n  r.tickets,\n  COALESCE(w.probability, 0) AS win_probability,\n  CASE\n    WHEN w.probability > 0 THEN (CASE r.direction WHEN 'downstream' THEN 1068 ELSE 170 END)::float8\n      / 1073741824 / w.probability\n    ELSE 0\n  END AS gigabytes\nFROM {{> vpn-redemptions}} AS r\nLEFT JOIN {{> win-probability}} AS w\n  ON r.block >= w.from_block AND r.block < w.to_block",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "rolling-activity",
+      "title": "Rolling client activity",
+      "description": "Distinct clients active over the trailing 30 days, one row per day.",
       "kind": "query",
-      "sql": "-- Every Gnosis VPN redemption, by time, converted to data volume.\n--\n-- One row per redemption from vpn-redemptions: upstream (a client paying a\n-- relay) and downstream (a configured exit paying a relay for the answer).\n-- Most of the dashboard is drawn from this one result: volume, redemptions,\n-- the relay breakdowns, the client ranking and each client's own record.\n--\n-- Volume: a redemption pays for one winning ticket, and with winning\n-- probability p a winner stands for 1/p tickets, and each ticket stands for the data of one packet: 1068 bytes\n-- downstream, 170 upstream. It so accounts for size / (2^30 × p) GB at the p\n-- in force at its block. Before the\n-- oracle's first update p is unknown, and the redemption counts with no volume.\n--\n-- `time` is when the redemption's block was mined, from the `block` table. It\n-- is NULL for a block whose header is not stored yet, which a window leaves out\n-- until it arrives.\nSELECT\n  r.time,\n  r.direction,\n  {{> hex(r.payer)}} AS payer,\n  {{> hex(r.relay)}} AS relay,\n  r.tickets,\n  COALESCE(w.probability, 0) AS win_probability,\n  CASE\n    WHEN w.probability > 0 THEN (CASE r.direction WHEN 'downstream' THEN 1068 ELSE 170 END)::float8\n      / 1073741824 / w.probability\n    ELSE 0\n  END AS gigabytes\nFROM {{> vpn-redemptions}} AS r\nLEFT JOIN {{> win-probability}} AS w\n  ON r.block >= w.from_block AND r.block < w.to_block\nORDER BY r.block, r.tx_index, r.log_index",
+      "sql": "-- Distinct clients active over the trailing 30 days, one row per day.\n--\n-- A client is active on a day when a relay redeemed one of its tickets that\n-- day or when it was deployed that day, as in client-activity. Each row counts\n-- the clients active on the day or the 29 before it, so a client stays counted\n-- for 30 days after its last activity.\n--\n--   day      the day, in UTC\n--   clients  distinct clients active in the trailing 30 days\n--\n-- Days run from the first activity to today, quiet days included. Activity\n-- whose block has no stored time yet is not counted.\nWITH active AS (\n  SELECT r.payer AS client, (r.time AT TIME ZONE 'UTC')::date AS day\n  FROM {{> vpn-redemptions}} AS r\n  WHERE r.direction = 'upstream'\n    AND r.time IS NOT NULL\n  UNION\n  SELECT clients.client, (clients.deployed_at AT TIME ZONE 'UTC')::date\n  FROM {{> vpn-clients}} AS clients\n  WHERE clients.deployed_at IS NOT NULL\n),\nspan AS (\n  SELECT MIN(day) AS first_day, (now() AT TIME ZONE 'UTC')::date AS head_day\n  FROM active\n)\nSELECT\n  days.day::date AS day,\n  COUNT(DISTINCT active.client)::integer AS clients\nFROM span\nCROSS JOIN LATERAL generate_series(span.first_day::timestamp, span.head_day::timestamp, interval '1 day') AS days(day)\nLEFT JOIN active ON active.day BETWEEN days.day::date - 29 AND days.day::date\nGROUP BY days.day\nORDER BY days.day",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
       "networks": [
-        "piz-palu-prod",
-        "jura-prod"
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "vpn-traffic",
+      "title": "VPN traffic",
+      "description": "Every VPN redemption, by time, with its direction, payer, relay and data volume.",
+      "kind": "query",
+      "sql": "-- Every Gnosis VPN redemption, by time, converted to data volume.\n--\n-- One row per redemption from vpn-volume: upstream (a client paying a relay)\n-- and downstream (a configured exit paying a relay for the answer), with the\n-- winning probability in force at its block and the gigabytes it stands for.\n-- Most of the dashboard is drawn from this one result: volume, redemptions,\n-- the relay breakdowns, the client ranking and each client's own record.\n--\n-- `time` is when the redemption's block was mined, from the `block` table. It\n-- is NULL for a block whose header is not stored yet, which a window leaves out\n-- until it arrives.\nSELECT\n  v.time,\n  v.direction,\n  {{> hex(v.payer)}} AS payer,\n  {{> hex(v.relay)}} AS relay,\n  v.tickets,\n  v.win_probability,\n  v.gigabytes\nFROM {{> vpn-volume}} AS v\nORDER BY v.block, v.tx_index, v.log_index",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
       ],
       "combine": "concat",
       "timeoutSeconds": null
@@ -204,45 +347,8 @@
       "refreshSeconds": 3600,
       "rowLimit": null,
       "networks": [
-        "piz-palu-prod",
-        "jura-prod"
+        "piz-palu-prod"
       ],
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "uint256",
-      "title": "uint256",
-      "description": "Expression fragment: a 32-byte big-endian integer as an exact numeric. {{> uint256(balance)}}.",
-      "kind": "fragment",
-      "sql": "-- An unsigned big-endian integer of up to 32 bytes — how Blokli stores token\n-- amounts — as an exact numeric. Read four bytes at a time, since no integer\n-- type holds 256 bits.\n--\n--   {{> uint256(balance)}}   →   171260453116000000000000\n(\n  SELECT SUM(\n    ('x' || SUBSTRING(LPAD(encode({{$value = '\\x0de0b6b3a7640000'::bytea}}, 'hex'), 64, '0') FROM 8 * i + 1 FOR 8))::bit(32)::bigint::numeric\n    * (4294967296::numeric ^ (7 - i))\n  )\n  FROM generate_series(0, 7) AS i\n)",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "chain-head",
-      "title": "Chain head",
-      "description": "Fragment: the last block the index has read, as one row. Stored, so the queries that need the head read it with the rest of what they use.",
-      "kind": "fragment",
-      "sql": "-- The last block the index has read: the head every block window counts back from.\n-- One row, or none while the index has read nothing.\nSELECT last_indexed_block AS indexed_block\nFROM chain_info\nORDER BY id\nLIMIT 1",
-      "parameters": [],
-      "refreshSeconds": 300,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "node-safes",
-      "title": "Node safes",
-      "description": "Fragment: every safe the stake factory created a node module for, once each.",
-      "kind": "fragment",
-      "sql": "-- The safes the stake factory's NewHoprNodeStakeModuleForSafe(address module,\n-- address safe) names, once each: the safe is data word 1.\nSELECT DISTINCT SUBSTRING(data FROM 45 FOR 20) AS safe\nFROM {{> event-logs(ARRAY[event_topic('NewHoprNodeStakeModuleForSafe(address,address)')])}} AS e\nWHERE OCTET_LENGTH(data) >= 64",
-      "parameters": [],
-      "refreshSeconds": 3600,
-      "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
     },
@@ -251,110 +357,13 @@
       "title": "Network state",
       "description": "Accounts, safes, open channels and their balance at the last indexed block, from the event log.",
       "kind": "query",
-      "sql": "-- The network as it stands at the last indexed block: one row.\n--\n-- All but the block is read from the event log: accounts from their key\n-- bindings, safes from the stake factory's NewHoprNodeStakeModuleForSafe\n-- (address module, address safe) — the safe is data word 1 — and each channel\n-- as its latest event left it. Balances are wei, as exact numerics.\nWITH latest AS (\n  SELECT DISTINCT ON (e.channel_id) e.status, e.balance\n  FROM {{> channel-events}} AS e\n  ORDER BY e.channel_id, e.block_number DESC, e.tx_index DESC, e.log_index DESC\n),\nopen_channel AS (\n  SELECT {{> uint256(balance)}} AS wei FROM latest WHERE status = 1\n),\nhead AS (\n  SELECT (SELECT indexed_block FROM {{> chain-head}} AS head) AS indexed_block\n)\nSELECT\n  head.indexed_block,\n  (SELECT COUNT(*) FROM {{> key-bindings}} AS account) AS accounts,\n  (SELECT COUNT(*) FROM {{> node-safes}} AS safe) AS safes,\n  (SELECT COUNT(*) FROM open_channel) AS open_channels,\n  COALESCE((SELECT ROUND(SUM(wei)) FROM open_channel), 0) AS channel_balance\nFROM head",
+      "sql": "-- The network as it stands at the last indexed block: one row.\n--\n-- All but the block is read from the event log: accounts from their key\n-- bindings, safes from the stake factory's NewHoprNodeStakeModuleForSafe\n-- (address module, address safe) — the safe is data word 1 — and each channel\n-- as its latest event left it. Balances are wei, as exact numerics.\nWITH latest AS (\n  SELECT DISTINCT ON (e.channel_id) e.status, e.balance\n  FROM {{> channel-events}} AS e\n  ORDER BY e.channel_id, e.block_number DESC, e.tx_index DESC, e.log_index DESC\n),\nopen_channel AS (\n  SELECT {{> uint256(balance)}} AS wei FROM latest WHERE status = 1\n),\nhead AS (\n  SELECT (SELECT indexed_block FROM {{> chain-head}} AS head) AS indexed_block\n)\nSELECT\n  head.indexed_block,\n  (SELECT COUNT(*) FROM {{> key-bindings}} AS account) AS accounts,\n  (SELECT COUNT(*) FROM {{> stake-safes}} AS safe) AS safes,\n  (SELECT COUNT(*) FROM open_channel) AS open_channels,\n  COALESCE((SELECT ROUND(SUM(wei)) FROM open_channel), 0) AS channel_balance\nFROM head",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
       "networks": [
-        "piz-palu-prod",
-        "jura-prod"
+        "piz-palu-prod"
       ],
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-hex",
-      "title": "Curvy hex",
-      "description": "Expression fragment: bytes as a 0x-prefixed hex string.",
-      "kind": "fragment",
-      "sql": "-- Bytes as 0x-prefixed hex text, the way addresses are read everywhere.\n'0x' || encode({{$value = '\\x00ff'::bytea}}, 'hex')",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-uint256",
-      "title": "Curvy uint256",
-      "description": "Expression fragment: a 32-byte big-endian integer as an exact numeric.",
-      "kind": "fragment",
-      "sql": "-- An unsigned big-endian integer of up to 32 bytes as an exact numeric. Read\n-- four bytes at a time, since no integer type holds 256 bits.\n--\n--   {{> curvy-uint256(SUBSTRING(e.data FROM 1 FOR 32))}}   →   66000000000000000000\n(\n  SELECT SUM(\n    ('x' || SUBSTRING(LPAD(encode({{$value = '\\x0de0b6b3a7640000'::bytea}}, 'hex'), 64, '0') FROM 8 * i + 1 FOR 8))::bit(32)::bigint::numeric\n    * (4294967296::numeric ^ (7 - i))\n  )\n  FROM generate_series(0, 7) AS i\n)",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-event-logs",
-      "title": "Curvy event logs",
-      "description": "Fragment: every stored log of the given events, by signature hash. FROM {{> curvy-event-logs(ARRAY[event_topic('…')])}} AS e.",
-      "kind": "fragment",
-      "sql": "-- Every stored log of the given events, by signature hash, less those a reorg\n-- removed. The other Curvy fragments read the chain through this one.\n--\n--   FROM {{> curvy-event-logs(ARRAY[event_topic('Withdraw(address,address,uint256)')])}} AS e\n--\n-- `topics` is the event's topics concatenated, 32 bytes each, the signature\n-- first; an indexed address is the last 20 bytes of its topic. `data` is the\n-- ABI encoding of the arguments that are not indexed, a 32-byte word each.\n--\n-- `block_time` is when the block was mined, from the `block` table. The headers\n-- arrive a little after the logs, so the newest logs can have no time yet.\nSELECT l.block_number, l.tx_index, l.log_index, b.timestamp AS block_time, l.transaction_hash, l.address, l.topics, l.data\nFROM log AS l\nLEFT JOIN block AS b ON b.number = l.block_number\nWHERE l.removed = FALSE\n  AND SUBSTRING(l.topics FROM 1 FOR 32) = ANY ({{$signatures = ARRAY[event_topic('Withdraw(address,address,uint256)')]}})",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-withdrawals",
-      "title": "Curvy withdrawals",
-      "description": "Fragment: every Vault withdrawal, by recipient, in whole tokens.",
-      "kind": "fragment",
-      "sql": "-- Every withdrawal out of the Curvy Vault: shielded wxHOPR leaving the pool\n-- for a public address. On HOPR that address is a node Safe, and the nodes\n-- withdrawing are the exits cashing out what clients paid them.\n--\n-- CurvyVaultV2 emits Withdraw(address indexed tokenAddress, address indexed to,\n-- uint256 amount): the token is topic 1, the recipient topic 2, the amount data\n-- word 0. Amounts are in whole tokens (18 decimals, as wxHOPR has).\nSELECT\n  e.block_number AS block,\n  e.block_time AS time,\n  e.tx_index,\n  e.log_index,\n  e.transaction_hash,\n  SUBSTRING(e.topics FROM 45 FOR 20) AS token,\n  SUBSTRING(e.topics FROM 77 FOR 20) AS recipient,\n  {{> curvy-uint256(SUBSTRING(e.data FROM 1 FOR 32))}} / 1e18 AS amount\nFROM {{> curvy-event-logs(ARRAY[event_topic('Withdraw(address,address,uint256)')])}} AS e\nWHERE OCTET_LENGTH(e.topics) = 96\n  AND OCTET_LENGTH(e.data) >= 32",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-exit-registry",
-      "title": "Curvy exit registry",
-      "description": "Fragment: every Safe the service registry has listed as a gvpn:exit, with its name.",
-      "kind": "fragment",
-      "sql": "-- The Gnosis VPN exits the service registry has ever listed, by Safe.\n--\n-- The HoprServiceRegistry emits Registered and Updated as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe,\n-- bytes metadata, uint48 registeredAt, uint256 burned) and Deregistered as\n-- (bytes32 indexed serviceType, address indexed node, address indexed safe).\n-- The topics hold the type (topic 1), the node (2) and the safe (3); the data\n-- is the offset of the metadata, two words, then its length and its bytes.\n-- Only 'gvpn:exit' entries count.\n--\n-- Curvy pays the Safe, so this is keyed by Safe: its latest node, whether its\n-- latest event leaves it registered, and the name (\"meta\": {\"name\": …}) of\n-- its latest registration or update — kept after it deregisters, so an exit\n-- that has left still has its name next to what it earned.\nWITH event AS (\n  SELECT\n    SUBSTRING(topics FROM 77 FOR 20) AS node,\n    SUBSTRING(topics FROM 109 FOR 20) AS safe,\n    SUBSTRING(topics FROM 1 FOR 32) = event_topic('Deregistered(bytes32,address,address)') AS deregistered,\n    CASE\n      WHEN OCTET_LENGTH(data) >= 128 THEN (regexp_match(\n        encode(SUBSTRING(\n          data FROM 129\n          FOR LEAST(('x' || encode(SUBSTRING(data FROM 125 FOR 4), 'hex'))::bit(32)::bigint, 2048)::int\n        ), 'escape'),\n        '\"name\"\\s*:\\s*\"([^\"]*)\"'\n      ))[1]\n    END AS name,\n    block_number,\n    tx_index,\n    log_index\n  FROM {{> curvy-event-logs(ARRAY[event_topic('Registered(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Updated(bytes32,address,address,bytes,uint48,uint256)'), event_topic('Deregistered(bytes32,address,address)')])}} AS e\n  WHERE OCTET_LENGTH(topics) >= 128\n    AND SUBSTRING(topics FROM 33 FOR 32) = decode(rpad(encode('gvpn:exit'::bytea, 'hex'), 64, '0'), 'hex')\n),\nlatest AS (\n  SELECT DISTINCT ON (safe) safe, node, deregistered\n  FROM event\n  ORDER BY safe, block_number DESC, tx_index DESC, log_index DESC\n),\nnamed AS (\n  SELECT DISTINCT ON (safe) safe, name\n  FROM event\n  WHERE NOT deregistered AND NULLIF(name, '') IS NOT NULL\n  ORDER BY safe, block_number DESC, tx_index DESC, log_index DESC\n)\nSELECT latest.safe, latest.node, named.name, NOT latest.deregistered AS registered\nFROM latest\nLEFT JOIN named ON named.safe = latest.safe",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-node-safes",
-      "title": "Curvy node Safes",
-      "description": "Fragment: every node and the Safe it is registered to.",
-      "kind": "fragment",
-      "sql": "-- Every node and the Safe it is registered to, from the node-safe registry.\n--\n-- HoprNodeSafeRegistry emits RegisteredNodeSafe(address indexed safeAddress,\n-- address indexed nodeAddress) and DergisteredNodeSafe with the same\n-- arguments (the misspelling is the contract's): the Safe is topic 1, the node\n-- topic 2. A node stands with its Safe from its latest registration until a\n-- deregistration. A node has one Safe; a Safe can have many nodes.\nSELECT node, safe\nFROM (\n  SELECT DISTINCT ON (node)\n    SUBSTRING(topics FROM 77 FOR 20) AS node,\n    SUBSTRING(topics FROM 45 FOR 20) AS safe,\n    SUBSTRING(topics FROM 1 FOR 32) = event_topic('DergisteredNodeSafe(address,address)') AS deregistered\n  FROM {{> curvy-event-logs(ARRAY[event_topic('RegisteredNodeSafe(address,address)'), event_topic('DergisteredNodeSafe(address,address)')])}} AS e\n  WHERE OCTET_LENGTH(topics) = 96\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n) AS latest\nWHERE NOT deregistered",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-exits",
-      "title": "Curvy exits",
-      "description": "Fragment: the exits, one row per Safe with its exit node, from the service registry and the list curvy_exits.",
-      "kind": "fragment",
-      "sql": "-- The exits, one row per Safe with its exit node: those the service registry\n-- has listed, plus the nodes in the list \"curvy_exits\" (Settings → Lists) for\n-- exits the registry lacks. A listed node is matched to its Safe through the\n-- node-safe registry; one without a Safe there cannot be told in withdrawals.\n-- A name in the list takes precedence over the registry's.\n--\n-- status: 'registered' (standing in the registry), 'deregistered' (listed\n-- once, since withdrawn) or 'listed' (from the list only). Curvy pays the\n-- Safe, so a Safe with two exits counts once, as its registered one.\nWITH registry AS {{> curvy-exit-registry}},\nnode_safe AS {{> curvy-node-safes}},\nlisted AS (\n  SELECT listed.node, NULLIF(listed.name, '') AS name, node_safe.safe\n  FROM unnest({{list:curvy_exits:values}}, {{list:curvy_exits:names}}) AS listed(node, name)\n  LEFT JOIN node_safe ON node_safe.node = listed.node\n),\nfound AS (\n  SELECT\n    COALESCE(r.safe, l.safe) AS safe,\n    COALESCE(r.node, l.node) AS node,\n    COALESCE(l.name, r.name) AS name,\n    CASE\n      WHEN r.safe IS NULL THEN 'listed'\n      WHEN r.registered THEN 'registered'\n      ELSE 'deregistered'\n    END AS status\n  FROM registry AS r\n  FULL JOIN listed AS l ON l.node = r.node\n)\nSELECT DISTINCT ON (safe) safe, node, name, status\nFROM found\nWHERE safe IS NOT NULL\nORDER BY safe, status = 'registered' DESC, status = 'deregistered' DESC, node",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-exit-payouts",
-      "title": "Curvy exit payouts",
-      "description": "Fragment: every Curvy withdrawal with the exit it paid.",
-      "kind": "fragment",
-      "sql": "-- Every Curvy withdrawal, with the exit it paid: what the exits earned, as\n-- they cash it out.\n--\n-- Curvy is a shielded pool: clients pay exits inside it, and those payments\n-- are private. What is public is the moment an exit withdraws to its Safe,\n-- so earnings show up when they are withdrawn, not when they were earned,\n-- and an exit's unwithdrawn balance is invisible.\n--\n-- `node` is the exit node: the registry's or the list's, or else the Safe's\n-- node in the node-safe registry when it has exactly one (a Safe with several\n-- cannot say which one earned). A recipient that is neither in the registry\n-- nor in the list \"curvy_exits\" is still shown, with status 'unregistered' and\n-- its node as its name: every Curvy withdrawal on HOPR so far has gone to a\n-- node Safe.\n--\n-- `time` is when the withdrawal's block was mined.\nSELECT\n  w.time,\n  COALESCE(\n    x.name,\n    '0x' || LEFT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4) || '…'\n      || RIGHT(encode(COALESCE(x.node, sole.node, w.recipient), 'hex'), 4)\n  ) AS exit,\n  {{> curvy-hex(COALESCE(x.node, sole.node))}} AS node,\n  {{> curvy-hex(w.recipient)}} AS safe,\n  COALESCE(x.status, 'unregistered') AS status,\n  w.amount,\n  {{> curvy-hex(w.transaction_hash)}} AS transaction\nFROM {{> curvy-withdrawals}} AS w\nLEFT JOIN {{> curvy-exits}} AS x ON x.safe = w.recipient\nLEFT JOIN (\n  SELECT safe, (ARRAY_AGG(node))[1] AS node\n  FROM {{> curvy-node-safes}} AS node_safe\n  GROUP BY safe\n  HAVING COUNT(*) = 1\n) AS sole ON sole.safe = w.recipient\nORDER BY w.block, w.tx_index, w.log_index",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
     },
@@ -378,7 +387,7 @@
       "title": "Curvy exit earnings",
       "description": "Every Curvy withdrawal, plus one empty row per exit, so exits that never withdrew are listed too.",
       "kind": "query",
-      "sql": "-- Every Curvy withdrawal (curvy-exit-payouts) plus one row per exit with no\n-- time and no amount, so that an exit which has not withdrawn in a window still\n-- shows up, at zero. Charts count `amount`, which is empty on those rows.\n--\n-- The exits are those of curvy-exits that are registered or listed; a former\n-- exit that withdrew is already among the withdrawals.\nSELECT time, exit, node, safe, status, amount\nFROM {{> curvy-exit-payouts}} AS payout\nUNION ALL\nSELECT\n  NULL::timestamptz,\n  COALESCE(\n    x.name,\n    '0x' || LEFT(encode(x.node, 'hex'), 4) || '…' || RIGHT(encode(x.node, 'hex'), 4)\n  ),\n  {{> curvy-hex(x.node)}},\n  {{> curvy-hex(x.safe)}},\n  x.status,\n  NULL::numeric\nFROM {{> curvy-exits}} AS x\nWHERE x.status IN ('registered', 'listed')",
+      "sql": "-- Every Curvy withdrawal (curvy-exit-payouts) plus one row per exit with no\n-- time and no amount, so that an exit which has not withdrawn in a window still\n-- shows up, at zero. Charts count `amount`, which is empty on those rows.\n--\n-- The exits are those of curvy-exits that are registered or listed; a former\n-- exit that withdrew is already among the withdrawals.\nSELECT time, exit, node, safe, status, amount\nFROM {{> curvy-exit-payouts}} AS payout\nUNION ALL\nSELECT\n  NULL::timestamptz,\n  x.label,\n  {{> hex(x.node)}},\n  {{> hex(x.safe)}},\n  x.status,\n  NULL::numeric\nFROM {{> curvy-exits}} AS x\nWHERE x.status IN ('registered', 'listed')",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -393,7 +402,7 @@
       "title": "Exits",
       "description": "The network’s Gnosis VPN exits, where each is reached and the downstream volume it paid.",
       "kind": "query",
-      "sql": "-- Every exit the dashboard knows, with the downstream volume it paid for.\n--\n-- The exits are those of exit-addresses, found in the service registry, the\n-- list \"exits\" or both, former ones included (status). For a registered exit, the registry also says its name\n-- and where it is reached (the VPN server and the WireGuard server of its\n-- metadata) and which safe registered it. The list can supply or override the name. Volume is what the exit paid relays\n-- for the return path, all time, priced at the winning probability in force at\n-- each block as in vpn-traffic; an exit that never paid a relay has none.\nWITH registered AS MATERIALIZED {{> registry-entries}},\ntraffic AS (\n  SELECT\n    r.payer,\n    COUNT(*) AS redemptions,\n    MAX(r.time) AS last_active,\n    SUM(CASE WHEN w.probability > 0 THEN 1068::float8 / 1073741824 / w.probability ELSE 0 END) AS gigabytes\n  FROM {{> vpn-redemptions}} AS r\n  LEFT JOIN {{> win-probability}} AS w\n    ON r.block >= w.from_block AND r.block < w.to_block\n  WHERE r.direction = 'downstream'\n  GROUP BY r.payer\n)\nSELECT\n  x.name,\n  {{> hex(x.address)}} AS exit,\n  CASE\n    WHEN x.in_registry AND x.in_list THEN 'registry and list'\n    WHEN x.in_registry THEN 'registry'\n    ELSE 'list'\n  END AS found_in,\n  CASE WHEN x.current THEN 'current' ELSE 'former' END AS status,\n  reg.vpn_server,\n  reg.wireguard_server,\n  {{> hex(reg.safe)}} AS safe,\n  COALESCE(t.gigabytes, 0) AS gigabytes,\n  COALESCE(t.redemptions, 0) AS redemptions,\n  t.last_active\nFROM {{> exit-addresses}} AS x\nLEFT JOIN registered AS reg ON reg.address = x.address\nLEFT JOIN traffic AS t ON t.payer = x.address\nORDER BY gigabytes DESC, exit",
+      "sql": "-- Every exit the dashboard knows, with the downstream volume it paid for.\n--\n-- The exits are those of exit-addresses, found in the service registry, the\n-- list \"exits\", the Curvy withdrawals or several, former ones included (status). For a registered exit, the registry also says its name\n-- and where it is reached (the VPN server and the WireGuard server of its\n-- metadata) and which safe registered it. The list can supply or override the name. Volume is what the exit paid relays\n-- for the return path, all time, priced at the winning probability in force at\n-- each block as in vpn-volume; an exit that never paid a relay has none.\nWITH registered AS MATERIALIZED {{> registry-entries}},\ntraffic AS (\n  SELECT\n    v.payer,\n    COUNT(*) AS redemptions,\n    MAX(v.time) AS last_active,\n    SUM(v.gigabytes) AS gigabytes\n  FROM {{> vpn-volume}} AS v\n  WHERE v.direction = 'downstream'\n  GROUP BY v.payer\n)\nSELECT\n  x.name,\n  {{> hex(x.address)}} AS exit,\n  CASE\n    WHEN x.in_registry AND x.in_list THEN 'registry and list'\n    WHEN x.in_registry THEN 'registry'\n    WHEN x.in_list THEN 'list'\n    ELSE 'curvy withdrawals'\n  END AS found_in,\n  CASE WHEN x.current THEN 'current' ELSE 'former' END AS status,\n  reg.vpn_server,\n  reg.wireguard_server,\n  {{> hex(reg.safe)}} AS safe,\n  COALESCE(t.gigabytes, 0) AS gigabytes,\n  COALESCE(t.redemptions, 0) AS redemptions,\n  t.last_active\nFROM {{> exit-addresses}} AS x\nLEFT JOIN registered AS reg ON reg.address = x.address\nLEFT JOIN traffic AS t ON t.payer = x.address\nORDER BY gigabytes DESC, exit",
       "parameters": [],
       "refreshSeconds": 21600,
       "rowLimit": null,
@@ -413,33 +422,8 @@
       "refreshSeconds": 3600,
       "rowLimit": null,
       "networks": [
-        "piz-palu-prod",
-        "jura-prod"
+        "piz-palu-prod"
       ],
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "indexed-contracts",
-      "title": "Indexed contracts",
-      "description": "The contracts this index subscribes to, by role.",
-      "kind": "query",
-      "sql": "-- The contracts this index subscribes to, named by the events they emit.\n--\n-- Blokli records one row per (contract, event topic) it watches, so the\n-- distinct addresses are the contracts indexed and the topics — 32-byte event\n-- signature hashes — say what each one is.\nWITH contract AS (\n  SELECT address, ARRAY_AGG(DISTINCT encode(topic, 'hex') ORDER BY encode(topic, 'hex')) AS topics\n  FROM log_topic_info\n  GROUP BY address\n)\nSELECT\n  {{> hex(contract.address)}} AS contract\nFROM contract\nORDER BY contract",
-      "parameters": [],
-      "refreshSeconds": 3600,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "exit-channel-flows",
-      "title": "Exit channel flows",
-      "description": "Every ticket redemption on a channel touching an announced node, with the amount it moved, payer and redeemer.",
-      "kind": "fragment",
-      "sql": "-- Every ticket redemption on a channel that touches an announced node, with the\n-- amount it moved: what an exit spends on its outgoing channels, and what it\n-- earns as a relayer on the incoming ones.\n--\n-- A redemption moves the redeemed value out of the channel, so its amount is\n-- the channel's balance before the redemption minus the balance after it.\n-- Every channel event carries the balance after, so the previous event of the\n-- same channel gives the one before. When that previous event is a balance\n-- decrease in the same transaction, it is the redemption's own and the\n-- balance before is the one before it. A redemption in a new epoch follows a\n-- closure and reopening, where the balance restarts, so it is left out.\n--\n-- `source` pays and `destination` redeems: an exit spends when it is the\n-- source and earns when it is the destination. Amounts are in whole tokens,\n-- as in the Curvy withdrawals, so the two can be added up.\n--\n-- Channels are on the HOPR chain and Curvy withdrawals on Curvy's: each has its\n-- own blocks, but both carry the time of the block, so the two line up on it.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nordered AS (\n  SELECT\n    e.source,\n    e.destination,\n    e.event,\n    e.block_number,\n    e.block_time,\n    e.tx_index,\n    e.log_index,\n    e.epoch,\n    e.balance,\n    LAG(e.balance) OVER w AS previous_balance,\n    LAG(e.balance, 2) OVER w AS earlier_balance,\n    LAG(e.event) OVER w AS previous_event,\n    LAG(e.block_number) OVER w AS previous_block,\n    LAG(e.tx_index) OVER w AS previous_tx_index,\n    LAG(e.epoch) OVER w AS previous_epoch\n  FROM {{> channel-events}} AS e\n  WHERE e.source IN (SELECT address FROM node)\n    OR e.destination IN (SELECT address FROM node)\n  WINDOW w AS (\n    PARTITION BY e.channel_id\n    ORDER BY e.block_number, e.tx_index, e.log_index\n  )\n)\nSELECT\n  block_time AS time,\n  {{> hex(source)}} AS source,\n  {{> hex(destination)}} AS destination,\n  ({{> uint256(\n    CASE\n      WHEN previous_event = 'balance-decreased'\n        AND previous_block = block_number\n        AND previous_tx_index = tx_index\n        AND earlier_balance IS NOT NULL\n        THEN earlier_balance\n      ELSE previous_balance\n    END\n  )}} - {{> uint256(balance)}}) / 1e18 AS amount\nFROM ordered\nWHERE event = 'ticket-redeemed'\n  AND previous_balance IS NOT NULL\n  AND epoch = previous_epoch",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
     },
@@ -453,8 +437,7 @@
       "refreshSeconds": 3600,
       "rowLimit": null,
       "networks": [
-        "piz-palu-prod",
-        "jura-prod"
+        "piz-palu-prod"
       ],
       "combine": "concat",
       "timeoutSeconds": null
@@ -475,23 +458,11 @@
       "timeoutSeconds": null
     },
     {
-      "slug": "curvy-node-safe-spans",
-      "title": "Curvy node Safe spans",
-      "description": "Fragment: every stretch of time a node was registered to a Safe.",
-      "kind": "fragment",
-      "sql": "-- Every stretch of time a node was registered to a Safe, from the node-safe\n-- registry's history rather than its latest state.\n--\n-- HoprNodeSafeRegistry emits RegisteredNodeSafe(address indexed safeAddress,\n-- address indexed nodeAddress) and DergisteredNodeSafe with the same\n-- arguments (the misspelling is the contract's): the Safe is topic 1, the node\n-- topic 2. A node stands with a Safe from a registration until the node's next\n-- event, a deregistration or a registration to another Safe. The span is half\n-- open, in chain order: it holds the position (block, tx_index, log_index) of\n-- its start and not that of its end, which is NULL while the span is open.\nSELECT node, safe, from_block, from_tx, from_log, to_block, to_tx, to_log\nFROM (\n  SELECT\n    node,\n    safe,\n    deregistered,\n    block_number AS from_block,\n    tx_index AS from_tx,\n    log_index AS from_log,\n    LEAD(block_number) OVER w AS to_block,\n    LEAD(tx_index) OVER w AS to_tx,\n    LEAD(log_index) OVER w AS to_log\n  FROM (\n    SELECT\n      SUBSTRING(topics FROM 77 FOR 20) AS node,\n      SUBSTRING(topics FROM 45 FOR 20) AS safe,\n      SUBSTRING(topics FROM 1 FOR 32) = event_topic('DergisteredNodeSafe(address,address)') AS deregistered,\n      block_number,\n      tx_index,\n      log_index\n    FROM {{> curvy-event-logs(ARRAY[event_topic('RegisteredNodeSafe(address,address)'), event_topic('DergisteredNodeSafe(address,address)')])}} AS e\n    WHERE OCTET_LENGTH(topics) = 96\n  ) AS event\n  WINDOW w AS (PARTITION BY node ORDER BY block_number, tx_index, log_index)\n) AS span\nWHERE NOT deregistered",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
       "slug": "curvy-node-safe-payouts",
       "title": "Curvy payouts to node Safes",
       "description": "Curvy withdrawals to node Safes: per node while it was registered, and per Safe.",
       "kind": "query",
-      "sql": "-- Curvy withdrawals to node Safes, in two kinds of row.\n--\n-- With a `node`: what that node's Safe received while the node was registered\n-- to it, that is the withdrawals to each Safe the node stood with, inside the\n-- span it stood. A node removed from a Safe keeps the payouts made before the\n-- removal and none made after; a node moved to another Safe has each Safe's\n-- own span.\n--\n-- With no `node`: every withdrawal to a Safe that has had nodes, once, for\n-- searching by Safe.\n--\n-- These are payments to the Safe, not any node's earnings: the Safe is shared\n-- by `shared_by` nodes (registered now) and the chain does not say which one a\n-- payout is for. Never sum the node rows across nodes, and never divide them.\n-- A Safe that was never paid has no rows.\nWITH shared AS (\n  SELECT safe, COUNT(*) AS nodes FROM {{> curvy-node-safes}} AS node_safe GROUP BY safe\n)\nSELECT payout.node, payout.safe, payout.time, payout.amount, payout.transaction, payout.shared_by\nFROM (\nSELECT\n  {{> curvy-hex(s.node)}} AS node,\n  {{> curvy-hex(s.safe)}} AS safe,\n  w.time,\n  w.amount,\n  {{> curvy-hex(w.transaction_hash)}} AS transaction,\n  COALESCE(n.nodes, 0)::integer AS shared_by,\n  w.block, w.tx_index, w.log_index\nFROM {{> curvy-node-safe-spans}} AS s\nJOIN {{> curvy-withdrawals}} AS w\n  ON w.recipient = s.safe\n  AND (w.block, w.tx_index, w.log_index) >= (s.from_block, s.from_tx, s.from_log)\n  AND (s.to_block IS NULL OR (w.block, w.tx_index, w.log_index) < (s.to_block, s.to_tx, s.to_log))\nLEFT JOIN shared AS n ON n.safe = s.safe\nUNION ALL\nSELECT\n  NULL::text,\n  {{> curvy-hex(w.recipient)}},\n  w.time,\n  w.amount,\n  {{> curvy-hex(w.transaction_hash)}},\n  COALESCE(n.nodes, 0)::integer,\n  w.block, w.tx_index, w.log_index\nFROM {{> curvy-withdrawals}} AS w\nLEFT JOIN shared AS n ON n.safe = w.recipient\nWHERE w.recipient IN (SELECT safe FROM {{> curvy-node-safe-spans}} AS span)\n) AS payout\nORDER BY payout.block, payout.tx_index, payout.log_index, payout.node",
+      "sql": "-- Curvy withdrawals to node Safes, in two kinds of row.\n--\n-- With a `node`: what that node's Safe received while the node was registered\n-- to it, that is the withdrawals to each Safe the node stood with, inside the\n-- span it stood. A node removed from a Safe keeps the payouts made before the\n-- removal and none made after; a node moved to another Safe has each Safe's\n-- own span.\n--\n-- With no `node`: every withdrawal to a Safe that has had nodes, once, for\n-- searching by Safe.\n--\n-- These are payments to the Safe, not any node's earnings: the Safe is shared\n-- by `shared_by` nodes (registered now) and the chain does not say which one a\n-- payout is for. Never sum the node rows across nodes, and never divide them.\n-- A Safe that was never paid has no rows.\nWITH span AS MATERIALIZED {{> node-safe-spans}},\nwithdrawal AS MATERIALIZED {{> curvy-withdrawals}},\nshared AS (\n  SELECT safe, COUNT(*) AS nodes FROM span WHERE to_block IS NULL GROUP BY safe\n)\nSELECT payout.node, payout.safe, payout.time, payout.amount, payout.transaction, payout.shared_by\nFROM (\n  SELECT\n    {{> hex(s.node)}} AS node,\n    {{> hex(s.safe)}} AS safe,\n    w.time,\n    w.amount,\n    {{> hex(w.transaction_hash)}} AS transaction,\n    COALESCE(n.nodes, 0)::integer AS shared_by,\n    w.block, w.tx_index, w.log_index\n  FROM span AS s\n  JOIN withdrawal AS w\n    ON w.recipient = s.safe\n    AND (w.block, w.tx_index, w.log_index) >= (s.from_block, s.from_tx, s.from_log)\n    AND (s.to_block IS NULL OR (w.block, w.tx_index, w.log_index) < (s.to_block, s.to_tx, s.to_log))\n  LEFT JOIN shared AS n ON n.safe = s.safe\n  UNION ALL\n  SELECT\n    NULL::text,\n    {{> hex(w.recipient)}},\n    w.time,\n    w.amount,\n    {{> hex(w.transaction_hash)}},\n    COALESCE(n.nodes, 0)::integer,\n    w.block, w.tx_index, w.log_index\n  FROM withdrawal AS w\n  LEFT JOIN shared AS n ON n.safe = w.recipient\n  WHERE w.recipient IN (SELECT safe FROM span)\n) AS payout\nORDER BY payout.block, payout.tx_index, payout.log_index, payout.node",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -502,17 +473,16 @@
       "timeoutSeconds": null
     },
     {
-      "slug": "curvy-safe-nodes",
-      "title": "Nodes of a Safe",
+      "slug": "safe-nodes",
+      "title": "Safe nodes",
       "description": "The nodes registered to each Safe now.",
       "kind": "query",
-      "sql": "-- The nodes registered to each Safe now, one row per node, with how many the\n-- Safe has. Search a Safe to see who shares it.\nSELECT\n  {{> curvy-hex(ns.safe)}} AS safe,\n  {{> curvy-hex(ns.node)}} AS node,\n  COUNT(*) OVER (PARTITION BY ns.safe)::integer AS shared_by\nFROM {{> curvy-node-safes}} AS ns\nORDER BY ns.safe, ns.node",
+      "sql": "-- The nodes registered to each Safe now, one row per node, with how many the\n-- Safe has. Search a Safe to see who shares it.\nSELECT\n  {{> hex(ns.safe)}} AS safe,\n  {{> hex(ns.node)}} AS node,\n  COUNT(*) OVER (PARTITION BY ns.safe)::integer AS shared_by\nFROM {{> node-safe-registry}} AS ns\nORDER BY ns.safe, ns.node",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
       "networks": [
-        "piz-palu-prod",
-        "jura-prod"
+        "piz-palu-prod"
       ],
       "combine": "concat",
       "timeoutSeconds": null
@@ -522,7 +492,7 @@
       "title": "Curvy exit options",
       "description": "Every registered or listed Curvy exit, by name and node: the choices of the exit variable.",
       "kind": "query",
-      "sql": "-- The exits to choose from on the Curvy exits dashboard: one row per exit that\n-- is registered or listed, with its name (its short address when it has none)\n-- and its node.\nSELECT\n  COALESCE(\n    x.name,\n    '0x' || LEFT(encode(x.node, 'hex'), 4) || '…' || RIGHT(encode(x.node, 'hex'), 4)\n  ) AS exit,\n  {{> curvy-hex(x.node)}} AS node\nFROM {{> curvy-exits}} AS x\nWHERE x.status IN ('registered', 'listed')\nORDER BY exit",
+      "sql": "-- The exits to choose from on the Curvy exits dashboard: one row per exit that\n-- is registered or listed, or else has withdrawn from Curvy and has a known\n-- node, with its name (its short address when it has none) and its node.\nWITH known AS (\n  SELECT\n    x.label AS exit,\n    {{> hex(x.node)}} AS node\n  FROM {{> curvy-exits}} AS x\n  WHERE x.status IN ('registered', 'listed')\n)\nSELECT exit, node FROM known\nUNION\nSELECT payout.exit, payout.node\nFROM {{> curvy-exit-payouts}} AS payout\nWHERE payout.status = 'unregistered'\n  AND payout.node IS NOT NULL\n  AND payout.node NOT IN (SELECT node FROM known)\nORDER BY exit",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -535,9 +505,9 @@
     {
       "slug": "relay-options",
       "title": "Relay options",
-      "description": "The announced nodes that are not exits: the choices of the relay variable.",
+      "description": "The announced nodes, exits included: the choices of the relay variable.",
       "kind": "query",
-      "sql": "-- The relays to choose from on the relay dashboard: every announced node that\n-- is not an exit.\nSELECT {{> hex(n.address)}} AS relay\nFROM {{> vpn-nodes}} AS n\nWHERE n.address NOT IN (SELECT address FROM {{> exit-addresses}})\nORDER BY relay",
+      "sql": "-- The relays to choose from on the relay dashboard: every announced node. An\n-- exit is a relay as well, so exits are listed too.\nSELECT {{> hex(n.address)}} AS relay\nFROM {{> vpn-nodes}} AS n\nORDER BY relay",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -1129,25 +1099,6 @@
       }
     },
     {
-      "key": "gnosis-vpn/relayer-heatmap",
-      "query": "vpn-traffic",
-      "title": "Volume per relayer and day",
-      "description": "",
-      "type": "heatmap",
-      "config": {
-        "sql": "WITH t AS (\n  SELECT time, relay, gigabytes FROM {{result}} WHERE CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\n),\ntop AS (\n  SELECT relay FROM t GROUP BY relay ORDER BY SUM(gigabytes) DESC LIMIT 15\n)\nSELECT date_trunc('day', time AT TIME ZONE 'UTC')::date AS period,\n  left(relay, 10) || '…' || right(relay, 4) AS relay,\n  SUM(gigabytes) AS gigabytes\nFROM t\nWHERE relay IN (SELECT relay FROM top)\nGROUP BY 1, 2",
-        "steps": [],
-        "options": {
-          "format": "gigabytes"
-        },
-        "encoding": {
-          "x": "period",
-          "row": "relay",
-          "value": "gigabytes"
-        }
-      }
-    },
-    {
       "key": "gnosis-vpn/exits-withdrawn",
       "query": "curvy-exit-withdrawals",
       "title": "Withdrawn by exits",
@@ -1155,14 +1106,6 @@
       "type": "number",
       "config": {
         "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "literal": "unregistered"
-            },
-            "column": "status",
-            "operator": "!="
-          },
           {
             "op": "range",
             "var": "range",
@@ -1203,14 +1146,6 @@
       "config": {
         "steps": [
           {
-            "op": "filter",
-            "value": {
-              "literal": "unregistered"
-            },
-            "column": "status",
-            "operator": "!="
-          },
-          {
             "op": "range",
             "var": "range",
             "anchor": "now",
@@ -1249,14 +1184,6 @@
       "type": "bar",
       "config": {
         "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "literal": "unregistered"
-            },
-            "column": "status",
-            "operator": "!="
-          },
           {
             "op": "range",
             "var": "range",
@@ -1315,11 +1242,11 @@
       "description": "",
       "type": "table",
       "config": {
-        "sql": "SELECT exit, node,\n  COALESCE(SUM(amount), 0) AS withdrawn,\n  COUNT(amount)::integer AS withdrawals\nFROM {{result}}\nWHERE status <> 'unregistered'\n  AND (amount IS NULL OR CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END)\nGROUP BY exit, node\nORDER BY withdrawn DESC, exit\nLIMIT 100",
+        "sql": "SELECT exit, node,\n  COALESCE(SUM(amount), 0) AS withdrawn,\n  COUNT(amount)::integer AS withdrawals\nFROM {{result}}\nWHERE (amount IS NULL OR CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END)\nGROUP BY exit, node\nORDER BY withdrawn DESC, exit\nLIMIT 100",
         "steps": [],
         "options": {
           "labels": {
-            "withdrawn": "withdrawn (wxHOPR)"
+            "withdrawn": "Value (wxHOPR)"
           },
           "columns": [
             "exit",
@@ -1332,7 +1259,9 @@
           },
           "tableColumns": {
             "exit": {
-              "link": "/dashboards/curvy-exits?exit={{node}}"
+              "link": "/dashboards/curvy-exits?exit={{node}}",
+              "text": true,
+              "monospace": true
             },
             "node": {
               "link": "/dashboards/curvy-exits?exit={{node}}",
@@ -1496,7 +1425,9 @@
           ],
           "tableColumns": {
             "time": {
-              "width": 100
+              "text": true,
+              "width": 100,
+              "monospace": true
             },
             "client": {
               "text": true,
@@ -1547,7 +1478,9 @@
           ],
           "tableColumns": {
             "time": {
-              "width": 100
+              "text": true,
+              "width": 100,
+              "monospace": true
             },
             "relay": {
               "link": "/dashboards/gnosis-vpn-relay?relay={{relay}}",
@@ -1562,31 +1495,6 @@
             "channel": {
               "text": true,
               "condensed": true,
-              "monospace": true
-            }
-          }
-        },
-        "encoding": {}
-      }
-    },
-    {
-      "key": "gnosis-vpn/contracts",
-      "query": "indexed-contracts",
-      "title": "Indexed contracts",
-      "description": "",
-      "type": "table",
-      "config": {
-        "steps": [],
-        "builder": {},
-        "options": {
-          "columns": [
-            "network",
-            "contract"
-          ],
-          "pageSize": 20,
-          "tableColumns": {
-            "contract": {
-              "text": true,
               "monospace": true
             }
           }
@@ -1632,7 +1540,7 @@
         ],
         "options": {
           "format": "decimal",
-          "caption": "wxHOPR, in the window"
+          "caption": "wxHOPR"
         },
         "encoding": {
           "y": [
@@ -1679,7 +1587,7 @@
         ],
         "options": {
           "format": "decimal",
-          "caption": "wxHOPR redeemed by the exit, in the window"
+          "caption": "wxHOPR"
         },
         "encoding": {
           "y": [
@@ -1726,7 +1634,7 @@
         ],
         "options": {
           "format": "decimal",
-          "caption": "wxHOPR redeemed by relays, in the window"
+          "caption": "wxHOPR"
         },
         "encoding": {
           "y": [
@@ -1746,7 +1654,7 @@
         "steps": [],
         "options": {
           "format": "percent",
-          "caption": "of all exit withdrawals, in the window"
+          "caption": "of all exit withdrawals"
         },
         "encoding": {
           "y": [
@@ -1792,8 +1700,7 @@
           }
         ],
         "options": {
-          "format": "number",
-          "caption": "in the window"
+          "format": "number"
         },
         "encoding": {
           "y": [
@@ -1813,7 +1720,7 @@
         "steps": [],
         "options": {
           "format": "percent",
-          "caption": "(withdrawn + redeemed − spent) / spent, in the window"
+          "caption": "(withdrawn + redeemed − spent) / spent"
         },
         "encoding": {
           "y": [
@@ -1898,7 +1805,9 @@
           "pageSize": 20,
           "tableColumns": {
             "time": {
-              "width": 100
+              "text": true,
+              "width": 100,
+              "monospace": true
             },
             "transaction": {
               "link": "https://gnosisscan.io/tx/{{transaction}}",
@@ -2023,7 +1932,8 @@
             "linear": true
           },
           "format": "decimal",
-          "legend": true
+          "legend": true,
+          "legendPosition": "below"
         },
         "encoding": {
           "x": "time",
@@ -2056,7 +1966,7 @@
     },
     {
       "key": "curvy-exits/safe-nodes-count",
-      "query": "curvy-safe-nodes",
+      "query": "safe-nodes",
       "title": "Nodes sharing the Safe",
       "description": "",
       "type": "number",
@@ -2129,6 +2039,10 @@
               "condensed": true,
               "monospace": true
             },
+            "time": {
+              "text": true,
+              "monospace": true
+            },
             "transaction": {
               "link": "https://gnosisscan.io/tx/{{transaction}}",
               "text": true,
@@ -2142,7 +2056,7 @@
     },
     {
       "key": "curvy-exits/safe-nodes",
-      "query": "curvy-safe-nodes",
+      "query": "safe-nodes",
       "title": "Nodes on the Safe",
       "description": "",
       "type": "table",
@@ -2215,9 +2129,7 @@
             }
           ]
         },
-        "options": {
-          "caption": "time"
-        },
+        "options": {},
         "encoding": {
           "y": [
             "time"
@@ -2290,9 +2202,7 @@
             }
           ]
         },
-        "options": {
-          "caption": "time"
-        },
+        "options": {},
         "encoding": {
           "y": [
             "time"
@@ -2365,9 +2275,7 @@
             }
           ]
         },
-        "options": {
-          "caption": "time"
-        },
+        "options": {},
         "encoding": {
           "y": [
             "time"
@@ -2531,7 +2439,8 @@
           "measures": [
             {
               "as": "redemptions",
-              "fn": "count"
+              "fn": "count",
+              "format": "number"
             },
             {
               "as": "tickets",
@@ -2547,9 +2456,11 @@
           }
         },
         "options": {
+          "format": "number",
           "caption": "tickets",
           "formats": {
-            "tickets": "number"
+            "tickets": "number",
+            "redemptions": "number"
           }
         },
         "encoding": {
@@ -2822,9 +2733,7 @@
             }
           ]
         },
-        "options": {
-          "caption": "time"
-        },
+        "options": {},
         "encoding": {
           "y": [
             "time"
@@ -2882,9 +2791,7 @@
             }
           ]
         },
-        "options": {
-          "caption": "time"
-        },
+        "options": {},
         "encoding": {
           "y": [
             "time"
@@ -3452,10 +3359,10 @@
           "name": "network",
           "type": "network",
           "label": "Network",
+          "hidden": true,
           "default": "all",
           "networks": [
-            "piz-palu-prod",
-            "jura-prod"
+            "piz-palu-prod"
           ],
           "showLabel": false
         },
@@ -3466,15 +3373,13 @@
           "labels": {
             "7d": "7 days",
             "30d": "30 days",
-            "90d": "90 days",
-            "all": "All"
+            "90d": "90 days"
           },
           "default": "30d",
           "options": [
             "7d",
             "30d",
-            "90d",
-            "all"
+            "90d"
           ],
           "showLabel": false
         }
@@ -3657,35 +3562,6 @@
         },
         {
           "kind": "text",
-          "text": "Data volume by relayer",
-          "width": 12,
-          "height": 80,
-          "options": {
-            "note": "Estimated traffic carried by each relay, upstream and downstream together.",
-            "layout": {
-              "row": 12,
-              "unit": "cells",
-              "column": 0
-            }
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "gnosis-vpn/relayer-heatmap",
-          "width": 12,
-          "height": 80,
-          "options": {
-            "note": "The 15 busiest relayers, upstream and downstream together. Colour is volume in GB per day.",
-            "layout": {
-              "row": 13,
-              "rows": 4,
-              "unit": "cells",
-              "column": 0
-            }
-          }
-        },
-        {
-          "kind": "text",
           "text": "Exits",
           "width": 12,
           "height": 80,
@@ -3704,7 +3580,6 @@
           "width": 2,
           "height": 80,
           "options": {
-            "note": "Paid out to exits from the Curvy pool",
             "layout": {
               "row": 18,
               "rows": 2,
@@ -3762,7 +3637,6 @@
           "width": 2,
           "height": 80,
           "options": {
-            "note": "Detected automatically",
             "layout": {
               "row": 18,
               "rows": 2,
@@ -3850,33 +3724,6 @@
               "column": 0
             }
           }
-        },
-        {
-          "kind": "text",
-          "text": "Data sources",
-          "width": 12,
-          "height": 80,
-          "options": {
-            "layout": {
-              "row": 40,
-              "unit": "cells",
-              "column": 0
-            }
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "gnosis-vpn/contracts",
-          "width": 12,
-          "height": 230,
-          "options": {
-            "layout": {
-              "row": 41,
-              "rows": 5,
-              "unit": "cells",
-              "column": 0
-            }
-          }
         }
       ]
     },
@@ -3890,6 +3737,7 @@
           "name": "network",
           "type": "network",
           "label": "Data source",
+          "hidden": true,
           "default": "piz-palu-prod",
           "networks": [
             "piz-palu-prod"
@@ -3915,15 +3763,13 @@
           "labels": {
             "7d": "7 days",
             "30d": "30 days",
-            "90d": "90 days",
-            "all": "All"
+            "90d": "90 days"
           },
           "default": "all",
           "options": [
             "7d",
             "30d",
-            "90d",
-            "all"
+            "90d"
           ],
           "showLabel": false
         }
@@ -4191,10 +4037,10 @@
           "name": "network",
           "type": "network",
           "label": "Network",
-          "default": "all",
+          "hidden": true,
+          "default": "piz-palu-prod",
           "networks": [
-            "piz-palu-prod",
-            "jura-prod"
+            "piz-palu-prod"
           ],
           "showLabel": false
         },
@@ -4233,7 +4079,6 @@
           "width": 2,
           "height": 80,
           "options": {
-            "note": "Key binding on chain",
             "layout": {
               "row": 0,
               "rows": 2,
@@ -4249,7 +4094,6 @@
           "width": 2,
           "height": 80,
           "options": {
-            "note": "First redemption",
             "layout": {
               "row": 0,
               "rows": 2,
@@ -4265,7 +4109,6 @@
           "width": 2,
           "height": 80,
           "options": {
-            "note": "Latest redemption",
             "layout": {
               "row": 0,
               "rows": 2,
@@ -4353,10 +4196,10 @@
           "name": "network",
           "type": "network",
           "label": "Network",
-          "default": "all",
+          "hidden": true,
+          "default": "piz-palu-prod",
           "networks": [
-            "piz-palu-prod",
-            "jura-prod"
+            "piz-palu-prod"
           ],
           "showLabel": false
         },
@@ -4395,7 +4238,6 @@
           "width": 2,
           "height": 80,
           "options": {
-            "note": "First redemption",
             "layout": {
               "row": 0,
               "rows": 2,
@@ -4411,7 +4253,6 @@
           "width": 2,
           "height": 80,
           "options": {
-            "note": "Latest redemption",
             "layout": {
               "row": 0,
               "rows": 2,
