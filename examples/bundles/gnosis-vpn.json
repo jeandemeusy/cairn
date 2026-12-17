@@ -2400,6 +2400,12 @@
             "operator": "="
           },
           {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
             "op": "aggregate",
             "groupBy": [],
             "measures": [
@@ -2439,7 +2445,10 @@
                 "gigabytes"
               ]
             }
-          ]
+          ],
+          "window": {
+            "column": "time"
+          }
         },
         "options": {
           "format": "gigabytes",
@@ -2477,6 +2486,12 @@
             },
             "column": "payer",
             "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -2526,7 +2541,10 @@
                 "tickets"
               ]
             }
-          ]
+          ],
+          "window": {
+            "column": "time"
+          }
         },
         "options": {
           "caption": "tickets",
@@ -2568,9 +2586,9 @@
           },
           {
             "op": "range",
+            "var": "range",
             "anchor": "now",
-            "column": "time",
-            "window": "90d"
+            "column": "time"
           },
           {
             "as": "period",
@@ -2611,7 +2629,6 @@
             }
           ],
           "window": {
-            "fixed": "90d",
             "column": "time"
           },
           "filters": [
@@ -2681,6 +2698,12 @@
             },
             "column": "payer",
             "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -2886,6 +2909,12 @@
             "operator": "="
           },
           {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
             "op": "aggregate",
             "groupBy": [],
             "measures": [
@@ -2926,7 +2955,10 @@
                 "tickets"
               ]
             }
-          ]
+          ],
+          "window": {
+            "column": "time"
+          }
         },
         "options": {
           "caption": "tickets",
@@ -2965,6 +2997,12 @@
             },
             "column": "relay",
             "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -3006,7 +3044,10 @@
                 "gigabytes"
               ]
             }
-          ]
+          ],
+          "window": {
+            "column": "time"
+          }
         },
         "options": {
           "format": "gigabytes",
@@ -3044,6 +3085,12 @@
             },
             "column": "relay",
             "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -3085,7 +3132,10 @@
                 "gigabytes"
               ]
             }
-          ]
+          ],
+          "window": {
+            "column": "time"
+          }
         },
         "options": {
           "format": "gigabytes",
@@ -3118,9 +3168,9 @@
           },
           {
             "op": "range",
+            "var": "range",
             "anchor": "now",
-            "column": "time",
-            "window": "90d"
+            "column": "time"
           },
           {
             "as": "period",
@@ -3170,7 +3220,6 @@
             }
           ],
           "window": {
-            "fixed": "90d",
             "column": "time"
           },
           "filters": [
@@ -3237,6 +3286,12 @@
             },
             "column": "direction",
             "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -3319,6 +3374,12 @@
             },
             "column": "direction",
             "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
           },
           {
             "op": "aggregate",
@@ -4146,6 +4207,23 @@
             "query": "client-deployments",
             "value": "client"
           }
+        },
+        {
+          "name": "range",
+          "type": "range",
+          "label": "Window",
+          "labels": {
+            "7d": "7 days",
+            "30d": "30 days",
+            "90d": "90 days"
+          },
+          "default": "30d",
+          "options": [
+            "7d",
+            "30d",
+            "90d"
+          ],
+          "showLabel": false
         }
       ],
       "widgets": [
@@ -4233,7 +4311,7 @@
           "width": 6,
           "height": 230,
           "options": {
-            "note": "Upstream volume per day over the last 90 days.",
+            "note": "Upstream volume per day in the window.",
             "layout": {
               "row": 2,
               "rows": 4,
@@ -4291,6 +4369,23 @@
             "query": "relay-options",
             "value": "relay"
           }
+        },
+        {
+          "name": "range",
+          "type": "range",
+          "label": "Window",
+          "labels": {
+            "7d": "7 days",
+            "30d": "30 days",
+            "90d": "90 days"
+          },
+          "default": "30d",
+          "options": [
+            "7d",
+            "30d",
+            "90d"
+          ],
+          "showLabel": false
         }
       ],
       "widgets": [
@@ -4377,7 +4472,7 @@
           "width": 4,
           "height": 230,
           "options": {
-            "note": "Volume per day over the last 90 days, upstream and downstream.",
+            "note": "Volume per day in the window, upstream and downstream.",
             "layout": {
               "row": 2,
               "rows": 4,
