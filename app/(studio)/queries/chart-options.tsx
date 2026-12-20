@@ -543,6 +543,7 @@ export function SeriesTable({
               <th>Series</th>
               {cartesian && <th>Chart type</th>}
               {cartesian && <th>Axis</th>}
+              {cartesian && <th>Dashed</th>}
               <th>Colour</th>
               <th>Shown</th>
             </tr>
@@ -634,6 +635,26 @@ export function SeriesTable({
                       <option value="left">Left</option>
                       <option value="right">Right</option>
                     </select>
+                  </td>
+                )}
+                {cartesian && (
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={entry.dashed}
+                      disabled={entry.mark !== 'line'}
+                      title={
+                        entry.mark === 'line'
+                          ? undefined
+                          : 'Only a line can be dashed'
+                      }
+                      aria-label={`Draw ${entry.label} dashed`}
+                      onChange={(event) =>
+                        style(entry.key, {
+                          dashed: event.target.checked || undefined,
+                        })
+                      }
+                    />
                   </td>
                 )}
                 <td>

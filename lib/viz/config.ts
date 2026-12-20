@@ -136,6 +136,8 @@ export type SeriesStyle = {
   /** Drawn as this instead of the chart's own type: a line over bars, say. */
   mark?: SeriesMark;
   axis?: 'left' | 'right';
+  /** A line drawn dashed rather than solid. */
+  dashed?: boolean;
   /** Left out of the chart (still in the data). */
   hidden?: boolean;
 };
@@ -284,6 +286,7 @@ function parseDrawing(raw: Record<string, unknown>, options: Options) {
         entry.axis !== 'left'
       )
         throw badRequest(`options.series.${key}.axis must be left or right`);
+      if (entry.dashed) style.dashed = true;
       if (entry.hidden) style.hidden = true;
       if (Object.keys(style).length) series[key] = style;
     }

@@ -24,6 +24,8 @@ export type DrawnSeries = {
   picked: boolean;
   mark: SeriesMark;
   axis: 'left' | 'right';
+  /** A line drawn dashed; lines are otherwise told apart by colour only. */
+  dashed: boolean;
   hidden: boolean;
 };
 
@@ -95,6 +97,7 @@ function styleSeries(
       picked: Boolean(style.color),
       mark: style.mark ?? fallbackMark,
       axis: style.axis ?? 'left',
+      dashed: Boolean(style.dashed),
       hidden: Boolean(style.hidden),
     };
   });

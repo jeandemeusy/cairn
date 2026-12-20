@@ -23,8 +23,9 @@ say what it shows and how it is drawn:
   axis keeps its own scale, and their grid lines meet);
 - **Series** — one row per series as drawn: rename it, draw it as columns, a
   line or an area whatever the chart type (a line over bars), put it on the
-  right axis, pick its colour (the style's swatches or any colour), hide it, or
-  drag it to reorder. *Restore colours* drops the picked ones. All of it is
+  right axis, pick its colour (the style's swatches or any colour), dash it (a
+  line), hide it, or drag it to reorder. Lines are told apart by colour only,
+  unless dashed. *Restore colours* drops the picked ones. All of it is
   saved by series name, so it follows a series however the data changes.
 
 On a dashboard, clicking a legend entry hides that series for the moment, and

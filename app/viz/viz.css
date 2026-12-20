@@ -768,8 +768,7 @@
   opacity: 0.55;
 }
 
-/* A chart's way of telling its series apart beyond colour: the dash and marker
-   of a line, drawn in the legend as they are on the plot. */
+/* A dashed line's legend key, drawn as it is on the plot. */
 .viz-legend .viz-cue {
   flex: none;
 }
