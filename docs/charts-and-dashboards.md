@@ -19,7 +19,8 @@ say what it shows and how it is drawn:
   chart to zoom into part of it;
 - **Y-axis options** — a title, logarithmic scale, whether to include 0, a
   minimum and maximum, and the tick format; a second panel for the right axis
-  once a series is on it;
+  once a series is on it, which can also share the left axis's 0 line (each
+  axis keeps its own scale, and their grid lines meet);
 - **Series** — one row per series as drawn: rename it, draw it as columns, a
   line or an area whatever the chart type (a line over bars), put it on the
   right axis, pick its colour (the style's swatches or any colour), dash it (a

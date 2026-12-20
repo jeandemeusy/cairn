@@ -21,6 +21,7 @@ describe('chart options', () => {
         normalize: true,
         tooltipTotal: null,
         stableColors: true,
+        alignZero: true,
         series: {
           upstream: {
             label: ' Paid by clients ',
@@ -49,6 +50,7 @@ describe('chart options', () => {
       legendPosition: 'below',
       normalize: true,
       stableColors: true,
+      alignZero: true,
       series: {
         upstream: {
           label: 'Paid by clients',

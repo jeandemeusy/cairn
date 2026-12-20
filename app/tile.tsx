@@ -503,7 +503,11 @@ export function Tile({
       const legend = node.querySelector<HTMLElement>('.viz-legend');
       const plot = node.querySelector<HTMLElement>('.viz-plot');
       const below = legend && plot && legend.offsetTop >= plot.offsetTop + plot.offsetHeight;
-      const height = node.clientHeight - (below ? legend.offsetHeight + 8 : 0);
+      // clientHeight rounds, so a 299.6px frame reads 300 and the chart drawn
+      // into it overflows. Floor the layout height (getBoundingClientRect would
+      // also pick up transforms, such as the scale on a newly added cell).
+      const available = Math.floor(parseFloat(getComputedStyle(node).height));
+      const height = available - (below ? legend.offsetHeight + 8 : 0);
       if (height > 0) setFrameHeight(height);
     };
     const observer = new ResizeObserver(measure);

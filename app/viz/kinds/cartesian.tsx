@@ -19,7 +19,13 @@ import type { Options, SeriesMark } from '@/lib/viz/config';
 
 import { usePalette } from '../../style';
 import { formatCategory, formatValue, toNumber } from '../format';
-import { axisMax, niceTicks, paddedDomain } from '../axis';
+import {
+  alignedTicks,
+  axisExtent,
+  axisMax,
+  niceTicks,
+  paddedDomain,
+} from '../axis';
 import { pivot, type DrawnSeries } from '../series';
 import {
   domainOf,
@@ -289,27 +295,42 @@ export const Cartesian = memo(function Cartesian({
     bottom: options.xAxis?.title ? 14 : 0,
   };
   const bars = drawn.some((entry) => entry.mark === 'bar');
-  // Round ticks for an automatic axis that starts at zero; otherwise the
-  // chart library picks its own.
-  const ticksFor = (side: 'left' | 'right') => {
+  // An axis whose range is left to the chart: not a percent, log or fixed one.
+  const automatic = (side: 'left' | 'right') => {
     const axis = side === 'left' ? options.yAxis : options.rightAxis;
-    if (
+    return !(
       (percent && side === 'left') ||
       log(side) ||
       axis?.min !== undefined ||
       axis?.max !== undefined ||
       axis?.zero === false
-    )
-      return null;
-    const keys = drawn
-      .filter((entry) => entry.axis === side)
-      .map((entry) => entry.dataKey);
-    const max = axisMax(
-      data,
-      keys,
-      stacked &&
-        drawn.some((entry) => entry.axis === side && entry.mark !== 'line'),
     );
+  };
+  const keysOf = (side: 'left' | 'right') =>
+    drawn.filter((entry) => entry.axis === side).map((entry) => entry.dataKey);
+  const stackedOn = (side: 'left' | 'right') =>
+    stacked &&
+    drawn.some((entry) => entry.axis === side && entry.mark !== 'line');
+  // Both axes share the zero line when asked and both ranges are automatic.
+  const aligned =
+    options.alignZero &&
+    rightUsed &&
+    drawn.some((entry) => entry.axis === 'left') &&
+    automatic('left') &&
+    automatic('right')
+      ? alignedTicks(
+          (['left', 'right'] as const).map((side) => ({
+            ...axisExtent(data, keysOf(side), stackedOn(side)),
+            volume: tickFormat(side) === 'gigabytes',
+          })),
+        )
+      : null;
+  // Round ticks for an automatic axis that starts at zero; otherwise the
+  // chart library picks its own.
+  const ticksFor = (side: 'left' | 'right') => {
+    if (aligned) return aligned[side === 'left' ? 0 : 1];
+    if (!automatic(side)) return null;
+    const max = axisMax(data, keysOf(side), stackedOn(side));
     return max === null
       ? null
       : niceTicks(max, { volume: tickFormat(side) === 'gigabytes' });
@@ -336,7 +357,7 @@ export const Cartesian = memo(function Cartesian({
         scale={log(side) ? 'log' : 'auto'}
         domain={
           ticks
-            ? [0, ticks[ticks.length - 1]]
+            ? [ticks[0], ticks[ticks.length - 1]]
             : domainOf(axis, percent && side === 'left')
         }
         ticks={ticks ?? undefined}
