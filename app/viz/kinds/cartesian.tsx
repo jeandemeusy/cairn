@@ -24,6 +24,7 @@ import {
   axisExtent,
   axisMax,
   niceTicks,
+  linearBarSize,
   paddedDomain,
 } from '../axis';
 import { pivot, type DrawnSeries } from '../series';
@@ -343,6 +344,21 @@ export const Cartesian = memo(function Cartesian({
           xType === 'date',
         )
       : null;
+  // Bars side by side at one x: a stack per axis, or one per series.
+  const barGroups = new Set(
+    drawn
+      .filter((entry) => entry.mark === 'bar')
+      .map((entry) => (stacked ? entry.axis : entry.key)),
+  ).size;
+  const barSize =
+    linear && bars
+      ? linearBarSize(
+          data.map((point) => Number(point.x)),
+          timeType,
+          xType === 'date',
+          barGroups,
+        )
+      : null;
   const yAxis = (side: 'left' | 'right') => {
     const axis = side === 'left' ? options.yAxis : options.rightAxis;
     const ticks = ticksFor(side);
@@ -465,9 +481,9 @@ export const Cartesian = memo(function Cartesian({
                 stroke={palette.barStroke}
                 strokeWidth={palette.barStrokeWidth}
                 radius={stacked ? 0 : palette.barRadius}
-                // On a time axis a bar is as wide as the gap between points,
-                // which a few distant days make huge.
-                maxBarSize={linear ? 56 : undefined}
+                // On a linear axis a bar is one step wide, so a missing day
+                // shows as a gap instead of widening every bar.
+                barSize={barSize ?? undefined}
                 cursor={select ? 'pointer' : undefined}
                 onClick={select ? (point) => select(point as never) : undefined}
               >
@@ -487,9 +503,7 @@ export const Cartesian = memo(function Cartesian({
                 }
                 fillOpacity={gradient ? 1 : palette.areaOpacity}
                 strokeWidth={
-                  palette.barStroke
-                    ? palette.barStrokeWidth
-                    : palette.lineWidth
+                  palette.barStroke ? palette.barStrokeWidth : palette.lineWidth
                 }
                 dot={false}
                 activeDot={{ r: 4, strokeWidth: 0 }}

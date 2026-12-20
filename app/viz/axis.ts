@@ -143,30 +143,60 @@ export function alignedTicks(
 }
 
 /**
+ * The step of a linear x axis: a date is a day; a timestamp or a number
+ * takes its smallest gap, a day at most for a timestamp.
+ */
+function stepOf(sorted: number[], temporal: boolean, day: boolean): number {
+  if (day) return DAY;
+  let gap = Infinity;
+  for (let at = 1; at < sorted.length; at++) {
+    const diff = sorted[at] - sorted[at - 1];
+    if (diff > 0) gap = Math.min(gap, diff);
+  }
+  if (!Number.isFinite(gap)) return temporal ? DAY : 1;
+  return temporal ? Math.min(gap, DAY) : gap;
+}
+
+function finiteSorted(xs: number[]): number[] {
+  return xs.filter(Number.isFinite).sort((a, b) => a - b);
+}
+
+/**
  * The x domain of a linear axis with room for half a step either side, so a
- * bar centred on the first or last point is not cut in half. A date is a
- * day wide; a timestamp or a number takes its smallest gap, a day at most.
+ * bar centred on the first or last point is not cut in half.
  */
 export function paddedDomain(
   xs: number[],
   temporal: boolean,
   day: boolean,
 ): [number, number] | null {
-  const sorted = xs.filter(Number.isFinite).sort((a, b) => a - b);
+  const sorted = finiteSorted(xs);
   if (!sorted.length) return null;
-  let gap = Infinity;
-  for (let at = 1; at < sorted.length; at++) {
-    const diff = sorted[at] - sorted[at - 1];
-    if (diff > 0) gap = Math.min(gap, diff);
-  }
-  const unit = day
-    ? DAY
-    : Number.isFinite(gap)
-      ? temporal
-        ? Math.min(gap, DAY)
-        : gap
-      : temporal
-        ? DAY
-        : 1;
+  const unit = stepOf(sorted, temporal, day);
   return [sorted[0] - unit / 2, sorted[sorted.length - 1] + unit / 2];
+}
+
+/** The fewest steps a bar's width is measured against, so a short axis does not draw slabs. */
+const MIN_STEPS = 7;
+
+/**
+ * The width of each bar on a linear axis, as a percent of the axis: nine
+ * tenths of one step, split between the bars drawn side by side. The chart
+ * library would otherwise make a bar as wide as the smallest gap between two
+ * points, so days missing from the data would widen every bar and hide the gap.
+ */
+export function linearBarSize(
+  xs: number[],
+  temporal: boolean,
+  day: boolean,
+  groups: number,
+): string | null {
+  const sorted = finiteSorted(xs);
+  if (!sorted.length || groups < 1) return null;
+  const unit = stepOf(sorted, temporal, day);
+  const span = Math.max(
+    sorted[sorted.length - 1] - sorted[0] + unit,
+    MIN_STEPS * unit,
+  );
+  return `${Number(((90 * unit) / span / groups).toPrecision(6))}%`;
 }
