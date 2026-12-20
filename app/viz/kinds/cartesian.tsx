@@ -4,6 +4,7 @@ import { memo, useId, useMemo, useState } from 'react';
 import {
   Area,
   Bar,
+  BarStack,
   Brush,
   CartesianGrid,
   ComposedChart,
@@ -398,6 +399,31 @@ export const Cartesian = memo(function Cartesian({
       />
     ) : null;
 
+  const commonOf = (entry: DrawnSeries) => ({
+    dataKey: entry.dataKey,
+    name: entry.dataKey,
+    yAxisId: entry.axis,
+    isAnimationActive: false,
+  });
+  // A stacked bar's own corners stay square; its stack rounds the top layer.
+  const bar = (entry: DrawnSeries) => (
+    <Bar
+      key={entry.key}
+      {...commonOf(entry)}
+      fill={entry.color}
+      stroke={palette.barStroke}
+      strokeWidth={palette.barStrokeWidth}
+      radius={stacked ? 0 : palette.barRadius}
+      // On a linear axis a bar is one step wide, so a missing day
+      // shows as a gap instead of widening every bar.
+      barSize={barSize ?? undefined}
+      cursor={select ? 'pointer' : undefined}
+      onClick={select ? (point) => select(point as never) : undefined}
+    >
+      {valueLabel(entry)}
+    </Bar>
+  );
+
   const chart = (
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart
@@ -465,31 +491,24 @@ export const Cartesian = memo(function Cartesian({
           </defs>
         )}
         {drawn.map((entry, index) => {
-          const common = {
-            dataKey: entry.dataKey,
-            name: entry.dataKey,
-            yAxisId: entry.axis,
-            isAnimationActive: false,
-          };
-          if (entry.mark === 'bar')
-            return (
-              <Bar
-                key={entry.key}
-                {...common}
-                stackId={stacked ? `bar-${entry.axis}` : undefined}
-                fill={entry.color}
-                stroke={palette.barStroke}
-                strokeWidth={palette.barStrokeWidth}
-                radius={stacked ? 0 : palette.barRadius}
-                // On a linear axis a bar is one step wide, so a missing day
-                // shows as a gap instead of widening every bar.
-                barSize={barSize ?? undefined}
-                cursor={select ? 'pointer' : undefined}
-                onClick={select ? (point) => select(point as never) : undefined}
-              >
-                {valueLabel(entry)}
-              </Bar>
+          const common = commonOf(entry);
+          if (entry.mark === 'bar') {
+            if (!stacked) return bar(entry);
+            // A stack per axis, drawn where its first bar is: it rounds only
+            // the top corners of whichever layer ends up on top at each x.
+            const layers = drawn.filter(
+              (other) => other.mark === 'bar' && other.axis === entry.axis,
             );
+            return layers[0] === entry ? (
+              <BarStack
+                key={`stack-${entry.axis}`}
+                stackId={`bar-${entry.axis}`}
+                radius={palette.barRadius}
+              >
+                {layers.map(bar)}
+              </BarStack>
+            ) : null;
+          }
           if (entry.mark === 'area')
             return (
               <Area
