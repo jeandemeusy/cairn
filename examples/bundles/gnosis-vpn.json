@@ -952,10 +952,17 @@
       "type": "number",
       "config": {
         "sql": "SELECT SUM(gigabytes) FILTER (WHERE direction = 'downstream')\n       / NULLIF(SUM(gigabytes) FILTER (WHERE direction = 'upstream'), 0) AS ratio\nFROM {{result}}",
-        "steps": [],
+        "steps": [
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          }
+        ],
         "options": {
           "format": "decimal",
-          "caption": "× upstream, all time"
+          "caption": "× upstream, in the window"
         },
         "encoding": {
           "y": [

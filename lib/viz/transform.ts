@@ -359,12 +359,15 @@ function namesOf(input: unknown, where: string): string[] {
  * Builds the statement for `steps` over `base`.
  *
  * `vars` are the dashboard's variables at render time (range, a selected
- * client, …). They are bound, never interpolated.
+ * client, …). They are bound, never interpolated. A statement that a chart's
+ * own SQL reads from (`uncapped`) keeps every row; one that is drawn stops
+ * just past the most a chart shows.
  */
 export function buildSql(
   base: Base,
   steps: Step[],
   vars: Record<string, string | undefined>,
+  { uncapped = false }: { uncapped?: boolean } = {},
 ): Built {
   const values: unknown[] = [];
   const bind = (value: unknown, cast: string) => {
@@ -842,7 +845,7 @@ export function buildSql(
   });
 
   return {
-    sql: `WITH ${ctes.join(',\n')}\nSELECT ${all()} FROM ${current}${orderSql()} LIMIT ${MAX_ROWS + 1}`,
+    sql: `WITH ${ctes.join(',\n')}\nSELECT ${all()} FROM ${current}${orderSql()}${uncapped ? '' : ` LIMIT ${MAX_ROWS + 1}`}`,
     values,
     columns: scope,
   };

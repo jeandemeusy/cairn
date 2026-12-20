@@ -67,10 +67,10 @@ describe('configOf', () => {
     assert.equal(config.sql, undefined);
   });
 
-  it('keeps the SQL and the encoding in SQL mode', () => {
+  it('keeps the SQL, the steps before it and the encoding in SQL mode', () => {
     const config = configOf({ ...draft, mode: 'sql' });
     assert.equal(config.sql, 'SELECT 1');
-    assert.deepEqual(config.steps, []);
+    assert.deepEqual(config.steps, draft.steps);
     assert.deepEqual(config.encoding, draft.encoding);
     assert.equal(config.builder, undefined);
   });

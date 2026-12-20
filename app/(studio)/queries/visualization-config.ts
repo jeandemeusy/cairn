@@ -65,8 +65,9 @@ export function configOf(draft: Draft): VisualizationConfig {
         builder: draft.builder,
       };
     case 'sql':
+      // Steps run before the SQL: `{{result}}` is the rows they leave.
       return {
-        steps: [],
+        steps: draft.steps,
         encoding: draft.encoding,
         options: draft.options,
         sql: draft.sql,
