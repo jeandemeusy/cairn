@@ -1730,13 +1730,13 @@
       }
     },
     {
-      "key": "curvy-exits/cumulative",
-      "query": "curvy-exit-withdrawals",
-      "title": "Cumulative withdrawn",
+      "key": "curvy-exits/income-expenses",
+      "query": "exit-roi-flows",
+      "title": "Income and expenses",
       "description": "",
-      "type": "line",
+      "type": "bar",
       "config": {
-        "sql": "SELECT time, SUM(amount) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS withdrawn\nFROM {{result}}\nWHERE node = lower(trim({{exit}}))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nORDER BY time",
+        "sql": "SELECT day, income, -spent AS expenses,\n  SUM(COALESCE(income, 0) - COALESCE(spent, 0)) OVER (ORDER BY day ROWS UNBOUNDED PRECEDING) AS net\nFROM (\n  SELECT date_trunc('day', time) AS day,\n    NULLIF(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0) AS income,\n    NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS spent\n  FROM {{result}}\n  WHERE node = lower(trim({{exit}}))\n    AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\n  GROUP BY 1\n) AS daily\nORDER BY day",
         "steps": [],
         "options": {
           "step": true,
@@ -1744,12 +1744,33 @@
             "linear": true
           },
           "format": "decimal",
-          "legend": false
+          "stacked": true,
+          "legend": true,
+          "legendPosition": "below",
+          "order": [
+            "income",
+            "expenses",
+            "net"
+          ],
+          "series": {
+            "income": {
+              "axis": "right"
+            },
+            "expenses": {
+              "axis": "right"
+            },
+            "net": {
+              "label": "net total",
+              "mark": "line"
+            }
+          }
         },
         "encoding": {
-          "x": "time",
+          "x": "day",
           "y": [
-            "withdrawn"
+            "income",
+            "expenses",
+            "net"
           ]
         }
       }
@@ -1915,33 +1936,6 @@
           }
         },
         "encoding": {}
-      }
-    },
-    {
-      "key": "curvy-exits/redeemed-cumulative",
-      "query": "exit-channel-redemptions",
-      "title": "Cumulative redeemed",
-      "description": "",
-      "type": "line",
-      "config": {
-        "sql": "SELECT time,\n  SUM(CASE WHEN source = lower(trim({{exit}})) THEN amount ELSE 0 END) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS spent,\n  SUM(CASE WHEN destination = lower(trim({{exit}})) THEN amount ELSE 0 END) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS received\nFROM {{result}}\nWHERE (source = lower(trim({{exit}})) OR destination = lower(trim({{exit}})))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nORDER BY time",
-        "steps": [],
-        "options": {
-          "step": true,
-          "xAxis": {
-            "linear": true
-          },
-          "format": "decimal",
-          "legend": true,
-          "legendPosition": "below"
-        },
-        "encoding": {
-          "x": "time",
-          "y": [
-            "spent",
-            "received"
-          ]
-        }
       }
     },
     {
@@ -3866,14 +3860,14 @@
         },
         {
           "kind": "visualization",
-          "chart": "curvy-exits/cumulative",
-          "width": 6,
-          "height": 196,
+          "chart": "curvy-exits/income-expenses",
+          "width": 12,
+          "height": 293,
           "options": {
-            "note": "In the window, at every withdrawal.",
+            "note": "Per day, in the window. Income is what the exit withdrew from Curvy and redeemed on its incoming channels, expenses what was redeemed on its outgoing ones (right axis). The line is the running net (left axis).",
             "layout": {
               "row": 2,
-              "rows": 3,
+              "rows": 4,
               "unit": "cells",
               "column": 0
             },
@@ -3888,10 +3882,10 @@
           "options": {
             "note": "Newest first, in the window, up to 500.",
             "layout": {
-              "row": 2,
+              "row": 6,
               "rows": 3,
               "unit": "cells",
-              "column": 6
+              "column": 0
             },
             "requires": "exit"
           }
@@ -3900,7 +3894,7 @@
           "kind": "visualization",
           "chart": "curvy-exits/relays",
           "width": 6,
-          "height": 200,
+          "height": 196,
           "options": {
             "link": {
               "var": "relay",
@@ -3909,26 +3903,10 @@
             },
             "note": "Relays this exit paid for the return path, in the window, with the volume that stood for. Pick a relay to open its record.",
             "layout": {
-              "row": 5,
-              "rows": 4,
+              "row": 6,
+              "rows": 3,
               "unit": "cells",
               "column": 6
-            },
-            "requires": "exit"
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "curvy-exits/redeemed-cumulative",
-          "width": 6,
-          "height": 293,
-          "options": {
-            "note": "Redeemed on the exit's channels, in the window. Compare with the Curvy withdrawals above.",
-            "layout": {
-              "row": 5,
-              "rows": 4,
-              "unit": "cells",
-              "column": 0
             },
             "requires": "exit"
           }
