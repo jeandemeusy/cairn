@@ -17,6 +17,14 @@ function roundStep(rough: number): number {
   return 10 * magnitude;
 }
 
+/** A round step that cuts `span` into about `count` parts, in the unit the labels use. */
+function stepFor(span: number, volume: boolean | undefined, count: number) {
+  const unit = volume
+    ? (VOLUME_UNITS.find((size) => span >= size) ?? VOLUME_UNITS[2])
+    : 1;
+  return roundStep(span / unit / count) * unit;
+}
+
 /**
  * Ticks from zero up to just above `max`, a round step apart in the unit the
  * labels use. `volume` is for gigabytes, whose labels switch between GB, MB
@@ -29,10 +37,7 @@ export function niceTicks(
 ): number[] | null {
   if (!Number.isFinite(max) || max <= 0) return null;
   const count = options.count ?? 4;
-  const unit = options.volume
-    ? (VOLUME_UNITS.find((size) => max >= size) ?? VOLUME_UNITS[2])
-    : 1;
-  const step = roundStep(max / unit / count) * unit;
+  const step = stepFor(max, options.volume, count);
   const ticks: number[] = [];
   for (let at = 0; at < count + 2; at++) {
     const tick = Number((at * step).toPrecision(12));
@@ -67,6 +72,74 @@ export function axisMax(
     if (stacked) max = Math.max(max, total);
   }
   return max;
+}
+
+/**
+ * The lowest and highest value an axis must show, zero always included. When
+ * the series stack, positive and negative values stack apart, on either side
+ * of zero, as the chart draws them.
+ */
+export function axisExtent(
+  rows: Array<Record<string, unknown>>,
+  keys: string[],
+  stacked: boolean,
+): { min: number; max: number } {
+  let min = 0;
+  let max = 0;
+  for (const row of rows) {
+    let above = 0;
+    let below = 0;
+    for (const key of keys) {
+      const raw = row[key];
+      const value =
+        raw === null || raw === undefined || raw === '' ? null : Number(raw);
+      if (value === null || !Number.isFinite(value)) continue;
+      if (stacked) {
+        if (value >= 0) above += value;
+        else below += value;
+      } else {
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+      }
+    }
+    if (stacked) {
+      min = Math.min(min, below);
+      max = Math.max(max, above);
+    }
+  }
+  return { min, max };
+}
+
+/**
+ * Ticks for a left and a right axis that put zero on the same line: each axis
+ * keeps its own round step, and both get as many steps below zero, and as many
+ * above, as the one that needs the most. Their grid lines then coincide too.
+ * Null when an axis has nothing to draw.
+ */
+export function alignedTicks(
+  extents: Array<{ min: number; max: number; volume?: boolean }>,
+  count = 4,
+): number[][] | null {
+  const steps = extents.map(({ min, max, volume }) =>
+    max - min > 0 && Number.isFinite(max - min)
+      ? stepFor(max - min, volume, count)
+      : null,
+  );
+  if (steps.some((step) => step === null)) return null;
+  // A hair under a whole step stays one step: 0.30000000000000004 / 0.1.
+  const reach = (value: number, step: number) => Math.ceil(value / step - 1e-9);
+  const below = Math.max(
+    ...extents.map(({ min }, at) => reach(-min, steps[at]!)),
+  );
+  const above = Math.max(
+    ...extents.map(({ max }, at) => reach(max, steps[at]!)),
+  );
+  return steps.map((step) => {
+    const ticks: number[] = [];
+    for (let at = -below; at <= above; at++)
+      ticks.push(Number((at * step!).toPrecision(12)) || 0);
+    return ticks;
+  });
 }
 
 /**
