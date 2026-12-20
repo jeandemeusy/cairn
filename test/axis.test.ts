@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { axisMax, niceTicks, paddedDomain } from '../app/viz/axis';
+import {
+  alignedTicks,
+  axisExtent,
+  axisMax,
+  niceTicks,
+  paddedDomain,
+} from '../app/viz/axis';
 
 describe('niceTicks', () => {
   it('steps a round amount up to the maximum', () => {
@@ -36,6 +42,74 @@ describe('axisMax', () => {
   it('gives up on negative values and ignores gaps', () => {
     assert.equal(axisMax([{ a: -1 }], ['a'], false), null);
     assert.equal(axisMax([{ a: null }, { a: '3' }], ['a'], false), 3);
+  });
+});
+
+describe('axisExtent', () => {
+  it('spans the lowest and highest value, zero included', () => {
+    assert.deepEqual(axisExtent([{ a: 3 }, { a: 5 }], ['a'], false), {
+      min: 0,
+      max: 5,
+    });
+    assert.deepEqual(
+      axisExtent([{ a: -2, b: 4 }, { a: null }], ['a', 'b'], false),
+      {
+        min: -2,
+        max: 4,
+      },
+    );
+  });
+  it('stacks positive and negative values apart', () => {
+    const rows = [
+      { a: 3, b: -2, c: 1 },
+      { a: 1, b: -5, c: -1 },
+    ];
+    assert.deepEqual(axisExtent(rows, ['a', 'b', 'c'], true), {
+      min: -6,
+      max: 4,
+    });
+  });
+});
+
+describe('alignedTicks', () => {
+  it('gives both axes as many steps below and above zero', () => {
+    // Left: a running total from -64 to 0. Right: daily flows, -12 to 5.
+    const [left, right] = alignedTicks([
+      { min: -64, max: 0 },
+      { min: -12, max: 5 },
+    ])!;
+    assert.deepEqual(left, [-80, -60, -40, -20, 0, 20]);
+    assert.deepEqual(right, [-20, -15, -10, -5, 0, 5]);
+    assert.equal(left.indexOf(0), right.indexOf(0));
+    assert.equal(left.length, right.length);
+  });
+  it('keeps each axis round when both are positive', () => {
+    assert.deepEqual(
+      alignedTicks([
+        { min: 0, max: 366 },
+        { min: 0, max: 9 },
+      ]),
+      [
+        [0, 100, 200, 300, 400],
+        [0, 2.5, 5, 7.5, 10],
+      ],
+    );
+  });
+  it('does not add a step for a float a hair over a tick', () => {
+    const [, right] = alignedTicks([
+      { min: 0, max: 3 },
+      { min: 0, max: 0.30000000000000004 },
+    ])!;
+    assert.equal(right[right.length - 1], 0.3);
+  });
+  it('has nothing to align when an axis is empty', () => {
+    assert.equal(
+      alignedTicks([
+        { min: 0, max: 0 },
+        { min: -1, max: 1 },
+      ]),
+      null,
+    );
   });
 });
 

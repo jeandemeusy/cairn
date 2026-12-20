@@ -105,6 +105,12 @@ export type Options = {
   yAxis?: AxisOptions;
   /** The axis on the right, for series set to `axis: 'right'`. */
   rightAxis?: AxisOptions;
+  /**
+   * With series on both axes, puts zero on the same line on both: each axis
+   * keeps its own scale. Ignored while either axis is log, percent or has a
+   * fixed range.
+   */
+  alignZero?: boolean;
 };
 
 export type TableColumnOptions = {
@@ -238,6 +244,7 @@ function parseDrawing(raw: Record<string, unknown>, options: Options) {
     'dataLabels',
     'stableColors',
     'monoLabels',
+    'alignZero',
     'donut',
   ] as const) {
     const value = flag(raw[key]);

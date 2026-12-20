@@ -383,6 +383,14 @@ export function YAxisPanel({
           onChange={(format) => patch({ format })}
         />
       </Row>
+      {side === 'right' && (
+        <Check
+          label="Share the 0 line with the left axis"
+          hint="Each axis keeps its own scale. Not while either axis is logarithmic or has a fixed minimum or maximum."
+          checked={Boolean(options.alignZero)}
+          onChange={(alignZero) => set({ alignZero: alignZero || undefined })}
+        />
+      )}
     </section>
   );
 }
