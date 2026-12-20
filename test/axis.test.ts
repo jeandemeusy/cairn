@@ -6,6 +6,7 @@ import {
   axisExtent,
   axisMax,
   niceTicks,
+  linearBarSize,
   paddedDomain,
 } from '../app/viz/axis';
 
@@ -18,9 +19,10 @@ describe('niceTicks', () => {
 
   it('is round in megabytes for a volume held in gigabytes', () => {
     // 0.366 GB reads as 366 MB; ticks are 100 MB apart, not 0.095 GB.
-    assert.deepEqual(niceTicks(0.366, { volume: true }), [
-      0, 0.1, 0.2, 0.3, 0.4,
-    ]);
+    assert.deepEqual(
+      niceTicks(0.366, { volume: true }),
+      [0, 0.1, 0.2, 0.3, 0.4],
+    );
     assert.deepEqual(niceTicks(12, { volume: true }), [0, 5, 10, 15]);
   });
 
@@ -135,5 +137,31 @@ describe('paddedDomain', () => {
     assert.deepEqual(paddedDomain([5], false, false), [4.5, 5.5]);
     assert.deepEqual(paddedDomain([10, 20], false, false), [5, 25]);
     assert.equal(paddedDomain([], false, false), null);
+  });
+});
+
+describe('linearBarSize', () => {
+  const day = 86_400_000;
+  it('makes a date bar one day wide, whatever the gaps between points', () => {
+    // Dec 12, 16, 18 and 20: nine days on the axis, the smallest gap two.
+    const xs = [0, 4 * day, 6 * day, 8 * day];
+    assert.equal(linearBarSize(xs, true, true, 1), '10%');
+  });
+  it('splits the step between bars side by side', () => {
+    assert.equal(linearBarSize([0, 8 * day], true, true, 2), '5%');
+  });
+  it('measures a short axis against a week at least', () => {
+    const size = linearBarSize([0, day], true, true, 1);
+    assert.equal(size, `${Number((90 / 7).toPrecision(6))}%`);
+  });
+  it('uses the smallest gap for numbers', () => {
+    assert.equal(
+      linearBarSize([0, 1, 2, 3, 4, 5, 6, 7, 8], false, false, 1),
+      '10%',
+    );
+  });
+  it('has no size without points or bars', () => {
+    assert.equal(linearBarSize([], true, true, 1), null);
+    assert.equal(linearBarSize([0], true, true, 0), null);
   });
 });
