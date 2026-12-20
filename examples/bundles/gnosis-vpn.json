@@ -1763,7 +1763,8 @@
               "label": "net total",
               "mark": "line"
             }
-          }
+          },
+          "alignZero": true
         },
         "encoding": {
           "x": "day",
