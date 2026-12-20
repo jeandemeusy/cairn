@@ -27,8 +27,9 @@ describe('chart options', () => {
             color: '#AABBCC',
             mark: 'line',
             axis: 'right',
+            dashed: true,
           },
-          downstream: { hidden: true },
+          downstream: { hidden: true, dashed: false },
           empty: { label: '  ' },
         },
         order: ['downstream', 'upstream'],
@@ -54,6 +55,7 @@ describe('chart options', () => {
           color: '#aabbcc',
           mark: 'line',
           axis: 'right',
+          dashed: true,
         },
         downstream: { hidden: true },
       },
@@ -187,7 +189,7 @@ describe('series', () => {
     ]);
   });
 
-  it('applies names, colours, marks, axes and hiding by key', () => {
+  it('applies names, colours, marks, axes, dashes and hiding by key', () => {
     const drawn = seriesOf(
       'bar',
       encoding,
@@ -199,6 +201,7 @@ describe('series', () => {
             color: '#010203',
             mark: 'line',
             axis: 'right',
+            dashed: true,
           },
           downstream: { hidden: true },
         },
@@ -208,13 +211,14 @@ describe('series', () => {
       palette,
     );
     assert.deepEqual(
-      drawn.map(({ key, label, color, picked, mark, axis, hidden }) => ({
+      drawn.map(({ key, label, color, picked, mark, axis, dashed, hidden }) => ({
         key,
         label,
         color,
         picked,
         mark,
         axis,
+        dashed,
         hidden,
       })),
       [
@@ -225,6 +229,7 @@ describe('series', () => {
           picked: true,
           mark: 'line',
           axis: 'right',
+          dashed: true,
           hidden: false,
         },
         {
@@ -234,6 +239,7 @@ describe('series', () => {
           picked: false,
           mark: 'bar',
           axis: 'left',
+          dashed: false,
           hidden: true,
         },
       ],

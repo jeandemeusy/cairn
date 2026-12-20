@@ -19,6 +19,7 @@ const series = (key: string, label = key): DrawnSeries => ({
   picked: false,
   mark: 'line',
   axis: 'left',
+  dashed: false,
   hidden: false,
 });
 
