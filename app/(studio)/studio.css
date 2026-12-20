@@ -4289,10 +4289,14 @@ a.settings-card {
   height: var(--tile-height, calc(var(--cell-height, 280px) + 200px));
 }
 
+/* The frame never scrolls: a chart is drawn to the frame's measured height, and
+   a table caps its own height and scrolls inside .viz-table. A scrollbar here
+   would take room on platforms with classic scrollbars, shrink the measured
+   height, redraw the chart smaller, drop the scrollbar and loop. */
 .dashboard-cell > .chart-card.menu-mode:not(.metric) > .chart-frame {
   flex: 1 1 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   margin-bottom: 0;
 }
 
