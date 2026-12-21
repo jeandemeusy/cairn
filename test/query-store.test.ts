@@ -478,6 +478,52 @@ describe(
         }
       });
 
+      it('keeps refusing what reaches past the transaction under the override', async () => {
+        const { Client } = await import('pg');
+        const admin = new Client({ connectionString: adminUrl! });
+        await admin.connect();
+        const url = new URL(databases.readOnly.jura);
+        url.username = 'cairn_t_signal';
+        url.password = 'signal';
+        try {
+          await admin.query('DROP ROLE IF EXISTS cairn_t_signal');
+          await admin.query(
+            "CREATE ROLE cairn_t_signal LOGIN PASSWORD 'signal'",
+          );
+          // Writes through the writer role it inherits, and may signal other
+          // sessions: the first is what the override waives, the second not.
+          await admin.query('GRANT cairn_t_rw TO cairn_t_signal');
+          await admin.query('GRANT pg_signal_backend TO cairn_t_signal');
+          await admin.query(
+            `GRANT CONNECT ON DATABASE ${new URL(databases.readOnly.jura).pathname.slice(1)} TO cairn_t_signal`,
+          );
+          process.env.DATA_SOURCES = JSON.stringify([
+            { id: 'signaller', label: 'Signaller', databaseUrl: url.toString() },
+          ]);
+          const refused = await adhoc('SELECT 1', { network: 'signaller' });
+          assert.equal(refused.status, 503);
+          assert.match(
+            String((await body(refused)).error),
+            /can write to public\.log.*belongs to pg_signal_backend/,
+          );
+
+          process.env.CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE = '1';
+          await lib.runner.closeQueryPools();
+          const still = await adhoc('SELECT 1', { network: 'signaller' });
+          assert.equal(still.status, 503);
+          const message = String((await body(still)).error);
+          assert.match(message, /belongs to pg_signal_backend/);
+          assert.doesNotMatch(message, /can write to/);
+        } finally {
+          delete process.env.CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE;
+          process.env.DATA_SOURCES = networks();
+          await lib.runner.closeQueryPools();
+          await admin.query('DROP OWNED BY cairn_t_signal').catch(() => undefined);
+          await admin.query('DROP ROLE IF EXISTS cairn_t_signal');
+          await admin.end();
+        }
+      });
+
       it('refuses a role that can switch to one that writes', async () => {
         const { Client } = await import('pg');
         const admin = new Client({ connectionString: adminUrl! });

@@ -9,6 +9,7 @@ import {
 } from 'pg';
 
 import { HttpError } from '../api/errors';
+import { redact } from '../api/redact';
 import {
   cachedCheck,
   clearCachedChecks,
@@ -136,10 +137,15 @@ async function assertReadOnlyRole(
   const problems = await cachedCheck(`query:${network.id}`, ROLE_CHECK_MS, () =>
     inspectRole(network, client),
   );
-  // The unsafe override is for a writable data source, never for a role that
-  // could read the application's own tables.
+  // The unsafe override is for a data source whose role holds write grants on
+  // tables, schemas or the database, never for a role that could read the
+  // application's own tables, nor for one that reaches past the read-only
+  // transaction (superuser, dblink, foreign servers, the server-file and
+  // signalling roles).
   const refused =
-    network.confine || !settings().allowWritableRole ? problems : [];
+    network.confine || !settings().allowWritableRole
+      ? problems
+      : problems.filter((problem) => !problem.waivable);
   if (refused.length) {
     const found = refused.map((problem) => problem.text).join('; ');
     throw new HttpError(
@@ -222,7 +228,10 @@ function explain(error: unknown, timeoutMs: number): unknown {
   // Classes 08 (connection), 53 (resources), 57 (operator intervention) and
   // 58 (system) are the database's trouble, not the query's.
   if (/^(08|53|57|58)/.test(pg.code)) {
-    return new HttpError(503, `Database unavailable: ${pg.message}`);
+    return new HttpError(
+      503,
+      `Database unavailable: ${String(redact(pg.message))}`,
+    );
   }
   return new HttpError(400, pg.message, {
     details: {
@@ -252,7 +261,7 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
   } catch (error) {
     throw new HttpError(
       503,
-      `Cannot reach the ${network.label} database: ${(error as Error).message}`,
+      `Cannot reach the ${network.label} database: ${String(redact((error as Error).message))}`,
     );
   }
 
