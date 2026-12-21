@@ -14,11 +14,13 @@ import { HttpError } from './errors';
  * (300 by default — a dashboard page makes a handful, then polls every 20 s).
  * Signed-in editors are not counted; viewers and API tokens are, per account.
  * An address the proxy did not report (see clientIp) shares one bucket with
- * every other such caller.
+ * every other such caller, with ten times the budget.
  */
 
 const WINDOW_MS = 60_000;
 const MAX_TRACKED = 20_000;
+
+let warnedUnknown = false;
 
 const hits = new Map<string, number[]>();
 
@@ -43,8 +45,19 @@ export function markCounted(request: Request): void {
 /** Counts one request from the caller's address; 429 once over budget. */
 export function limitReader(request: Request): void {
   if (counted.has(request)) return;
-  // Callers whose address is unknown share one bucket rather than none.
-  limitKey(addressBucket(clientIp(request)));
+  const address = clientIp(request);
+  if (address === 'unknown') {
+    // Every such caller shares this bucket, so it gets ten times the budget.
+    if (!warnedUnknown) {
+      warnedUnknown = true;
+      console.warn(
+        'The client address is unknown (see CAIRN_TRUSTED_PROXIES): all such callers share one read budget.',
+      );
+    }
+    limitKey('unknown', budget() * 10);
+    return;
+  }
+  limitKey(addressBucket(address));
 }
 
 /**
@@ -87,7 +100,7 @@ export function limitKey(address: string, max = budget()): void {
  *
  * Spending a link hashes a password, which costs the server real CPU and
  * memory, so it gets its own, much smaller budget than a read: 10 per address
- * per minute, enough for someone who mistypes a few times. Like `limitReader`,
+ * per minute, enough for someone who mistypes a few times. Unlike `limitReader`,
  * an address the proxy did not report is not limited.
  */
 export function limitLinkAccept(request: Request): void {
@@ -99,4 +112,5 @@ export function limitLinkAccept(request: Request): void {
 /** Forgets every count. Tests only. */
 export function resetReadLimits(): void {
   hits.clear();
+  warnedUnknown = false;
 }

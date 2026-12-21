@@ -16,6 +16,13 @@ describe('addressBucket', () => {
     assert.equal(a, addressBucket('2001:0db8:0001:0002::1'));
     assert.equal(a, addressBucket('2001:DB8:1:2:ffff:ffff:ffff:ffff'));
     assert.notEqual(a, addressBucket('2001:db8:1:3::1'));
+    const mapped64 = addressBucket('64:ff9b::1.2.3.4');
+    assert.equal(mapped64, addressBucket('64:ff9b::9.9.9.9'));
+    assert.equal(mapped64, addressBucket('64:ff9b:0:0:1::1'));
+    assert.equal(
+      addressBucket('2001:db8::1.2.3.4'),
+      addressBucket('2001:db8::7.7.7.7'),
+    );
     assert.equal(addressBucket('::1'), addressBucket('0:0:0:0:9::2'));
   });
 });
@@ -34,8 +41,7 @@ describe('limitReader', () => {
     process.env.CAIRN_TRUSTED_PROXIES = '0';
     limits.resetReadLimits();
     const read = () => limits.limitReader(new Request('https://cairn.test/x'));
-    read();
-    read();
+    for (let n = 0; n < 20; n += 1) read();
     assert.throws(read, (error: { status?: number }) => error.status === 429);
   });
 

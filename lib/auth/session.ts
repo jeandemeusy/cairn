@@ -193,8 +193,8 @@ function tokenHash(token: string): Buffer {
  * default) the caller is the entry that many places from the right; anything
  * further left came from the client. CAIRN_CLIENT_IP_HEADER instead names a
  * header the proxy sets outright (`x-real-ip`, `cf-connecting-ip`). With 0
- * proxies, or a header that is missing, the answer is 'unknown': the rate
- * limits skip it and the login throttle puts all such callers in one bucket.
+ * proxies, or a header that is missing, the answer is 'unknown': the read
+ * limit and the login throttle put all such callers in one bucket.
  */
 export function clientIp(request: Request): string {
   const named = process.env.CAIRN_CLIENT_IP_HEADER?.trim().toLowerCase();
@@ -226,7 +226,13 @@ export function addressBucket(address: string): string {
   const lower = address.toLowerCase();
   const dotted = /^(?:0{0,4}:){2,5}ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(lower);
   if (dotted) return dotted[1];
-  const halves = lower.split('::');
+  // A dotted IPv4 tail that is not the mapped form (64:ff9b::1.2.3.4) is two
+  // more groups.
+  const tail4 = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
+  const text = tail4
+    ? `${tail4[1]}${((+tail4[2] << 8) | +tail4[3]).toString(16)}:${((+tail4[4] << 8) | +tail4[5]).toString(16)}`
+    : lower;
+  const halves = text.split('::');
   if (halves.length > 2) return address;
   const head = halves[0] ? halves[0].split(':') : [];
   const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
