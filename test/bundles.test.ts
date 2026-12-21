@@ -670,9 +670,12 @@ describe(
         );
         return rows;
       };
-      // The router deposit's sender is the Safe of a VPN client.
-      const [{ client: vpnClient }] = await read('client-deployments', 'client, time');
-      const clientWord = `'\\x${'0'.repeat(24)}${String(vpnClient).slice(2)}'::bytea`;
+      // The router deposit's sender (0xdd) is the Safe of one VPN client; a
+      // second one (0xee, in transaction 0xa8) is a Safe two clients share.
+      const [vpnClient, sharing, sharingToo] = (await read('client-deployments', 'client, time')).map((entry) => String(entry.client));
+      const clientWord = (address: string) => `'\\x${'0'.repeat(24)}${address.slice(2)}'::bytea`;
+      const registered = (block: number, safe: number, node: string) =>
+        row(block, 1, tx(block), addr(0x195a), `${topic('RegisteredNodeSafe(address,address)')} || ${word(safe)} || ${clientWord(node)}`, `'\\x'::bytea`);
       const seed = new URL(adminUrl as string);
       seed.pathname = new URL(writableUrl).pathname;
       const client = new Client({ connectionString: seed.toString() });
@@ -689,7 +692,11 @@ describe(
               row(42000130, 1, tx(0xa4), addr(0x3f2b), `${topic('CommittedNullifiers(uint256,uint256[])')} || ${word(1)}`, words(32, 2, 11, 0)),
               row(42000090, 1, tx(0xa5), addr(0x699791), topic('TokenRegistration(address,uint256)'), `${wxhopr} || ${word(1)}`),
               row(42000091, 1, tx(0xa6), addr(0x699791), topic('FeeChange((uint96,uint96))'), words(5, 10)),
-              row(42000080, 1, tx(0xa7), addr(0x195a), `${topic('RegisteredNodeSafe(address,address)')} || ${word(0xdd)} || ${clientWord}`, `'\\x'::bytea`),
+              registered(42000080, 0xdd, vpnClient),
+              registered(42000081, 0xee, sharing),
+              registered(42000082, 0xee, sharingToo),
+              row(42000140, 1, tx(0xa8), addr(0x699791), `${topic('Deposit(address,address,uint256)')} || ${wxhopr} || ${word(0x3f2b)}`, words(4n * ether)),
+              row(42000140, 2, tx(0xa8), addr(0x863a65), `${topic('RouterShield(address,address,uint256,uint256)')} || ${word(0xee)} || ${word(0x3f2b)} || ${word(1)}`, words(4n * ether)),
             ].join(',\n')}`),
         );
       } finally {
@@ -697,14 +704,27 @@ describe(
       }
 
       // The router deposit names its sender; the direct one cannot.
-      // It leads to the client registered to that Safe.
+      // A Safe with one client leads to it; a shared one to none, since the
+      // chain does not say which of its clients paid, and says how many share it.
       const deposits = await read('curvy-pool-flows', 'path, label, token, amount::float8 AS amount, signed::float8 AS signed, node', `kind = 'deposit'`);
       assert.deepEqual(
         deposits.map((entry) => [entry.path, entry.label, entry.token, entry.amount, entry.signed, entry.node]),
         [
           ['direct', 'direct deposit', 'wxHOPR', 3, 3, null],
           ['router', '0x0000…00dd', '0x000000000000000000000000000000000000d4fd', 10, 10, vpnClient],
+          ['router', '0x0000…00ee (2 clients)', 'wxHOPR', 4, 4, null],
         ],
+      );
+      // On the client dashboards the shared Safe's deposit counts for each of
+      // its clients, saying how many there are.
+      const paid = await read('curvy-client-deposits', 'client, account, amount::float8 AS amount, shared_by');
+      assert.deepEqual(
+        paid.map((entry) => [entry.client, entry.account, entry.amount, entry.shared_by]),
+        [
+          [vpnClient, `0x${'0'.repeat(38)}dd`, 10, 1],
+          [sharing, `0x${'0'.repeat(38)}ee`, 4, 2],
+          [sharingToo, `0x${'0'.repeat(38)}ee`, 4, 2],
+        ].sort((a, b) => String(a[0]).localeCompare(String(b[0])) || String(a[1]).localeCompare(String(b[1]))),
       );
       // A withdrawal counts against what the pool holds.
       const withdrawals = await read('curvy-pool-flows', 'kind, amount::float8 AS amount, signed::float8 AS signed', `kind = 'withdrawal'`);
