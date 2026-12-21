@@ -36,6 +36,7 @@ describe(
       dashboards: typeof import('../app/api/v1/dashboards/route');
       widgets: typeof import('../app/api/v1/dashboards/[slug]/widgets/route');
       provenance: typeof import('../app/api/v1/dashboards/[slug]/provenance/route');
+      charts: typeof import('../app/api/v1/visualizations/route');
     };
     const cookies: Record<string, string | undefined> = {};
     let ip = 0;
@@ -77,6 +78,7 @@ describe(
         dashboards: await import('../app/api/v1/dashboards/route'),
         widgets: await import('../app/api/v1/dashboards/[slug]/widgets/route'),
         provenance: await import('../app/api/v1/dashboards/[slug]/provenance/route'),
+        charts: await import('../app/api/v1/visualizations/route'),
       };
       const db = await lib.app.appDb();
       await db.query(
@@ -190,6 +192,35 @@ describe(
       for (const title of ['Chart on hush', 'Chart on old']) {
         assert.deepEqual(shown[title], { id: shown[title].id, title, state: 'private' });
       }
+    });
+
+    it('does not list a chart of an unlisted query to the public, but serves it by its link', async () => {
+      const titlesOf = async (response: Response) => {
+        assert.equal(response.status, 200);
+        const { visualizations } = (await response.json()) as Json;
+        return (visualizations as Json[]).map((chart) => chart.title as string).sort();
+      };
+      const titles = async (path: string, who?: string) =>
+        titlesOf(
+          (await routes.charts.GET(
+            request('GET', path, { cookie: who ? cookies[who] : undefined }),
+            context({}),
+          )) as Response,
+        );
+      const listed = await titles('/api/v1/visualizations');
+      assert.ok(listed.includes('Chart on open'));
+      assert.ok(!listed.includes('Chart on link'), JSON.stringify(listed));
+      assert.ok(!listed.includes('Chart on hush'));
+      assert.deepEqual(
+        await titlesOf(
+          (await routes.visualizations.GET(
+            request('GET', '/api/v1/queries/link/visualizations'),
+            context({ slug: 'link' }),
+          )) as Response,
+        ),
+        ['Chart on link'],
+      );
+      assert.ok((await titles('/api/v1/visualizations', 'viewer')).includes('Chart on link'));
     });
 
     it('shows a viewer private queries, linked, but not archived ones', async () => {
