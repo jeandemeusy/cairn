@@ -54,6 +54,9 @@ stored and every query runs as it always did.
 | `CAIRN_MATERIALIZE_TIMEOUT_MS` | `120000` | Time limit of a stored run, by hand or scheduled. |
 | `CAIRN_QUERY_TIMEOUT_MAX_MS` | `600000` | Ceiling on any query's own time limit. |
 | `CAIRN_RESULT_ROW_LIMIT` | `5000000` | Most rows a stored result keeps; past it the result is marked cut. |
+| `CAIRN_RESULT_MAX_BYTES` | `268435456` (256 MiB) | Most a run that returns its rows (a preview, an API run) may read from the data source, counted per batch as the rows arrive; past it the run is aborted with `413`. A value that is not a positive integer is refused. |
+| `CAIRN_STORED_RESULT_MAX_BYTES` | `2147483648` (2 GiB) | The same for a run that is stored; past it the run fails and nothing is kept. |
+| `CAIRN_CHART_MAX_BYTES` | `33554432` (32 MiB) | The same for the rows one chart's SQL returns; past it the chart fails with `413`. |
 | `CAIRN_SCHEDULER_CONCURRENCY` | `2` | Scheduled refreshes running at once, across every data source. |
 | `CAIRN_FRAGMENT_REORG_BLOCKS` | `1000` | Blocks below the highest one stored that an incremental fragment refresh reads again. |
 | `CAIRN_FRAGMENT_REBUILD_SECONDS` | `86400` | Longest a stored fragment is refreshed incrementally before it is rebuilt in full. |
@@ -63,7 +66,7 @@ stored and every query runs as it always did.
 | `CAIRN_EMBED_ORIGINS` | any site | Sites that may show an [embedded tile](./embeds.md) in a frame: comma-separated origins such as `https://wiki.example.org`, or `https://*.example.org` for subdomains. Unset or `*`, any site; `none`, no site. |
 | `CAIRN_READ_RATE_LIMIT` | `300` | Requests a minute one address may make, signed out, or one viewer or API token account, for results, chart and dashboard data; then `429`. An IPv6 address counts as its /64. Per replica. The [MCP endpoint](./mcp.md#remote-over-http) also applies it to each token. |
 | `CAIRN_SCHEDULER_TICK_MS` | `10000` | How often the scheduler looks for stored queries that are due, in milliseconds (at least `1000`). |
-| `CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE` | unset | Set to `1` to let queries run on a data source whose role can do more than read. Without it such a source is refused (`503`). A source confined to the app database is refused either way. Do not set it in production: it removes the first of the [three read-only layers](./security.md#read-only-three-times-over). |
+| `CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE` | unset | Set to `1` to let queries run on a data source whose role holds write grants (INSERT, UPDATE, DELETE or TRUNCATE on a table, CREATE on a schema or the database). Without it such a source is refused (`503`). Superuser, `dblink`, usable foreign servers, `pg_read_server_files`, `pg_write_server_files`, `pg_execute_server_program` and `pg_signal_backend` are refused either way, as is a source confined to the app database. Do not set it in production: it removes the first of the [three read-only layers](./security.md#read-only-three-times-over). |
 | `CAIRN_MCP` | on | `off` (or `false`, `0`, `no`) turns the [MCP endpoint](./mcp.md#remote-over-http) (`POST /mcp`) off: it answers `404`. |
 
 A query can set its own time limit and row cap under *Run limits* in its About

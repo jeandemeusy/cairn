@@ -185,6 +185,26 @@ path (`lib/query/runner.ts`) that enforces this three times over:
   syntax error, and sent through the extended protocol, which refuses a second
   statement.
 
+The override `CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE=1` waives only plain write
+grants (INSERT, UPDATE, DELETE, TRUNCATE on a table, CREATE on a schema or the
+database). Superuser, `dblink`, foreign servers, the server-file and
+`pg_signal_backend` roles are refused with it set too. The role behind
+stored fragments (`APP_FRAGMENTS_DATABASE_URL`) and the charts role
+(`APP_CHARTS_DATABASE_URL`) must belong to no role at all, inherited or not: a
+`NOINHERIT` membership can be entered with `SET ROLE` or
+`set_config('role', …)`. Both checks are one module (`lib/db/role-audit.ts`).
+
+A run is also bounded in bytes (`CAIRN_RESULT_MAX_BYTES`,
+`CAIRN_STORED_RESULT_MAX_BYTES`, `CAIRN_CHART_MAX_BYTES`), so a few very wide
+rows cannot fill the server's memory or disk.
+
+`BEGIN READ ONLY` does not stop everything. A role may always signal its own
+sessions, so a query can call `pg_terminate_backend` or `pg_cancel_backend` on
+another backend of the same role (another run of Cairn's on that source), and
+`pg_notify` works inside a read-only transaction. Neither changes data. Use a
+role of its own for Cairn on each source, so there is no one else's session
+to reach.
+
 After every run the connection is reset with `DISCARD ALL` before it returns
 to the pool, so nothing a query sets on its session — an advisory lock, a
 `set_config` — outlives it. On PostgreSQL 14 and older, `public` grants CREATE
@@ -194,3 +214,22 @@ PUBLIC`) or the role check will refuse the source.
 `queryDatabaseUrl` on a data source (or `QUERY_DATABASE_URL` for a single one)
 sends saved queries to a different connection — a read replica, say — and
 defaults to `databaseUrl`.
+
+### Upgrading
+
+Role checks are stricter than in earlier releases, and a source or role that
+passed before may now be refused with a `503` that names the reason:
+
+- With `CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE=1`, only plain write grants are
+  waived. A superuser role, `dblink`, a usable foreign server and the
+  server-file or `pg_signal_backend` roles are no longer.
+- A role it could switch to (a `NOINHERIT` membership) that is a superuser,
+  has `CREATEROLE`, or can use `dblink` or a foreign server now counts too.
+- The fragments role (`APP_FRAGMENTS_DATABASE_URL`) must belong to no role,
+  inherited or not.
+- The charts role (`APP_CHARTS_DATABASE_URL`) is refused if it holds a
+  grant on a single column, owns a relation, or can use a foreign server or
+  foreign-data wrapper.
+- Results are capped in bytes (see `CAIRN_RESULT_MAX_BYTES` in
+  [configuration](./configuration.md#run-limits)). A byte limit that is set
+  to something other than a positive integer is an error, not ignored.

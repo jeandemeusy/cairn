@@ -572,6 +572,50 @@ describe(
         assert.deepEqual(data.rows, [['9']]);
       });
 
+      it('registers one error listener on the charts pool, however many charts run', async () => {
+        const charts = await import('../lib/db/charts');
+        for (let run = 0; run < 3; run += 1) {
+          const { status } = await preview({
+            sql: 'SELECT 1 AS one',
+            steps: [],
+          });
+          assert.equal(status, 200);
+        }
+        const pool = await charts.chartsDb();
+        assert.equal(pool.listenerCount('error'), 1);
+      });
+
+      it('times a chart out as a whole, however slowly it yields rows', async () => {
+        const started = Date.now();
+        // 5000 rows at 4 ms each is 20 s, in batches that each fit in 10 s.
+        const slow = await preview({
+          sql: 'SELECT n, pg_sleep(0.004) FROM generate_series(1, 5000) AS n',
+          steps: [],
+        });
+        assert.equal(slow.status, 408, JSON.stringify(slow.data));
+        assert.ok(Date.now() - started < 14_000);
+      });
+
+      it('aborts a chart whose rows are wider than the byte limit', async () => {
+        process.env.CAIRN_CHART_MAX_BYTES = '1000000';
+        try {
+          const wide = await preview({
+            sql: "SELECT repeat('x', 400000) AS big FROM generate_series(1, 20)",
+            steps: [],
+          });
+          assert.equal(wide.status, 413, JSON.stringify(wide.data));
+          assert.match(String(wide.data.error), /CAIRN_CHART_MAX_BYTES/);
+          const narrow = await preview({
+            sql: 'SELECT n FROM generate_series(1, 5000) AS n',
+            steps: [],
+          });
+          assert.equal(narrow.status, 200);
+          assert.equal(narrow.data.rows.length, 5000);
+        } finally {
+          delete process.env.CAIRN_CHART_MAX_BYTES;
+        }
+      });
+
       it('runs SQL without {{result}} after steps that bind a value', async () => {
         const steps = [
           {

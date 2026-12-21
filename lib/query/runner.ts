@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { randomUUID } from 'node:crypto';
+
 import {
   Pool,
   types as pgTypes,
@@ -9,8 +11,16 @@ import {
 } from 'pg';
 
 import { HttpError } from '../api/errors';
+import { redact } from '../api/redact';
+import {
+  cachedCheck,
+  clearCachedChecks,
+  rolePrivilegeProblems,
+  type RoleProblem,
+} from '../db/role-audit';
 import type { NetworkConfig } from '../networks';
 import { columnType, type Column } from './columns';
+import { byteLimits } from './limits';
 import type { BindValue } from './params';
 
 /**
@@ -35,6 +45,10 @@ import type { BindValue } from './params';
  */
 
 const BATCH_ROWS = 5_000;
+// The first batch is small, to learn how wide the rows are before fetching
+// thousands of them; later batches are sized to about BATCH_BYTES.
+export const FIRST_BATCH_ROWS = 5;
+const BATCH_BYTES = 8 * 1024 * 1024;
 const ROLE_CHECK_MS = 5 * 60_000;
 
 function settings() {
@@ -48,6 +62,51 @@ function settings() {
     queue: integer('CAIRN_QUERY_QUEUE', 10),
     allowWritableRole: process.env.CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE === '1',
   };
+}
+
+const MIB = 1024 * 1024;
+
+/**
+ * The most a run may read from the data source (see byteLimits in limits.ts):
+ * for a run whose rows are returned, or for one stored batch by batch. Past it
+ * the run is aborted.
+ */
+export function resultByteLimit(stored: boolean): number {
+  const limit = byteLimits();
+  return stored ? limit.stored : limit.result;
+}
+
+/** The rows to fetch next, given the size of the batch just fetched. */
+export function nextBatchRows(bytes: number, rows: number): number {
+  if (!rows) return BATCH_ROWS;
+  return Math.max(
+    1,
+    Math.min(BATCH_ROWS, Math.floor(BATCH_BYTES / Math.max(1, bytes / rows))),
+  );
+}
+
+/** An approximate size in bytes of the cells of these rows, once decoded. */
+export function estimateBytes(rows: unknown[][]): number {
+  let bytes = 0;
+  for (const row of rows) {
+    for (const cell of row) {
+      if (cell === null || cell === undefined) bytes += 1;
+      else if (typeof cell === 'string') bytes += cell.length;
+      else if (Buffer.isBuffer(cell)) bytes += cell.length;
+      else if (typeof cell === 'object' && !(cell instanceof Date))
+        bytes += JSON.stringify(cell)?.length ?? 8;
+      else bytes += 8;
+    }
+  }
+  return bytes;
+}
+
+/** The error for a result past its byte limit. */
+export function tooLarge(limit: number, name: string): HttpError {
+  return new HttpError(
+    413,
+    `The result is larger than ${Math.round(limit / MIB)} MiB (${name}). Select fewer columns or rows, or aggregate in the query.`,
+  );
 }
 
 /**
@@ -86,101 +145,6 @@ function poolFor(network: NetworkConfig): Pool {
   return pool;
 }
 
-const roleChecks = new Map<
-  string,
-  { at: number; problem: string | null; pending?: Promise<string | null> }
->();
-
-/**
- * Describes any way the network's role could write, or null if it cannot.
- *
- * Checks superuser, CREATE on the database and on any schema, and
- * INSERT/UPDATE/DELETE/TRUNCATE on any relation outside the system catalogs;
- * then what reaches further: membership in the predefined roles that write
- * or touch the server (pg_write_all_data, the server-file and -program roles,
- * pg_signal_backend), a role it can SET ROLE to that could write (NOINHERIT
- * memberships, which the privilege functions above do not follow), dblink
- * and the file and large-object functions, and usable foreign servers.
- * Reading everything (pg_read_all_data) is not a problem: it cannot write.
- */
-async function writePrivileges(client: PoolClient): Promise<string | null> {
-  const { rows } = await client.query<{ problem: string }>(`
-    SELECT 'is a superuser' AS problem
-      FROM pg_roles WHERE rolname = current_user AND rolsuper
-    UNION ALL
-    SELECT 'can create in database ' || current_database()
-      WHERE has_database_privilege(current_database(), 'CREATE')
-    UNION ALL
-    (SELECT 'can create in schema ' || nspname
-       FROM pg_namespace
-      WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema'
-        AND has_schema_privilege(oid, 'CREATE')
-      LIMIT 3)
-    UNION ALL
-    (SELECT 'can write to ' || n.nspname || '.' || c.relname
-       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
-        AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
-        AND (has_table_privilege(c.oid, 'INSERT')
-          OR has_table_privilege(c.oid, 'UPDATE')
-          OR has_table_privilege(c.oid, 'DELETE')
-          OR has_table_privilege(c.oid, 'TRUNCATE'))
-      LIMIT 3)
-    UNION ALL
-    -- Roles it belongs to with powers beyond reading: writing anywhere, the
-    -- server's files and programs, other sessions.
-    (SELECT 'belongs to ' || r.rolname
-       FROM pg_roles r
-      WHERE r.rolname IN ('pg_write_all_data', 'pg_read_server_files',
-                          'pg_write_server_files', 'pg_execute_server_program',
-                          'pg_signal_backend', 'pg_database_owner')
-        AND r.rolname <> current_user
-        AND pg_has_role(current_user, r.oid, 'MEMBER')
-      LIMIT 3)
-    UNION ALL
-    -- A role it can SET ROLE to without inheriting from it (NOINHERIT): the
-    -- checks above see only what it inherits, a query can switch.
-    (SELECT 'can switch to role ' || r.rolname || ', which '
-            || CASE WHEN r.rolsuper THEN 'is a superuser'
-                    ELSE 'can write or create' END
-       FROM pg_roles r
-      WHERE r.rolname <> current_user
-        AND r.rolname NOT LIKE 'pg\\_%'
-        AND pg_has_role(current_user, r.oid, 'MEMBER')
-        AND (r.rolsuper
-          OR has_database_privilege(r.oid, current_database(), 'CREATE')
-          OR EXISTS (
-            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
-              AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
-              AND (has_table_privilege(r.oid, c.oid, 'INSERT')
-                OR has_table_privilege(r.oid, c.oid, 'UPDATE')
-                OR has_table_privilege(r.oid, c.oid, 'DELETE')
-                OR has_table_privilege(r.oid, c.oid, 'TRUNCATE'))))
-      LIMIT 3)
-    UNION ALL
-    -- Functions that reach past the transaction or onto the server:
-    -- dblink opens connections of its own, which READ ONLY does not bind;
-    -- the file and large-object functions read or write the server's files.
-    (SELECT 'can call ' || p.proname
-       FROM pg_proc p
-      WHERE p.proname IN ('dblink', 'dblink_exec', 'dblink_connect',
-                          'dblink_connect_u', 'lo_import', 'lo_export',
-                          'pg_read_file', 'pg_read_binary_file', 'pg_ls_dir')
-        AND has_function_privilege(p.oid, 'EXECUTE')
-        AND NOT EXISTS (
-          SELECT 1 FROM pg_roles WHERE rolname = current_user AND rolsuper)
-      LIMIT 3)
-    UNION ALL
-    (SELECT 'can use the foreign server ' || srvname
-            || ', whose connections the read-only transaction does not bind'
-       FROM pg_foreign_server
-      WHERE has_server_privilege(oid, 'USAGE')
-      LIMIT 3)
-  `);
-  return rows.length ? rows.map((row) => row.problem).join('; ') : null;
-}
-
 /**
  * A confined role reads one schema and nothing else. Checked on top of the
  * write privileges: the stored fragments sit in the application database, next
@@ -206,41 +170,41 @@ async function readsOutside(
 async function inspectRole(
   network: NetworkConfig,
   client: PoolClient,
-): Promise<string | null> {
-  const problems = [
-    await writePrivileges(client),
-    network.confine ? await readsOutside(client, network.confine) : null,
-  ].filter((problem): problem is string => Boolean(problem));
-  return problems.length ? problems.join('; ') : null;
+): Promise<RoleProblem[]> {
+  const problems = await rolePrivilegeProblems(client, {
+    allowRead: true,
+    confined: Boolean(network.confine),
+  });
+  const outside = network.confine
+    ? await readsOutside(client, network.confine)
+    : null;
+  if (outside) problems.push({ text: outside, waivable: false });
+  return problems;
 }
 
 async function assertReadOnlyRole(
   network: NetworkConfig,
   client: PoolClient,
 ): Promise<void> {
-  const now = Date.now();
-  let entry = roleChecks.get(network.id);
-  if (!entry || now - entry.at > ROLE_CHECK_MS) {
-    const pending = entry?.pending ?? inspectRole(network, client);
-    entry = { at: entry?.at ?? 0, problem: entry?.problem ?? null, pending };
-    roleChecks.set(network.id, entry);
-    try {
-      const problem = await pending;
-      entry = { at: Date.now(), problem };
-      roleChecks.set(network.id, entry);
-    } catch (error) {
-      roleChecks.delete(network.id);
-      throw error;
-    }
-  }
-  // The unsafe override is for a writable data source, never for a role that
-  // could read the application's own tables.
-  if (entry.problem && (network.confine || !settings().allowWritableRole)) {
+  const problems = await cachedCheck(`query:${network.id}`, ROLE_CHECK_MS, () =>
+    inspectRole(network, client),
+  );
+  // The unsafe override is for a data source whose role holds write grants on
+  // tables, schemas or the database, never for a role that could read the
+  // application's own tables, nor for one that reaches past the read-only
+  // transaction (superuser, dblink, foreign servers, the server-file and
+  // signalling roles).
+  const refused =
+    network.confine || !settings().allowWritableRole
+      ? problems
+      : problems.filter((problem) => !problem.waivable);
+  if (refused.length) {
+    const found = refused.map((problem) => problem.text).join('; ');
     throw new HttpError(
       503,
       network.confine
-        ? `Queries on ${network.label} are disabled: its database role can do more than read them (${entry.problem}). It should hold nothing but what the application grants it.`
-        : `Queries on ${network.label} are disabled: its database role is not read-only (${entry.problem}). Connect with a role that can only SELECT.`,
+        ? `Queries on ${network.label} are disabled: its database role can do more than read them (${found}). It should hold nothing but what the application grants it.`
+        : `Queries on ${network.label} are disabled: its database role is not read-only (${found}). Connect with a role that can only SELECT.`,
     );
   }
 }
@@ -251,6 +215,8 @@ export type RunRequest = {
   values: BindValue[];
   /** Rows beyond this are not fetched; `truncated` says whether any existed. */
   rowLimit: number;
+  /** Bytes past which the run is aborted; the server's limit by default. */
+  maxBytes?: number;
   timeoutMs?: number;
   /**
    * Receives rows in batches instead of collecting them, so a result of
@@ -316,7 +282,9 @@ function explain(error: unknown, timeoutMs: number): unknown {
   // Classes 08 (connection), 53 (resources), 57 (operator intervention) and
   // 58 (system) are the database's trouble, not the query's.
   if (/^(08|53|57|58)/.test(pg.code)) {
-    return new HttpError(503, `Database unavailable: ${pg.message}`);
+    // The message can name hosts and users: for the log, not the answer.
+    console.error(`Database error ${pg.code}:`, redact(pg.message));
+    return new HttpError(503, 'Database unavailable; try again shortly');
   }
   return new HttpError(400, pg.message, {
     details: {
@@ -344,10 +312,11 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
   try {
     client = await pool.connect();
   } catch (error) {
-    throw new HttpError(
-      503,
-      `Cannot reach the ${network.label} database: ${(error as Error).message}`,
+    console.error(
+      `Cannot reach the ${network.id} database:`,
+      redact((error as Error).message),
     );
+    throw new HttpError(503, `Cannot reach the ${network.label} database`);
   }
 
   let broken = false;
@@ -402,6 +371,9 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
     const rows: unknown[][] = [];
     let rowCount = 0;
     let truncated = false;
+    const maxBytes = request.maxBytes ?? resultByteLimit(Boolean(onBatch));
+    let bytes = 0;
+    let batchRows = FIRST_BATCH_ROWS;
     for (;;) {
       const remaining = timeoutMs - (Date.now() - started);
       if (remaining <= 0)
@@ -409,7 +381,7 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
       // The budget covers the whole run, not each batch: a query that streams
       // slowly cannot outlive it by being fetched in many small pieces.
       await client.query(`SET LOCAL statement_timeout = ${remaining}`);
-      const wanted = Math.min(BATCH_ROWS, rowLimit + 1 - rowCount);
+      const wanted = Math.min(batchRows, rowLimit + 1 - rowCount);
       const batch = await client.query<unknown[]>({
         text: `FETCH FORWARD ${wanted} FROM cairn_cursor`,
         rowMode: 'array',
@@ -425,6 +397,15 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
         fetched = fetched.slice(0, rowLimit - rowCount);
       }
       rowCount += fetched.length;
+      const size = estimateBytes(fetched);
+      bytes += size;
+      if (bytes > maxBytes) {
+        throw tooLarge(
+          maxBytes,
+          onBatch ? 'CAIRN_STORED_RESULT_MAX_BYTES' : 'CAIRN_RESULT_MAX_BYTES',
+        );
+      }
+      if (fetched.length) batchRows = nextBatchRows(size, fetched.length);
       if (onBatch) {
         if (fetched.length || rowCount === 0) {
           // Wrapped so a failure writing the batch elsewhere is not mistaken
@@ -460,8 +441,10 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
         broken = true;
       });
     }
-    client.release(broken);
+    // The row goes before the connection does: once released, another run may
+    // be handed this backend, and a cancel by its pid would stop that one.
     if (tracked) await stopTracking(tracked);
+    client.release(broken);
   }
 }
 
@@ -475,11 +458,18 @@ async function startTracking(
   const pid = (client as PoolClient & { processID?: number }).processID;
   if (!pid || !process.env.APP_DATABASE_URL?.trim()) return null;
   try {
+    // This run's identity as the backend reports it: a cancel matches it, so
+    // it cannot reach a later run on the same pooled connection. DISCARD ALL
+    // puts the pool's own name back when the run ends.
+    const token = `cairn-run-${randomUUID()}`;
+    await client.query("SELECT set_config('application_name', $1, false)", [
+      token,
+    ]);
     const { appDb } = await import('../db/app');
     const db = await appDb();
     const { rows } = await db.query<{ id: string }>(
-      `INSERT INTO active_runs (network, pid, kind, query_slug, run_key, started_by)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      `INSERT INTO active_runs (network, pid, kind, query_slug, run_key, started_by, run_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
       [
         network,
         pid,
@@ -487,6 +477,7 @@ async function startTracking(
         track.query ?? null,
         track.runKey ?? null,
         track.startedBy ?? null,
+        token,
       ],
     );
     return rows[0]?.id ?? null;
@@ -510,6 +501,6 @@ async function stopTracking(id: string): Promise<void> {
 export async function closeQueryPools(): Promise<void> {
   const all = [...pools.values()];
   pools.clear();
-  roleChecks.clear();
+  clearCachedChecks('query:');
   await Promise.all(all.map((pool) => pool.end()));
 }

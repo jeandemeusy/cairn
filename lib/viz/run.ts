@@ -2,7 +2,7 @@ import 'server-only';
 
 import { randomBytes } from 'node:crypto';
 
-import type { PoolClient, QueryConfig } from 'pg';
+import type { FieldDef, PoolClient, QueryConfig } from 'pg';
 
 import { HttpError, badRequest } from '../api/errors';
 import { appDb } from '../db/app';
@@ -24,7 +24,14 @@ import {
   type Located,
   type NetworkStatus,
 } from '../query/results';
-import { TYPES } from '../query/runner';
+import { byteLimits } from '../query/limits';
+import {
+  estimateBytes,
+  FIRST_BATCH_ROWS,
+  nextBatchRows,
+  TYPES,
+  tooLarge,
+} from '../query/runner';
 import { segments } from '../query/scan';
 import type { QueryRecord } from '../query/store';
 import { chartCacheKey, isFresh } from './cache-ttl';
@@ -375,29 +382,58 @@ export async function runVisualization(options: {
     }
     let broken = false;
     try {
+      const began = Date.now();
       await client.query('BEGIN READ ONLY');
       await client.query(`SET LOCAL statement_timeout = ${TIMEOUT_MS}`);
       await client.query("SET LOCAL TimeZone = 'UTC'");
       // Extended protocol even without values: the simple one would accept a
       // second statement, outside the read-only transaction and its timeout.
       // `queryMode` is honoured by pg but missing from its type definitions.
-      const result = await client.query({
-        text,
+      // Read through a cursor, in batches, so a wide result is cut off at its
+      // byte limit instead of being held whole.
+      await client.query({
+        text: `DECLARE cairn_chart NO SCROLL CURSOR FOR ${text}`,
         values,
-        rowMode: 'array',
-        types: TYPES,
         queryMode: 'extended',
       } as QueryConfig<unknown[]> & { queryMode: 'extended' });
+      const maxBytes = byteLimits().chart;
+      let fields: FieldDef[] | null = null;
+      const fetched: unknown[][] = [];
+      let bytes = 0;
+      let batchRows = FIRST_BATCH_ROWS;
+      for (;;) {
+        // The time limit covers the whole chart, not each batch: SQL that
+        // yields a row at a time cannot outlive it by being fetched in pieces.
+        const remaining = TIMEOUT_MS - (Date.now() - began);
+        if (remaining <= 0)
+          throw Object.assign(new Error('timeout'), { code: '57014' });
+        await client.query(`SET LOCAL statement_timeout = ${remaining}`);
+        const wanted = batchRows;
+        const batch = await client.query<unknown[]>({
+          text: `FETCH FORWARD ${wanted} FROM cairn_chart`,
+          rowMode: 'array',
+          types: TYPES,
+        });
+        fields ??= batch.fields;
+        const size = estimateBytes(batch.rows);
+        bytes += size;
+        if (batch.rows.length) {
+          batchRows = nextBatchRows(size, batch.rows.length);
+        }
+        if (bytes > maxBytes) {
+          throw tooLarge(maxBytes, 'CAIRN_CHART_MAX_BYTES');
+        }
+        for (const row of batch.rows) fetched.push(row);
+        if (batch.rows.length < wanted) break;
+      }
       await client.query('COMMIT');
       const columns: Column[] =
         declared ??
-        result.fields.map((field) => ({
+        (fields ?? []).map((field) => ({
           name: field.name,
           type: columnType(field.dataTypeID) as ColumnType,
         }));
-      const rows = (result.rows as unknown[][]).map((row) =>
-        row.map(toJsonValue),
-      );
+      const rows = fetched.map((row) => row.map(toJsonValue));
       const data: VisualizationData = {
         queryVersion: query.current?.version ?? null,
         columns,

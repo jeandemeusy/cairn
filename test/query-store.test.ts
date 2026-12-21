@@ -478,6 +478,111 @@ describe(
         }
       });
 
+      it('keeps refusing what reaches past the transaction under the override', async () => {
+        const { Client } = await import('pg');
+        const admin = new Client({ connectionString: adminUrl! });
+        await admin.connect();
+        const url = new URL(databases.readOnly.jura);
+        url.username = 'cairn_t_signal';
+        url.password = 'signal';
+        try {
+          await admin.query('DROP ROLE IF EXISTS cairn_t_signal');
+          await admin.query(
+            "CREATE ROLE cairn_t_signal LOGIN PASSWORD 'signal'",
+          );
+          // Writes through the writer role it inherits, and may signal other
+          // sessions: the first is what the override waives, the second not.
+          await admin.query('GRANT cairn_t_rw TO cairn_t_signal');
+          await admin.query('GRANT pg_signal_backend TO cairn_t_signal');
+          await admin.query(
+            `GRANT CONNECT ON DATABASE ${new URL(databases.readOnly.jura).pathname.slice(1)} TO cairn_t_signal`,
+          );
+          process.env.DATA_SOURCES = JSON.stringify([
+            { id: 'signaller', label: 'Signaller', databaseUrl: url.toString() },
+          ]);
+          const refused = await adhoc('SELECT 1', { network: 'signaller' });
+          assert.equal(refused.status, 503);
+          assert.match(
+            String((await body(refused)).error),
+            /can write to public\.log.*belongs to pg_signal_backend/,
+          );
+
+          process.env.CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE = '1';
+          await lib.runner.closeQueryPools();
+          const still = await adhoc('SELECT 1', { network: 'signaller' });
+          assert.equal(still.status, 503);
+          const message = String((await body(still)).error);
+          assert.match(message, /belongs to pg_signal_backend/);
+          assert.doesNotMatch(message, /can write to/);
+        } finally {
+          delete process.env.CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE;
+          process.env.DATA_SOURCES = networks();
+          await lib.runner.closeQueryPools();
+          await admin.query('DROP OWNED BY cairn_t_signal').catch(() => undefined);
+          await admin.query('DROP ROLE IF EXISTS cairn_t_signal');
+          await admin.end();
+        }
+      });
+
+      it('aborts a run whose rows are wider than the byte limit', async () => {
+        process.env.CAIRN_RESULT_MAX_BYTES = '1000000';
+        try {
+          const wide = await adhoc(
+            "SELECT repeat('x', 400000) AS big FROM generate_series(1, 20)",
+            { network: 'jura' },
+          );
+          assert.equal(wide.status, 413);
+          assert.match(
+            String((await body(wide)).error),
+            /larger than 1 MiB \(CAIRN_RESULT_MAX_BYTES\)/,
+          );
+          // Narrow rows, even many, are not touched by it.
+          const narrow = await adhoc(
+            'SELECT n FROM generate_series(1, 2000) AS n',
+            { network: 'jura' },
+          );
+          assert.equal(narrow.status, 200);
+        } finally {
+          delete process.env.CAIRN_RESULT_MAX_BYTES;
+        }
+      });
+
+      it('cancels only the run it was asked about, not a later one on its backend', async () => {
+        const runKey = 'test-run-key-backend';
+        const running = adhoc('SELECT pg_sleep(10)', {
+          network: 'jura',
+          runKey,
+        });
+        const db = await lib.app.appDb();
+        let recorded: string | null = null;
+        for (let attempt = 0; attempt < 50 && !recorded; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          const { rows } = await db.query<{ run_token: string | null }>(
+            'SELECT run_token FROM active_runs WHERE run_key = $1',
+            [runKey],
+          );
+          recorded = rows[0]?.run_token ?? null;
+        }
+        assert.match(String(recorded), /^cairn-run-[0-9a-f-]{36}$/);
+        const cancel = () =>
+          routes.cancel.POST(
+            request('POST', '/api/v1/runs/cancel', { cookie, body: { runKey } }),
+            undefined,
+          );
+        // The backend now serves another run, or another connection took its
+        // pid: its name is not this run's token.
+        await db.query(
+          "UPDATE active_runs SET run_token = 'cairn-run-other' WHERE run_key = $1",
+          [runKey],
+        );
+        assert.equal((await body(await cancel())).cancelled, 0);
+        await db.query(
+          'UPDATE active_runs SET run_token = $2 WHERE run_key = $1',
+          [runKey, recorded],
+        );
+        assert.equal((await body(await cancel())).cancelled, 1);
+        assert.equal((await running).status, 409);
+      });
       it('refuses a role that can switch to one that writes', async () => {
         const { Client } = await import('pg');
         const admin = new Client({ connectionString: adminUrl! });
@@ -528,7 +633,10 @@ describe(
               { network: 'dev' },
             ),
           );
-          assert.deepEqual(result.rows, [['cairn-query', '0']]);
+          // The name is this run's own token, not what the last run set.
+          const [[name, locks]] = result.rows as [[string, string]];
+          assert.match(name, /^cairn-run-[0-9a-f-]{36}$/);
+          assert.equal(locks, '0');
         } finally {
           delete process.env.CAIRN_QUERY_CONCURRENCY;
         }
@@ -687,6 +795,36 @@ describe(
         const first = (page.rows as unknown[][])[0];
         assert.equal(first[0], 'jura');
         assert.match(String(first[1]), /^0x[0-9a-f]{40}$/);
+      });
+
+      it('bounds the time of reading a stored result', async () => {
+        const db = await lib.app.appDb();
+        const { rows } = await db.query<{ table_name: string }>(
+          `SELECT r.table_name FROM query_results r
+             JOIN query_versions v ON v.id = r.query_version_id
+             JOIN queries q ON q.id = v.query_id
+            WHERE q.slug = 'client-redemptions' AND r.table_name IS NOT NULL
+            LIMIT 1`,
+        );
+        const { Client } = await import('pg');
+        const locker = new Client({ connectionString: databases.appUrl });
+        await locker.connect();
+        process.env.CAIRN_QUERY_TIMEOUT_MS = '500';
+        try {
+          await locker.query('BEGIN');
+          await locker.query(
+            `LOCK TABLE results."${rows[0].table_name}" IN ACCESS EXCLUSIVE MODE`,
+          );
+          const started = Date.now();
+          const blocked = await results('client-redemptions', '?limit=10');
+          assert.equal(blocked.status, 408);
+          assert.ok(Date.now() - started < 5_000);
+        } finally {
+          delete process.env.CAIRN_QUERY_TIMEOUT_MS;
+          await locker.query('ROLLBACK').catch(() => undefined);
+          await locker.end();
+        }
+        assert.equal((await results('client-redemptions')).status, 200);
       });
 
       it("keeps no more rows than the query's own cap", async () => {
