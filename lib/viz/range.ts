@@ -79,12 +79,13 @@ export type RelativeUnit = 'h' | 'd' | 'w' | 'm';
  */
 export const RELATIVE_UNITS: Record<
   RelativeUnit,
-  { days: number; interval: string }
+  { hours: number; interval: string }
 > = {
-  h: { days: 1 / 24, interval: 'hours' },
-  d: { days: 1, interval: 'days' },
-  w: { days: 7, interval: 'weeks' },
-  m: { days: 31, interval: 'months' },
+  // In whole hours, so a count of them divides by 24 exactly as before.
+  h: { hours: 1, interval: 'hours' },
+  d: { hours: 24, interval: 'days' },
+  w: { hours: 7 * 24, interval: 'weeks' },
+  m: { hours: 31 * 24, interval: 'months' },
 };
 
 export type Range =

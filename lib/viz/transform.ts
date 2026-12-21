@@ -171,7 +171,7 @@ export function rangeDays(value: unknown): number | null {
   const range = parseRange(value);
   if (range?.kind === 'absolute') return range.days;
   if (range?.kind !== 'relative') return null;
-  return range.count * RELATIVE_UNITS[range.unit].days;
+  return (range.count * RELATIVE_UNITS[range.unit].hours) / 24;
 }
 
 const COUNT = /^\d{1,15}$/;

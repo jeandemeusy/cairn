@@ -252,7 +252,8 @@ describe('relative units', () => {
     assert.equal(DAY, 86_400_000);
     assert.equal(rangeDays('12h'), 0.5);
     assert.equal(rangeDays('2w'), 14);
-    assert.equal(rangeDays('6m'), 6 * RELATIVE_UNITS.m.days);
+    assert.equal(rangeDays('6m'), (6 * RELATIVE_UNITS.m.hours) / 24);
+    assert.equal(rangeDays('7h'), 7 / 24);
     assert.equal(rangeInterval('7d'), '7 days');
     assert.equal(rangeInterval('6m'), '6 months');
     assert.equal(rangeInterval('all'), null);
