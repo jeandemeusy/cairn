@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { badRequest, HttpError } from '../api/errors';
 import { actorFor, recordAudit } from '../auth/audit';
 import type { Principal } from '../auth/session';
-import { appDb } from '../db/app';
+import { appDb, withAppTransaction } from '../db/app';
 import {
   createQuery,
   getQuery,
@@ -103,7 +103,16 @@ export type Plan = {
   conflicts: number;
   /** What the import must quote, to install exactly this. */
   digest: string;
+  /**
+   * Set when this bundle name is installed here from another source than the
+   * one it comes from now: a different file could be rewriting its items.
+   * Counted in `conflicts`.
+   */
+  sourceChanged?: { before: string; after: string };
 };
+
+/** Where a request's bundle comes from: its URL, or `inline` when sent as is. */
+export const INLINE_SOURCE = 'inline';
 
 /** Identifies a parsed bundle's content, for the import to match the preview. */
 export function bundleDigest(bundle: Bundle): string {
@@ -169,8 +178,21 @@ function classify(
 }
 
 /** What importing the bundle would do, item by item; changes nothing. */
-export async function planInstall(bundle: Bundle): Promise<Plan> {
+export async function planInstall(
+  bundle: Bundle,
+  source: string = INLINE_SOURCE,
+): Promise<Plan> {
   const db = await appDb();
+  const recorded = (
+    await db.query<{ source: string }>(
+      'SELECT source FROM bundle_sources WHERE name = $1',
+      [bundle.name],
+    )
+  ).rows[0]?.source;
+  const sourceChanged =
+    recorded !== undefined && recorded !== source
+      ? { before: recorded, after: source }
+      : undefined;
   const items: PlanItem[] = [];
   for (const list of bundle.lists) {
     const { rows } = await db.query<{ type: string }>(
@@ -227,19 +249,23 @@ export async function planInstall(bundle: Bundle): Promise<Plan> {
   for (const chart of bundle.charts) {
     const { rows } = await db.query<{
       id: string;
+      bundle: string | null;
       config: { sql?: string } | null;
       installed: string | null;
     }>(
-      `SELECT id, config, installed_hash AS installed FROM visualizations
+      `SELECT id, bundle, config, installed_hash AS installed FROM visualizations
        WHERE seed_key = $1 AND archived_at IS NULL`,
       [chartKey(bundle, chart.key)],
     );
     const sql = (chart.config as { sql?: unknown }).sql;
     const incoming = chartState(chart);
     const stored = rows[0] ? await storedChartState(rows[0].id) : null;
-    // A chart found by its key is this bundle's, whoever archived what else.
+    // A chart found by its key is this bundle's only when it was stored as
+    // such: a key is just text, so a file can name another bundle's chart.
     const { action, ...extra } = classify(
-      rows[0] ? { bundle: bundle.name, archived: false, installed: rows[0].installed } : undefined,
+      rows[0]
+        ? { bundle: rows[0].bundle, archived: false, installed: rows[0].installed }
+        : undefined,
       bundle,
       stored,
       incoming,
@@ -309,35 +335,53 @@ export async function planInstall(bundle: Bundle): Promise<Plan> {
     title: bundle.title,
     description: bundle.description,
     items,
-    conflicts: items.filter(
-      (item) => item.action === 'replace' || item.action === 'restore',
-    ).length,
+    conflicts:
+      items.filter(
+        (item) => item.action === 'replace' || item.action === 'restore',
+      ).length + (sourceChanged ? 1 : 0),
     digest: bundleDigest(bundle),
+    ...(sourceChanged ? { sourceChanged } : {}),
   };
 }
 
-export async function installBundle(
+export type InstallOptions = {
+  /** Overwrite items from elsewhere and bring back archived ones. */
+  replace?: boolean;
+  /**
+   * Make the queries it creates public, and keep its dashboards' visibility.
+   * Fragments stay private: they are only ever inlined, never run or shown.
+   */
+  publish?: boolean;
+  /** The previewed plan's digest: the bundle must match it. */
+  digest: string;
+  /** Where the bundle comes from (see `planInstall`). */
+  source?: string;
+  /**
+   * Items (`kind:name`, as the plan lists them) to leave as they are here:
+   * only those the plan flags as local edits.
+   */
+  keep?: string[];
+};
+
+/**
+ * Imports a bundle in one transaction: everything it writes, images and the
+ * audit entry included, commits together or not at all.
+ */
+export function installBundle(
   bundle: Bundle,
   principal: Principal,
-  options: {
-    /** Overwrite items from elsewhere and bring back archived ones. */
-    replace?: boolean;
-    /**
-     * Make the queries it creates public, and keep its dashboards' visibility.
-     * Fragments stay private: they are only ever inlined, never run or shown.
-     */
-    publish?: boolean;
-    /** The previewed plan's digest; when given, the bundle must match it. */
-    digest?: string;
-    /**
-     * Items (`kind:name`, as the plan lists them) to leave as they are here:
-     * only those the plan flags as local edits.
-     */
-    keep?: string[];
-  } = {},
+  options: InstallOptions,
 ): Promise<InstallReport> {
-  const plan = await planInstall(bundle);
-  if (options.digest !== undefined && options.digest !== plan.digest) {
+  return withAppTransaction(() => install(bundle, principal, options));
+}
+
+async function install(
+  bundle: Bundle,
+  principal: Principal,
+  options: InstallOptions,
+): Promise<InstallReport> {
+  const plan = await planInstall(bundle, options.source);
+  if (!options.digest || options.digest !== plan.digest) {
     throw new HttpError(
       409,
       'This is not the bundle that was previewed. Preview it again before importing.',
@@ -349,6 +393,10 @@ export async function installBundle(
       .map(
         (item) =>
           `${item.kind} "${item.name}"${item.action === 'restore' ? ' (archived)' : ''}`,
+      );
+    if (plan.sourceChanged)
+      names.push(
+        `the bundle "${bundle.name}" from ${plan.sourceChanged.before}, not ${plan.sourceChanged.after}`,
       );
     throw badRequest(
       `This Cairn already has ${names.join(', ')}, not from this bundle or archived. Import with "replace" to overwrite or restore them.`,
@@ -505,8 +553,8 @@ export async function installBundle(
       );
     }
     await db.query(
-      'UPDATE visualizations SET installed_hash = $2 WHERE id = $1',
-      [rows[0].id, hashState((await storedChartState(rows[0].id)) ?? {})],
+      'UPDATE visualizations SET bundle = $3, installed_hash = $2 WHERE id = $1',
+      [rows[0].id, hashState((await storedChartState(rows[0].id)) ?? {}), bundle.name],
     );
     const same =
       rows[0].query === chart.query &&
@@ -596,6 +644,12 @@ export async function installBundle(
     (existing ? report.updated : report.created).push(label);
   }
 
+  await db.query(
+    `INSERT INTO bundle_sources (name, source) VALUES ($1, $2)
+     ON CONFLICT (name) DO UPDATE SET source = $2, updated_at = now()`,
+    [bundle.name, options.source ?? INLINE_SOURCE],
+  );
+
   // The last transaction of the import: what it retires and its audit entry
   // commit together. Importing is someone else's SQL arriving: the log keeps
   // who did it and how much, never the SQL.
@@ -624,6 +678,7 @@ export async function removeBundle(
   principal: Principal,
 ): Promise<Retirement> {
   const done = await retire(name, {}, async (client, plan) => {
+    await client.query('DELETE FROM bundle_sources WHERE name = $1', [name]);
     if (!plan.archive.length && !plan.keep.length) return;
     await recordAudit(client, actorFor(principal), 'bundle.remove', name, {
       archived: plan.archive.length,

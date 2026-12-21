@@ -61,29 +61,28 @@ export async function planRetirement(
   kept: Kept = {},
 ): Promise<Retirement> {
   const db = await appDb();
-  const [queries, charts, widgets, dashboards] = await Promise.all([
-    db.query<QueryRow>(
-      `SELECT q.slug, q.kind, q.title, v.sql, q.bundle
-       FROM queries q
-       LEFT JOIN query_versions v ON v.id = q.current_version_id
-       WHERE q.archived_at IS NULL`,
-    ),
-    db.query<ChartRow>(
-      `SELECT v.id, v.seed_key AS key, v.title, q.slug AS query, v.bundle
-       FROM visualizations v
-       JOIN queries q ON q.id = v.query_id
-       WHERE v.archived_at IS NULL`,
-    ),
-    db.query<WidgetRow>(
-      `SELECT d.slug AS dashboard, w.visualization_id AS chart
-       FROM dashboard_widgets w
-       JOIN dashboards d ON d.id = w.dashboard_id
-       WHERE d.archived_at IS NULL AND w.visualization_id IS NOT NULL`,
-    ),
-    db.query<DashboardRow>(
-      `SELECT slug, title, bundle FROM dashboards WHERE archived_at IS NULL`,
-    ),
-  ]);
+  // One after the other: inside a transaction they share a single connection.
+  const queries = await db.query<QueryRow>(
+    `SELECT q.slug, q.kind, q.title, v.sql, q.bundle
+     FROM queries q
+     LEFT JOIN query_versions v ON v.id = q.current_version_id
+     WHERE q.archived_at IS NULL`,
+  );
+  const charts = await db.query<ChartRow>(
+    `SELECT v.id, v.seed_key AS key, v.title, q.slug AS query, v.bundle
+     FROM visualizations v
+     JOIN queries q ON q.id = v.query_id
+     WHERE v.archived_at IS NULL`,
+  );
+  const widgets = await db.query<WidgetRow>(
+    `SELECT d.slug AS dashboard, w.visualization_id AS chart
+     FROM dashboard_widgets w
+     JOIN dashboards d ON d.id = w.dashboard_id
+     WHERE d.archived_at IS NULL AND w.visualization_id IS NOT NULL`,
+  );
+  const dashboards = await db.query<DashboardRow>(
+    `SELECT slug, title, bundle FROM dashboards WHERE archived_at IS NULL`,
+  );
 
   const keepQueries = new Set(kept.queries ?? []);
   const keepCharts = new Set(kept.charts ?? []);

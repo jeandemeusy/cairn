@@ -325,9 +325,17 @@ export function parseBundle(input: unknown): Bundle {
         (item, index) => {
           const at2 = `${where}.widgets[${index}]`;
           const widget = object(item, at2);
+          const width = optionalNumber(widget, 'width', at2) ?? 6;
+          const height = optionalNumber(widget, 'height', at2) ?? 280;
+          // The same limits the dashboard store enforces, so a preview refuses
+          // what the import would.
+          if (!Number.isInteger(width) || width < 1 || width > 12)
+            throw badRequest(`${at2}.width must be a whole number from 1 to 12`);
+          if (!Number.isInteger(height) || height < 80 || height > 1_200)
+            throw badRequest(`${at2}.height must be a whole number from 80 to 1200`);
           const size = {
-            width: optionalNumber(widget, 'width', at2) ?? 6,
-            height: optionalNumber(widget, 'height', at2) ?? 280,
+            width,
+            height,
             options: object(widget.options ?? {}, `${at2}.options`),
           };
           if (widget.kind === 'image') {

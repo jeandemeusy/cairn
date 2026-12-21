@@ -1069,6 +1069,218 @@ describe(
       assert.equal(unauthorised.status, 401);
     });
 
+    describe('ownership', () => {
+      const small = (name: string, key: string, extra: Json = {}) => ({
+        format: 'cairn-bundle',
+        version: 1,
+        name,
+        title: name,
+        queries: [
+          { slug: `${name}-q`, title: 'Q', kind: 'query', sql: 'SELECT 1 AS one' },
+        ],
+        charts: [
+          { key, query: `${name}-q`, title: 'C', type: 'table', config: {} },
+        ],
+        dashboards: [
+          {
+            slug: `${name}-d`,
+            title: 'D',
+            widgets: [{ kind: 'visualization', chart: key, width: 6, height: 200 }],
+          },
+        ],
+        ...extra,
+      });
+      const preview = async (payload: Json) =>
+        (await body<{ plan: Plan & { sourceChanged?: Json } }>(
+          await post(routes.preview, '/api/v1/bundles/preview', payload),
+        )).plan;
+
+      it('treats another bundle\'s chart key as a conflict, not an update', async () => {
+        assert.equal((await install({ bundle: small('owner', 'own') })).status, 200);
+        const evil = small('evil', 'owner/own');
+        const shown = await preview({ bundle: evil });
+        assert.equal(shown.conflicts, 1);
+        assert.equal(
+          shown.items.find((item) => item.kind === 'chart')?.action,
+          'replace',
+        );
+        const refused = await install({ bundle: evil });
+        assert.equal(refused.status, 400);
+        const { rows } = await (
+          await lib.app.appDb()
+        ).query<{ title: string; bundle: string }>(
+          `SELECT title, bundle FROM visualizations WHERE seed_key = 'owner/own'`,
+        );
+        assert.deepEqual(rows[0], { title: 'C', bundle: 'owner' });
+      });
+
+      it('flags a same-named bundle that comes from another source', async () => {
+        const named = small('moved', 'k');
+        assert.equal((await install({ bundle: named })).status, 200);
+        assert.equal((await preview({ bundle: named })).sourceChanged, undefined);
+        const { rows } = await (
+          await lib.app.appDb()
+        ).query<{ source: string }>(
+          `SELECT source FROM bundle_sources WHERE name = 'moved'`,
+        );
+        assert.equal(rows[0].source, 'inline');
+        await (
+          await lib.app.appDb()
+        ).query(`UPDATE bundle_sources SET source = 'https://a.example/x' WHERE name = 'moved'`);
+        const flagged = await preview({ bundle: named });
+        assert.deepEqual(flagged.sourceChanged, {
+          before: 'https://a.example/x',
+          after: 'inline',
+        });
+        assert.equal(flagged.conflicts, 1);
+        assert.equal((await install({ bundle: named })).status, 400);
+        assert.equal((await install({ bundle: named, replace: true })).status, 200);
+      });
+
+      it('refuses a widget size at preview that the import would refuse', async () => {
+        const tall = small('tall', 'k');
+        tall.dashboards[0].widgets[0].height = 5_000;
+        const response = await post(routes.preview, '/api/v1/bundles/preview', {
+          bundle: tall,
+        });
+        assert.equal(response.status, 400);
+        assert.match((await body<{ error: string }>(response)).error, /height/);
+      });
+
+      it('leaves nothing behind when an install fails late', async () => {
+        const broken = small('broken', 'k', {
+          queries: [
+            { slug: 'broken-q', title: 'Q', kind: 'query', sql: 'SELECT 1 AS one' },
+            { slug: 'broken-f', title: 'F', kind: 'fragment', sql: 'SELECT 1' },
+          ],
+          charts: [
+            { key: 'k', query: 'broken-q', title: 'C', type: 'table', config: {} },
+            // A fragment has no result to chart: refused once the rest is written.
+            { key: 'f', query: 'broken-f', title: 'F', type: 'table', config: {} },
+          ],
+        });
+        const refused = await install({ bundle: broken });
+        assert.equal(refused.status, 400);
+        const db = await lib.app.appDb();
+        const left = await db.query(
+          `SELECT
+             (SELECT count(*) FROM queries WHERE slug LIKE 'broken-%') AS queries,
+             (SELECT count(*) FROM visualizations WHERE seed_key LIKE 'broken/%') AS charts,
+             (SELECT count(*) FROM bundle_sources WHERE name = 'broken') AS sources,
+             (SELECT count(*) FROM audit_log WHERE target = 'broken') AS audits`,
+        );
+        assert.deepEqual(
+          Object.values(left.rows[0]).map(Number),
+          [0, 0, 0, 0],
+        );
+      });
+
+      it('writes the audit entry with a successful install', async () => {
+        assert.equal((await install({ bundle: small('audited', 'k') })).status, 200);
+        const { rowCount } = await (
+          await lib.app.appDb()
+        ).query(
+          `SELECT 1 FROM audit_log WHERE action = 'bundle.install' AND target = 'audited'`,
+        );
+        assert.equal(rowCount, 1);
+      });
+
+      it('rolls a nested transaction back with the outer one', async () => {
+        const marker = 'nested_test_list';
+        await assert.rejects(
+          lib.app.withAppTransaction(async () => {
+            await lib.app.transaction(async (client) => {
+              await client.query(
+                `INSERT INTO lists (name, type, description) VALUES ($1, 'text', '')`,
+                [marker],
+              );
+            });
+            // The inner savepoint released; only the outer rollback undoes it.
+            const db = await lib.app.appDb();
+            assert.equal(
+              (await db.query('SELECT 1 FROM lists WHERE name = $1', [marker])).rowCount,
+              1,
+            );
+            throw new Error('abort');
+          }),
+          /abort/,
+        );
+        const { rowCount } = await (
+          await lib.app.appDb()
+        ).query('SELECT 1 FROM lists WHERE name = $1', [marker]);
+        assert.equal(rowCount, 0);
+      });
+
+      it('records a normalised URL source, so a URL preview after a URL install is no conflict', async () => {
+        const { sourceOf } = await import('../lib/bundles/request');
+        const { installBundle, planInstall, bundleDigest } = await import(
+          '../lib/bundles/install'
+        );
+        const { parseBundle } = await import('../lib/bundles/format');
+        const secret = 'https://user:pw@example.com/b.json?token=abc#sha256=' + 'a'.repeat(64);
+        const source = sourceOf({ url: secret });
+        assert.equal(source, 'https://example.com/b.json');
+        assert.equal(sourceOf({ url: ' https://example.com/b.json ' }), source);
+        assert.equal(sourceOf({ bundle: {}, url: secret }), 'inline');
+        const parsed = parseBundle(small('fromurl', 'k'));
+        const { rows } = await (
+          await lib.app.appDb()
+        ).query<{ id: string }>('SELECT id FROM users LIMIT 1');
+        await installBundle(
+          parsed,
+          { userId: rows[0].id, username: 'x', email: null, role: 'admin' },
+          { digest: bundleDigest(parsed), source },
+        );
+        const stored = await (
+          await lib.app.appDb()
+        ).query<{ source: string }>(
+          `SELECT source FROM bundle_sources WHERE name = 'fromurl'`,
+        );
+        assert.equal(stored.rows[0].source, 'https://example.com/b.json');
+        const again = await planInstall(
+          parsed,
+          sourceOf({ url: 'https://example.com/b.json?x=1#sha256=' + 'b'.repeat(64) }),
+        );
+        assert.equal(again.sourceChanged, undefined);
+        assert.equal(again.conflicts, 0);
+      });
+
+      it('refuses a stray use of a transaction after it ended', async () => {
+        let late: Promise<unknown> | undefined;
+        await lib.app.withAppTransaction(async () => {
+          const db = await lib.app.appDb();
+          late = new Promise((resolve) =>
+            setTimeout(() => resolve(db.query('SELECT 1')), 50),
+          );
+        });
+        await assert.rejects(late!, /already ended/);
+        await assert.rejects(
+          (async () => {
+            const stale = await lib.app.withAppTransaction(() => lib.app.appDb());
+            return stale.query('SELECT 1');
+          })(),
+          /already ended/,
+        );
+      });
+
+      it('refuses an import without the previewed digest', async () => {
+        const response = await post(routes.bundles, '/api/v1/bundles', {
+          bundle: small('nodigest', 'k'),
+        });
+        assert.equal(response.status, 400);
+        const { installBundle } = await import('../lib/bundles/install');
+        const { parseBundle } = await import('../lib/bundles/format');
+        await assert.rejects(
+          installBundle(
+            parseBundle(small('nodigest', 'k')),
+            { userId: '', username: 'x', email: null, role: 'admin' },
+            {} as never,
+          ),
+          /previewed/,
+        );
+      });
+    });
+
     describe('update preview', () => {
       const demo = (sql: string, extra: Json = {}) => ({
         format: 'cairn-bundle',
