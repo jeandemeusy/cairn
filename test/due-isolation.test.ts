@@ -53,4 +53,21 @@ describe('collectDue', () => {
       console.error = original;
     }
   });
+  it('keeps going when a check throws something that is not an Error', async () => {
+    const original = console.error;
+    console.error = () => {};
+    try {
+      const jobs = await collectDue(
+        ['bad', 'good'],
+        (slug) => slug,
+        async (slug) => {
+          if (slug === 'bad') throw undefined;
+          return [slug];
+        },
+      );
+      assert.deepEqual(jobs, ['good']);
+    } finally {
+      console.error = original;
+    }
+  });
 });

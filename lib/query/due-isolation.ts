@@ -15,7 +15,7 @@ export async function collectDue<Item, Job>(
     } catch (error) {
       console.error(
         `Scheduler skips ${label(item)}:`,
-        (error as Error).message,
+        error instanceof Error ? error.message : String(error),
       );
     }
   }
