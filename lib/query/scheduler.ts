@@ -6,6 +6,7 @@ import { ensureEnvUsers, pruneAuthState } from '../auth/session';
 import { appDb } from '../db/app';
 import { resolveNetworks, type NetworkConfig } from '../networks';
 import { compile } from './compile';
+import { collectDue } from './due-isolation';
 import { inputsFingerprint, parameterKey } from './execute';
 import { fragmentsConfigured } from '../db/fragments';
 import { pruneFragments, refreshFragment } from './fragments';
@@ -47,10 +48,7 @@ let again = false;
 let lastPrune = 0;
 
 function tickMs(): number {
-  const value = Number.parseInt(
-    process.env.CAIRN_SCHEDULER_TICK_MS ?? '',
-    10,
-  );
+  const value = Number.parseInt(process.env.CAIRN_SCHEDULER_TICK_MS ?? '', 10);
   return Number.isFinite(value) && value >= 1_000 ? value : 10_000;
 }
 
@@ -86,74 +84,86 @@ async function holdLeadership(): Promise<boolean> {
 
 type Job = { query: QueryRecord; network: NetworkConfig };
 
+type AttemptRow = {
+  network: string;
+  attempt_status: string | null;
+  attempt_started_at: Date | null;
+  attempt_inputs_hash: string | null;
+};
+
+const ATTEMPTS = `SELECT network, attempt_status, attempt_started_at, attempt_inputs_hash
+   FROM query_results WHERE query_version_id = $1 AND parameters_hash = $2`;
+
 async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
   const queries = (
     await listQueries({ audience: 'editor', kind: 'query' })
   ).filter((query) => query.refreshSeconds !== null && query.current);
   if (!queries.length) return [];
   const db = await appDb();
-  const jobs: Array<Job & { overdue: number }> = [];
-
-  for (const query of queries) {
-    const version = query.current;
-    if (!version || query.refreshSeconds === null) continue;
-    let compiled;
-    let key;
-    try {
-      compiled = await compile(
-        version.sql,
-        version.parameters,
-        fragmentResolver(),
-        listResolver(),
+  const jobs = await collectDue(
+    queries,
+    (query) => query.slug,
+    async (query): Promise<FragmentJob[]> => {
+      const version = query.current;
+      if (!version || query.refreshSeconds === null) return [];
+      const refreshMs = query.refreshSeconds * 1000;
+      let compiled;
+      let key;
+      try {
+        compiled = await compile(
+          version.sql,
+          version.parameters,
+          fragmentResolver(),
+          listResolver(),
+        );
+        key = parameterKey(compiled, {});
+      } catch (error) {
+        // Typically a parameter without a default, or a fragment that was
+        // archived. Nothing to run until an editor fixes it.
+        console.error(
+          `Scheduler skips ${query.slug}:`,
+          (error as Error).message,
+        );
+        return [];
+      }
+      const { rows } = await db.query<AttemptRow>(ATTEMPTS, [
+        version.id,
+        key.hash,
+      ]);
+      const byNetwork = new Map(rows.map((row) => [row.network, row]));
+      const offered = sourcesOffered(
+        await dashboardsShowing(query.slug, 'editor'),
+        networks.map((network) => network.id),
+        query.networks,
       );
-      key = parameterKey(compiled, {});
-    } catch (error) {
-      // Typically a parameter without a default, or a fragment that was
-      // archived. Nothing to run until an editor fixes it.
-      console.error(`Scheduler skips ${query.slug}:`, (error as Error).message);
-      continue;
-    }
-    const { rows } = await db.query<{
-      network: string;
-      attempt_status: string | null;
-      attempt_started_at: Date | null;
-      attempt_inputs_hash: string | null;
-    }>(
-      `SELECT network, attempt_status, attempt_started_at, attempt_inputs_hash
-       FROM query_results WHERE query_version_id = $1 AND parameters_hash = $2`,
-      [version.id, key.hash],
-    );
-    const byNetwork = new Map(rows.map((row) => [row.network, row]));
-    const offered = sourcesOffered(
-      await dashboardsShowing(query.slug, 'editor'),
-      networks.map((network) => network.id),
-      query.networks,
-    );
-    for (const network of networks.filter((entry) =>
-      offered.includes(entry.id),
-    )) {
-      const row = byNetwork.get(network.id);
-      const started = row?.attempt_started_at?.getTime() ?? 0;
-      if (
-        row?.attempt_status === 'running' &&
-        Date.now() - started < STUCK_MS
-      ) {
-        continue;
-      }
-      const overdue = Date.now() - (started + query.refreshSeconds * 1000);
-      // Over the stored fragments a query reads on this data source, so a
-      // refreshed fragment makes it due.
-      const changed =
-        row?.attempt_inputs_hash !==
-        (await inputsFingerprint(
-          (await planFor(version, network, { base: compiled })).compiled,
-          network,
-        ));
-      if (!row || overdue >= 0 || changed) {
-        jobs.push({ query, network, overdue: changed ? Infinity : overdue });
-      }
-    }
-  }
+      return collectDue(
+        networks.filter((entry) => offered.includes(entry.id)),
+        (network) => `${query.slug} on ${network.id}`,
+        async (network) => {
+          const row = byNetwork.get(network.id);
+          const started = row?.attempt_started_at?.getTime() ?? 0;
+          if (
+            row?.attempt_status === 'running' &&
+            Date.now() - started < STUCK_MS
+          ) {
+            return [];
+          }
+          const overdue = Date.now() - (started + refreshMs);
+          // Over the stored fragments a query reads on this data source, so a
+          // refreshed fragment makes it due.
+          const changed =
+            row?.attempt_inputs_hash !==
+            (await inputsFingerprint(
+              (await planFor(version, network, { base: compiled })).compiled,
+              network,
+            ));
+          return !row || overdue >= 0 || changed
+            ? [{ query, network, overdue: changed ? Infinity : overdue }]
+            : [];
+        },
+      );
+    },
+  );
   return jobs.sort((a, b) => b.overdue - a.overdue);
 }
 
@@ -171,54 +181,58 @@ async function dueFragments(networks: NetworkConfig[]): Promise<FragmentJob[]> {
   if (!fragments.length) return [];
   const db = await appDb();
   const readOn = await fragmentSources();
-  const jobs: FragmentJob[] = [];
-  for (const query of fragments) {
-    const version = query.current;
-    if (!version || query.refreshSeconds === null) continue;
-    let compiled;
-    let key;
-    try {
-      compiled = await compile(
-        version.sql,
-        version.parameters,
-        fragmentResolver(),
-        listResolver(),
+  const jobs = await collectDue(
+    fragments,
+    (query) => query.slug,
+    async (query): Promise<FragmentJob[]> => {
+      const version = query.current;
+      if (!version || query.refreshSeconds === null) return [];
+      const refreshMs = query.refreshSeconds * 1000;
+      let compiled;
+      let key;
+      try {
+        compiled = await compile(
+          version.sql,
+          version.parameters,
+          fragmentResolver(),
+          listResolver(),
+        );
+        key = parameterKey(compiled, {});
+      } catch (error) {
+        console.error(
+          `Scheduler skips ${query.slug}:`,
+          (error as Error).message,
+        );
+        return [];
+      }
+      const { rows } = await db.query<AttemptRow>(ATTEMPTS, [
+        version.id,
+        key.hash,
+      ]);
+      const byNetwork = new Map(rows.map((row) => [row.network, row]));
+      return collectDue(
+        networks.filter((network) => storedOn(readOn, query.slug, network.id)),
+        (network) => `${query.slug} on ${network.id}`,
+        async (network) => {
+          const row = byNetwork.get(network.id);
+          const started = row?.attempt_started_at?.getTime() ?? 0;
+          if (
+            row?.attempt_status === 'running' &&
+            Date.now() - started < STUCK_MS
+          ) {
+            return [];
+          }
+          const overdue = Date.now() - (started + refreshMs);
+          const changed =
+            row?.attempt_inputs_hash !==
+            (await inputsFingerprint(compiled, network));
+          return !row || overdue >= 0 || changed
+            ? [{ query, network, overdue: changed ? Infinity : overdue }]
+            : [];
+        },
       );
-      key = parameterKey(compiled, {});
-    } catch (error) {
-      console.error(`Scheduler skips ${query.slug}:`, (error as Error).message);
-      continue;
-    }
-    const { rows } = await db.query<{
-      network: string;
-      attempt_status: string | null;
-      attempt_started_at: Date | null;
-      attempt_inputs_hash: string | null;
-    }>(
-      `SELECT network, attempt_status, attempt_started_at, attempt_inputs_hash
-       FROM query_results WHERE query_version_id = $1 AND parameters_hash = $2`,
-      [version.id, key.hash],
-    );
-    const byNetwork = new Map(rows.map((row) => [row.network, row]));
-    for (const network of networks) {
-      if (!storedOn(readOn, query.slug, network.id)) continue;
-      const row = byNetwork.get(network.id);
-      const started = row?.attempt_started_at?.getTime() ?? 0;
-      if (
-        row?.attempt_status === 'running' &&
-        Date.now() - started < STUCK_MS
-      ) {
-        continue;
-      }
-      const overdue = Date.now() - (started + query.refreshSeconds * 1000);
-      const changed =
-        row?.attempt_inputs_hash !==
-        (await inputsFingerprint(compiled, network));
-      if (!row || overdue >= 0 || changed) {
-        jobs.push({ query, network, overdue: changed ? Infinity : overdue });
-      }
-    }
-  }
+    },
+  );
   return jobs.sort((a, b) => b.overdue - a.overdue);
 }
 
