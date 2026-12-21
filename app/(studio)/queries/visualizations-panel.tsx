@@ -904,11 +904,21 @@ export function VisualizationsPanel({
 
   const changeMode = (mode: Mode) => {
     if (!draft || mode === draft.mode) return;
+    // Steps are only ever carried into a mode that shows them. The builder
+    // compiles its own, so what is left in `draft.steps` while it is in use
+    // would run before the SQL unseen; a mode without the builder keeps the
+    // steps the user can see.
+    const steps =
+      draft.mode === 'builder' && mode === 'steps' && config
+        ? config.steps
+        : mode === 'builder' || draft.mode === 'builder'
+          ? []
+          : draft.steps;
     if (draft.mode === 'builder' && mode === 'steps' && config) {
       // One way: the builder's steps become the chart's own.
       update({
         mode,
-        steps: config.steps,
+        steps,
         encoding: config.encoding,
         options: config.options,
       });
@@ -916,17 +926,15 @@ export function VisualizationsPanel({
       const start = templates(base).find((entry) => entry.type === draft.type);
       update({
         mode,
+        steps,
         builder: adaptBuilder(
           draft.type,
           start?.builder ?? { measures: [{ fn: 'count', as: 'count' }] },
           base,
         ),
       });
-    } else if (mode === 'sql' && draft.mode === 'builder') {
-      // The builder's compiled steps would run before the SQL unseen.
-      update({ mode, steps: [] });
     } else {
-      update({ mode });
+      update({ mode, steps });
     }
     setSwitching(null);
   };
