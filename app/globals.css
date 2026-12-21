@@ -205,9 +205,6 @@
   --warn-halo: rgb(227 181 42 / 0.14);
   --warn-ink: #f0d27a;
   --danger: #e5675a;
-  --good: #3ccf82;
-  --good-ink: #7fe2ad;
-  --bad: #e5675a;
   --overlay: rgb(0 0 0 / 0.55);
   --tile-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.3);

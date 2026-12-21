@@ -23,3 +23,19 @@ describe('studio.css chart frames', () => {
     assert.doesNotMatch(body, /overflow:\s*(auto|scroll)/);
   });
 });
+
+describe('studio.css state colours', () => {
+  const globals = readFileSync(
+    new URL('../app/globals.css', import.meta.url),
+    'utf8',
+  );
+
+  it('uses the --ok and --danger tokens, not --good, --bad or raw hex', () => {
+    for (const css of [studio, globals])
+      assert.doesNotMatch(css, /var\(--(good|bad)(-ink)?\b/);
+    assert.doesNotMatch(globals, /--(good|bad)(-ink)?:/);
+    for (const hex of ['#2e8b57', '#c0392b', '#1f6b41', '#2e9b63', '#b03a2e'])
+      assert.ok(!studio.includes(hex), `${hex} in studio.css`);
+    assert.ok(!studio.includes('rgb(46 155 99'), 'raw green in studio.css');
+  });
+});
