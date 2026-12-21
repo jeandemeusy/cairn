@@ -821,8 +821,8 @@ textarea.studio-input {
 
 .badge.ready,
 .badge.public {
-  background: rgb(46 155 99 / 0.12);
-  color: var(--good-ink, #1f6b41);
+  background: var(--ok-halo);
+  color: var(--ok-ink);
 }
 
 .badge.pending,
@@ -1342,9 +1342,9 @@ button.chip {
 }
 
 .chip.status.fresh {
-  border-color: color-mix(in srgb, var(--good, #2e8b57) 40%, transparent);
-  background: color-mix(in srgb, var(--good, #2e8b57) 10%, transparent);
-  color: var(--good-ink, #1f6b41);
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  color: var(--ok-ink);
 }
 
 .chip.status.fresh svg {
@@ -1358,9 +1358,9 @@ button.chip {
 }
 
 .chip.status.failed {
-  border-color: var(--bad, #c0392b);
-  background: color-mix(in srgb, var(--bad, #c0392b) 10%, transparent);
-  color: var(--bad, #c0392b);
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger-ink);
 }
 
 .chip.param {
@@ -4854,9 +4854,11 @@ a.settings-card {
   }
 }
 
-/* Small tiles scroll their contents instead of extending beyond their grid cell. */
+/* Small tiles clip their contents instead of extending beyond their grid cell.
+   Only tables scroll, inside .viz-table: a scrollbar on the card would resize
+   the chart frame and loop (see the chart frame above). */
 .dashboard-cell.is-compact > .chart-card {
-  overflow: auto;
+  overflow: hidden;
 }
 
 .dashboard-cell.is-compact > .chart-card.menu-mode.metric {
@@ -5055,8 +5057,8 @@ a.settings-card {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #2e9b63;
-  box-shadow: 0 0 0 4px rgb(46 155 99 / 0.15);
+  background: var(--ok);
+  box-shadow: 0 0 0 4px var(--ok-halo);
 }
 
 .edit-state i.dirty {
@@ -5504,8 +5506,8 @@ a.settings-card {
 }
 
 .tile-tool.danger:hover {
-  background: color-mix(in srgb, #c0392b 10%, transparent);
-  color: #b03a2e;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger-ink);
 }
 
 /* The corner grip shows on hover only, like the toolbar. */
@@ -6880,7 +6882,7 @@ a.settings-card {
 
 .plan-action.create {
   background: var(--ok-halo);
-  color: var(--good-ink, #1f6b41);
+  color: var(--ok-ink);
 }
 
 .plan-action.replace {
