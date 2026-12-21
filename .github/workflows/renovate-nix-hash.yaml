@@ -64,7 +64,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: flake-nix
-          path: refreshed
+          path: ${{ runner.temp }}/refreshed
 
       # A push made with the default GITHUB_TOKEN does not start other
       # workflows, so the checks would never run on the refreshed commit.
@@ -75,19 +75,24 @@ jobs:
           PUSH_TOKEN: ${{ secrets.RENOVATE_PUSH_TOKEN }}
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          if cmp -s refreshed/flake.nix flake.nix; then
+          refreshed="${RUNNER_TEMP}/refreshed/flake.nix"
+          if cmp -s "$refreshed" flake.nix; then
             echo "Hash already up to date."
             exit 0
           fi
-          # The artifact came from a job that ran branch code, so only the
-          # npmDepsHash line may differ from the file in the branch.
-          changed=$(diff flake.nix refreshed/flake.nix | grep -E '^[<>]' || true)
-          if printf '%s\n' "$changed" | grep -Ev '^[<>] +npmDepsHash = "sha256-[A-Za-z0-9+/=]+";$' | grep -q .; then
+          # The artifact came from a job that ran branch code, so exactly one
+          # line may differ from the file in the branch, and it is the
+          # npmDepsHash line.
+          changed=$(diff flake.nix "$refreshed" | grep -E '^[<>]' || true)
+          hash_line='^[<>] +npmDepsHash = "sha256-[A-Za-z0-9+/=]+";$'
+          if [ "$(printf '%s\n' "$changed" | grep -c '^<')" != 1 ] \
+            || [ "$(printf '%s\n' "$changed" | grep -c '^>')" != 1 ] \
+            || printf '%s\n' "$changed" | grep -Ev "$hash_line" | grep -q .; then
             echo "The refreshed flake.nix changes more than npmDepsHash." >&2
             exit 1
           fi
-          cp refreshed/flake.nix flake.nix
-          git_safe="git -c core.hooksPath=/dev/null"
+          cp "$refreshed" flake.nix
+          git_safe="git -c core.hooksPath=/dev/null -c core.fsmonitor=false"
           $git_safe \
             -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
