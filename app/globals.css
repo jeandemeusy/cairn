@@ -1920,7 +1920,10 @@ html:has(dialog[open]) {
  */
 [data-style='neubrutal'] .chart-card,
 [data-style='neubrutal'] .modal,
-[data-style='neubrutal'] .tile-menu-list,
+[data-style='neubrutal'] .tile-menu-list {
+  background: var(--paper);
+}
+
 /* The dates are boxed buttons here, not text in a field: give them the room
    every other segment has. */
 [data-style='neubrutal'] .network-switch .date-field-trigger {
