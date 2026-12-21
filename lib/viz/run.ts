@@ -142,7 +142,7 @@ function ticketedRelation(tables: Located['tables'], marker: string): string {
 }
 
 /**
- * Expands hand-written visualization SQL: `{{result}}` becomes a name for
+ * Expands hand-written visualization SQL: `{{result}}` becomes a subquery over
  * `relation` (the stored rows, after the chart's steps), `{{name}}` a variable
  * bound as text. The relation is written once, as the `with` clause the caller
  * puts before the statement (empty when the SQL never names `{{result}}`),
@@ -176,7 +176,9 @@ function expandSql(
       (_, variable: string) => {
         if (variable === 'result') {
           used = true;
-          return name;
+          // A subquery, as `{{result}}` has always been, so saved SQL that
+          // writes `IN {{result}}` or `FROM ({{result}})` still parses.
+          return `(SELECT * FROM ${name})`;
         }
         let slot = slots.get(variable);
         if (slot === undefined) {

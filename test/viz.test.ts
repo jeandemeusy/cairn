@@ -601,6 +601,18 @@ describe(
         assert.equal(cte.status, 200, JSON.stringify(cte.data));
       });
 
+      it('keeps {{result}} a subquery wherever saved SQL put it', async () => {
+        for (const sql of [
+          'SELECT count(*) FROM ({{result}}) AS r',
+          'SELECT count(*) FROM {{result}}',
+          'SELECT 1 AS n WHERE EXISTS {{result}}',
+          'SELECT count(*) FROM (SELECT 1) AS one CROSS JOIN LATERAL {{result}} AS r',
+        ]) {
+          const { status, data } = await preview({ sql }, 'all');
+          assert.equal(status, 200, `${sql}: ${JSON.stringify(data)}`);
+        }
+      });
+
       it('cannot read anything but results', async () => {
         const { status, data } = await preview({
           sql: 'SELECT username, password_hash FROM users',
