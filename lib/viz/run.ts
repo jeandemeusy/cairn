@@ -24,7 +24,14 @@ import {
   type Located,
   type NetworkStatus,
 } from '../query/results';
-import { estimateBytes, TYPES, tooLarge } from '../query/runner';
+import { byteLimits } from '../query/limits';
+import {
+  estimateBytes,
+  FIRST_BATCH_ROWS,
+  nextBatchRows,
+  TYPES,
+  tooLarge,
+} from '../query/runner';
 import { segments } from '../query/scan';
 import type { QueryRecord } from '../query/store';
 import { chartCacheKey, isFresh } from './cache-ttl';
@@ -48,13 +55,6 @@ import { MAX_ROWS, buildSql, type Column } from './transform';
 
 const TIMEOUT_MS = 10_000;
 const CACHE_LIMIT = 500;
-const CHART_BATCH_ROWS = 2_000;
-
-/** CAIRN_CHART_MAX_BYTES: the most a chart's SQL may return; default 32 MiB. */
-function chartByteLimit(): number {
-  const value = Number.parseInt(process.env.CAIRN_CHART_MAX_BYTES ?? '', 10);
-  return Number.isFinite(value) && value > 0 ? value : 32 * 1024 * 1024;
-}
 
 export type VisualizationData = {
   queryVersion: number | null;
@@ -382,6 +382,7 @@ export async function runVisualization(options: {
     }
     let broken = false;
     try {
+      const began = Date.now();
       await client.query('BEGIN READ ONLY');
       await client.query(`SET LOCAL statement_timeout = ${TIMEOUT_MS}`);
       await client.query("SET LOCAL TimeZone = 'UTC'");
@@ -395,23 +396,35 @@ export async function runVisualization(options: {
         values,
         queryMode: 'extended',
       } as QueryConfig<unknown[]> & { queryMode: 'extended' });
-      const maxBytes = chartByteLimit();
+      const maxBytes = byteLimits().chart;
       let fields: FieldDef[] | null = null;
       const fetched: unknown[][] = [];
       let bytes = 0;
+      let batchRows = FIRST_BATCH_ROWS;
       for (;;) {
+        // The time limit covers the whole chart, not each batch: SQL that
+        // yields a row at a time cannot outlive it by being fetched in pieces.
+        const remaining = TIMEOUT_MS - (Date.now() - began);
+        if (remaining <= 0)
+          throw Object.assign(new Error('timeout'), { code: '57014' });
+        await client.query(`SET LOCAL statement_timeout = ${remaining}`);
+        const wanted = batchRows;
         const batch = await client.query<unknown[]>({
-          text: `FETCH FORWARD ${CHART_BATCH_ROWS} FROM cairn_chart`,
+          text: `FETCH FORWARD ${wanted} FROM cairn_chart`,
           rowMode: 'array',
           types: TYPES,
         });
         fields ??= batch.fields;
-        bytes += estimateBytes(batch.rows);
+        const size = estimateBytes(batch.rows);
+        bytes += size;
+        if (batch.rows.length) {
+          batchRows = nextBatchRows(size, batch.rows.length);
+        }
         if (bytes > maxBytes) {
           throw tooLarge(maxBytes, 'CAIRN_CHART_MAX_BYTES');
         }
         for (const row of batch.rows) fetched.push(row);
-        if (batch.rows.length < CHART_BATCH_ROWS) break;
+        if (batch.rows.length < wanted) break;
       }
       await client.query('COMMIT');
       const columns: Column[] =

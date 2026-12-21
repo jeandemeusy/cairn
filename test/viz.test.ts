@@ -585,6 +585,17 @@ describe(
         assert.equal(pool.listenerCount('error'), 1);
       });
 
+      it('times a chart out as a whole, however slowly it yields rows', async () => {
+        const started = Date.now();
+        // 5000 rows at 4 ms each is 20 s, in batches that each fit in 10 s.
+        const slow = await preview({
+          sql: 'SELECT n, pg_sleep(0.004) FROM generate_series(1, 5000) AS n',
+          steps: [],
+        });
+        assert.equal(slow.status, 408, JSON.stringify(slow.data));
+        assert.ok(Date.now() - started < 14_000);
+      });
+
       it('aborts a chart whose rows are wider than the byte limit', async () => {
         process.env.CAIRN_CHART_MAX_BYTES = '1000000';
         try {
