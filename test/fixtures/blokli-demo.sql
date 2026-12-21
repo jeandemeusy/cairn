@@ -660,11 +660,140 @@ SELECT pg_temp.block_at((SELECT now_s FROM demo) - 40 * 86400),
          || pg_temp.raw_word(pg_temp.raw_contract('stranger-safe')),
        pg_temp.word(25000000000000000000);
 
+-- What goes into the Curvy pool and moves inside it, for the pool dashboard:
+--
+-- The vault's Deposit(address indexed tokenAddress, address indexed to, uint256
+-- amount), a few times a day from a dozen wallets; two in three come through
+-- the shield router, whose RouterShield(address indexed from, address indexed
+-- aggregator, uint256 indexed tokenId, uint256 amount) names the wallet. Each
+-- deposit creates one note with a public amount, and transfers inside the pool
+-- create two (payment and change) and spend one. The aggregator's
+-- PendingNotes, CommittedNotes and CommittedNullifiers carry their ids in
+-- batches of four slots, padded with zeros; a batch is committed an hour after
+-- it is created. Their logs use tx_index 9000 and up, and share a transaction
+-- hash per (block, tx_index), set below.
+INSERT INTO raw_topic (name, topic) VALUES
+  ('deposit', '\x5548c837ab068cf56a2c2479df0882a4922fd203edb7517321831d95078c5f62'),
+  ('router-shield', '\xc29d4404ca2d69a1bbf9b6e5e7bfba0400b84610f9f9c949fcf86cf36f3ccd85'),
+  ('pending-notes', '\x2d84834020367671e6b5f634ebf5417a4f5d59e603661762587eb934f5354608'),
+  ('committed-notes', '\xdaf41408c7a5476a637169cb4a41164da342cc97d109ee66b3d97f2bdd3b0017'),
+  ('committed-nullifiers', '\x5efa8378607d383abea55ef25f3465108cbfa4c1d517c708cf91f9cfafa34832');
+
+-- An id array of four slots: its length word, then the ids, zero-padded.
+CREATE FUNCTION pg_temp.curvy_ids(ids numeric[]) RETURNS bytea LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE
+  out bytea := pg_temp.word(4);
+BEGIN
+  FOR i IN 1..4 LOOP
+    out := out || pg_temp.word(COALESCE(ids[i], 0));
+  END LOOP;
+  RETURN out;
+END
+$$;
+
+-- PendingNotes(uint256[] noteIds, uint256[][2] ephemeralKeys, uint16[] viewTags,
+-- uint256[] tokens, uint256[] amounts, bool[] isPlaintext): six offsets, then
+-- each array. Only the ids and the plaintext flags carry anything here.
+CREATE FUNCTION pg_temp.curvy_pending(ids numeric[], plain boolean) RETURNS bytea LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE
+  id_part bytea := pg_temp.curvy_ids(ids);
+  empty bytea := pg_temp.curvy_ids(ARRAY[]::numeric[]);
+  keys bytea := pg_temp.word(64) || pg_temp.word(64 + octet_length(empty)) || empty || empty;
+  flags numeric[] := ARRAY[]::numeric[];
+  head int := 6 * 32;
+BEGIN
+  FOR i IN 1..array_length(ids, 1) LOOP
+    flags := flags || CASE WHEN plain THEN 1 ELSE 0 END::numeric;
+  END LOOP;
+  RETURN pg_temp.word(head)
+      || pg_temp.word(head + octet_length(id_part))
+      || pg_temp.word(head + octet_length(id_part) + octet_length(keys))
+      || pg_temp.word(head + octet_length(id_part) + octet_length(keys) + octet_length(empty))
+      || pg_temp.word(head + octet_length(id_part) + octet_length(keys) + 2 * octet_length(empty))
+      || pg_temp.word(head + octet_length(id_part) + octet_length(keys) + 3 * octet_length(empty))
+      || id_part || keys || empty || empty || empty || pg_temp.curvy_ids(flags);
+END
+$$;
+
+CREATE TEMP TABLE curvy_batch AS
+SELECT 'deposit' AS kind, d, n,
+       pg_temp.block_at((SELECT now_s FROM demo) - d * 86400 - floor(80000 * pg_temp.r('cd-at' || d || ':' || n))::int) AS block,
+       9000 + n AS tx_index,
+       ARRAY[(d * 100 + n) * 10 + 1]::numeric[] AS ids,
+       round((5 + 95 * pg_temp.r('cd-amount' || d || ':' || n))::numeric) * 1000000000000000000 AS amount,
+       pg_temp.r('cd-router' || d || ':' || n) < 0.66 AS router,
+       1 + floor(12 * pg_temp.r('cd-wallet' || d || ':' || n))::int AS wallet
+FROM generate_series(0, 120) AS d
+CROSS JOIN generate_series(1, 4) AS n
+WHERE pg_temp.r('cd' || d || ':' || n) < 0.6
+UNION ALL
+SELECT 'transfer', d, n,
+       pg_temp.block_at((SELECT now_s FROM demo) - d * 86400 - floor(80000 * pg_temp.r('ct-at' || d || ':' || n))::int),
+       9100 + n,
+       ARRAY[(d * 100 + 50 + n) * 10 + 1, (d * 100 + 50 + n) * 10 + 2]::numeric[],
+       NULL, NULL, NULL
+FROM generate_series(0, 120) AS d
+CROSS JOIN generate_series(1, 6) AS n
+WHERE pg_temp.r('ct' || d || ':' || n) < 0.5;
+
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT block, tx_index, 0, pg_temp.raw_contract('curvy-vault'),
+       pg_temp.raw_topic('deposit') || pg_temp.raw_word(pg_temp.raw_contract('wxhopr-token'))
+         || pg_temp.raw_word(pg_temp.raw_contract('curvy-aggregator')),
+       pg_temp.word(amount)
+FROM curvy_batch WHERE kind = 'deposit';
+
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT block, tx_index, 1, pg_temp.raw_contract('curvy-shield-router'),
+       pg_temp.raw_topic('router-shield') || pg_temp.raw_word(pg_temp.address('curvy-wallet:' || wallet))
+         || pg_temp.raw_word(pg_temp.raw_contract('curvy-aggregator')) || pg_temp.word(1),
+       pg_temp.word(amount)
+FROM curvy_batch WHERE kind = 'deposit' AND router;
+
+-- Most of those wallets are VPN clients' Safes: wallets 1-10 are registered in
+-- the node-safe registry to clients 1-10, so a deposit leads to its client;
+-- wallets 11 and 12 belong to nobody the registry knows.
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT pg_temp.block_at(client.deployed_s) + 1, 0, 0, pg_temp.raw_contract('node-safe-registry'),
+       pg_temp.raw_topic('node-safe')
+         || pg_temp.raw_word(pg_temp.address('curvy-wallet:' || client.c))
+         || pg_temp.raw_word(pg_temp.address('client' || client.c)),
+       '\x'::bytea
+FROM client WHERE client.c BETWEEN 1 AND 10;
+
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT block, tx_index, 2, pg_temp.raw_contract('curvy-aggregator'),
+       pg_temp.raw_topic('pending-notes'),
+       pg_temp.curvy_pending(ids, kind = 'deposit')
+FROM curvy_batch;
+
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT block, tx_index, 3, pg_temp.raw_contract('curvy-aggregator'),
+       pg_temp.raw_topic('committed-nullifiers') || pg_temp.word(d * 100 + n),
+       pg_temp.word(32) || pg_temp.curvy_ids(ARRAY[(d * 100 + n) * 10 + 7]::numeric[])
+FROM curvy_batch WHERE kind = 'transfer';
+
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT block + 720, tx_index + 500, 0, pg_temp.raw_contract('curvy-aggregator'),
+       pg_temp.raw_topic('committed-notes') || pg_temp.word(d * 1000 + tx_index - 9000),
+       pg_temp.word(32) || pg_temp.curvy_ids(ids)
+FROM curvy_batch
+WHERE block + 720 <= (SELECT head FROM demo);
+
 -- The hash of the transaction that emitted each log: one per log here, named
 -- by its id, which is more than a real block holds but all a query needs.
 UPDATE log
 SET transaction_hash = decode(md5(current_setting('demo.seed') || ':tx:' || id)
                               || md5(current_setting('demo.seed') || ':tx2:' || id), 'hex');
+
+-- Except Curvy's: a deposit, its RouterShield and its notes are one transaction.
+UPDATE log AS l
+SET transaction_hash = first.transaction_hash
+FROM log AS first
+WHERE l.tx_index >= 9000 AND l.log_index > 0
+  AND first.block_number = l.block_number AND first.tx_index = l.tx_index
+  AND first.log_index = (SELECT MIN(log_index) FROM log AS same
+                          WHERE same.block_number = l.block_number AND same.tx_index = l.tx_index);
 
 -- Block headers, as blokli-light fills them for the blocks that hold logs. A
 -- block is placed five seconds after the one before it, ending at the moment of

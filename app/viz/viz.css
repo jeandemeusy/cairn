@@ -157,7 +157,7 @@
   justify-content: center;
   min-inline-size: 24px;
   margin-left: 5px;
-  padding: 2px;
+  padding: 0 2px;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -832,8 +832,9 @@
 
 /* Small controls reach a 24px target (40px on a touch screen) through their
    own box, never a pseudo-element, so nothing spills out of a scrolling
-   container or covers a neighbour. */
-.viz-copy,
+   container or covers a neighbour. The copy button is the exception with a
+   mouse: it keeps to the line, so that a row holding an address is as dense
+   as any other, and selecting the value copies it in full as well. */
 .viz-table-sort,
 .viz-legend button {
   min-block-size: 24px;
