@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { badRequest, notFound } from '../api/errors';
 import { recordAudit, type Actor } from '../auth/audit';
 import { appDb, transaction } from '../db/app';
+import { isAcceptedRangeValue } from '../viz/range';
 
 /**
  * Embed tokens: a secret in a link that shows one chart of one dashboard.
@@ -117,7 +118,7 @@ export async function createEmbedToken(
   const embed = await transaction(async (client) => {
     const { rows: shown } = await client.query<{
       id: string;
-      variables: Array<{ name: string }>;
+      variables: Array<{ name: string; type: string; options?: string[] }>;
     }>(
       `SELECT d.id, d.variables FROM dashboards d
         WHERE d.slug = $1 AND d.archived_at IS NULL
@@ -129,10 +130,16 @@ export async function createEmbedToken(
     if (!shown.length) {
       throw notFound(`Dashboard "${input.dashboard}" has no such chart`);
     }
-    const known = new Set(shown[0].variables.map((variable) => variable.name));
-    for (const name of Object.keys(filters)) {
-      if (!known.has(name)) {
+    const known = new Map(shown[0].variables.map((variable) => [variable.name, variable]));
+    for (const [name, value] of Object.entries(filters)) {
+      const variable = known.get(name);
+      if (!variable) {
         throw badRequest(`"${name}" is not a filter of this dashboard`);
+      }
+      // A range the dashboard would refuse (a future or nonexistent day)
+      // would make the link show nothing.
+      if (variable.type === 'range' && !isAcceptedRangeValue(variable, value)) {
+        throw badRequest(`filter "${name}" is not a valid range: ${value}`);
       }
     }
     const { rows } = await client.query<{ id: string }>(
