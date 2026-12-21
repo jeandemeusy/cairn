@@ -572,6 +572,47 @@ describe(
         assert.deepEqual(data.rows, [['9']]);
       });
 
+      it('reads {{result}} twice, and from SQL that starts with WITH', async () => {
+        const steps = [
+          {
+            op: 'filter',
+            column: 'network',
+            operator: '=',
+            value: { literal: 'jura' },
+          },
+          { op: 'sort', by: [{ column: 'source' }] },
+        ];
+        const twice = await preview(
+          {
+            steps,
+            sql: 'SELECT (SELECT count(*) FROM {{result}}) + (SELECT count(*) FROM {{result}}) AS n',
+          },
+          'all',
+        );
+        assert.equal(twice.status, 200, JSON.stringify(twice.data));
+        assert.deepEqual(twice.data.rows, [['504']]);
+        const cte = await preview(
+          {
+            steps,
+            sql: 'WITH s0 AS (SELECT * FROM {{result}}), s1 AS (SELECT * FROM {{result}}) SELECT count(*) FROM s0 JOIN s1 USING (source, destination)',
+          },
+          'all',
+        );
+        assert.equal(cte.status, 200, JSON.stringify(cte.data));
+      });
+
+      it('keeps {{result}} a subquery wherever saved SQL put it', async () => {
+        for (const sql of [
+          'SELECT count(*) FROM ({{result}}) AS r',
+          'SELECT count(*) FROM {{result}}',
+          'SELECT 1 AS n WHERE EXISTS {{result}}',
+          'SELECT count(*) FROM (SELECT 1) AS one CROSS JOIN LATERAL {{result}} AS r',
+        ]) {
+          const { status, data } = await preview({ sql }, 'all');
+          assert.equal(status, 200, `${sql}: ${JSON.stringify(data)}`);
+        }
+      });
+
       it('cannot read anything but results', async () => {
         const { status, data } = await preview({
           sql: 'SELECT username, password_hash FROM users',
@@ -582,7 +623,7 @@ describe(
         assert.equal(write.status, 400);
       });
 
-      it('cannot leave its role for the app\'s and read the app database', async () => {
+      it("cannot leave its role for the app's and read the app database", async () => {
         // The escape that SET ROLE allowed: switch back to the login role,
         // then run a query string under it.
         const { status, data } = await preview({
@@ -636,7 +677,9 @@ describe(
           process.env.APP_CHARTS_DATABASE_URL = own;
           await charts.closeChartsDb();
         }
-        const { status } = await preview({ sql: 'SELECT count(*) FROM {{result}}' });
+        const { status } = await preview({
+          sql: 'SELECT count(*) FROM {{result}}',
+        });
         assert.equal(status, 200);
       });
     });
@@ -753,30 +796,79 @@ describe(
 
       it('shows matching stored input rows for an ungrouped number and refuses stale chart settings', async () => {
         const saved = await body<{ visualization: { updatedAt: string } }>(
-          await routes.visualization.GET(request('GET', `/api/v1/visualizations/${perClient}`), context({ id: perClient })),
+          await routes.visualization.GET(
+            request('GET', `/api/v1/visualizations/${perClient}`),
+            context({ id: perClient }),
+          ),
         );
-        const params = new URLSearchParams({ network: 'jura', 'v.client': CLIENT, chartVersion: saved.visualization.updatedAt });
-        const inputs = await routes.visualizationInputs.GET(request('GET', `/api/v1/visualizations/${perClient}/inputs?${params}`), context({ id: perClient }));
+        const params = new URLSearchParams({
+          network: 'jura',
+          'v.client': CLIENT,
+          chartVersion: saved.visualization.updatedAt,
+        });
+        const inputs = await routes.visualizationInputs.GET(
+          request(
+            'GET',
+            `/api/v1/visualizations/${perClient}/inputs?${params}`,
+          ),
+          context({ id: perClient }),
+        );
         assert.equal(inputs.status, 200, await inputs.clone().text());
-        const inputData = await body<{ supported: boolean; columns: Array<{ name: string }>; rows: unknown[][]; hasMore: boolean }>(inputs);
+        const inputData = await body<{
+          supported: boolean;
+          columns: Array<{ name: string }>;
+          rows: unknown[][];
+          hasMore: boolean;
+        }>(inputs);
         assert.equal(inputData.supported, true);
-        const source = inputData.columns.findIndex((column) => column.name === 'source');
+        const source = inputData.columns.findIndex(
+          (column) => column.name === 'source',
+        );
         assert.ok(source >= 0);
         assert.equal(inputData.rows.length, 9);
         assert.ok(inputData.rows.every((row) => row[source] === CLIENT));
-        const chart = await body<Data>(await routes.visualizationData.GET(request('GET', `/api/v1/visualizations/${perClient}/data?network=jura&v.client=${CLIENT}`), context({ id: perClient })));
+        const chart = await body<Data>(
+          await routes.visualizationData.GET(
+            request(
+              'GET',
+              `/api/v1/visualizations/${perClient}/data?network=jura&v.client=${CLIENT}`,
+            ),
+            context({ id: perClient }),
+          ),
+        );
         assert.equal(Number(chart.rows[0][0]), inputData.rows.length);
         assert.equal(inputData.hasMore, false);
         params.set('chartVersion', 'outdated');
-        assert.equal((await routes.visualizationInputs.GET(request('GET', `/api/v1/visualizations/${perClient}/inputs?${params}`), context({ id: perClient }))).status, 409);
+        assert.equal(
+          (
+            await routes.visualizationInputs.GET(
+              request(
+                'GET',
+                `/api/v1/visualizations/${perClient}/inputs?${params}`,
+              ),
+              context({ id: perClient }),
+            )
+          ).status,
+          409,
+        );
         const db = await lib.app.appDb();
-        await db.query("UPDATE queries SET visibility = 'private' WHERE slug = 'timed'");
+        await db.query(
+          "UPDATE queries SET visibility = 'private' WHERE slug = 'timed'",
+        );
         try {
           params.set('chartVersion', saved.visualization.updatedAt);
-          const privateResponse = await routes.visualizationInputs.GET(request('GET', `/api/v1/visualizations/${perClient}/inputs?${params}`), context({ id: perClient }));
+          const privateResponse = await routes.visualizationInputs.GET(
+            request(
+              'GET',
+              `/api/v1/visualizations/${perClient}/inputs?${params}`,
+            ),
+            context({ id: perClient }),
+          );
           assert.equal(privateResponse.status, 404);
         } finally {
-          await db.query("UPDATE queries SET visibility = 'public' WHERE slug = 'timed'");
+          await db.query(
+            "UPDATE queries SET visibility = 'public' WHERE slug = 'timed'",
+          );
         }
       });
 
@@ -886,14 +978,45 @@ describe(
         const textTile = await routes.widgets.PUT(
           request('PUT', '/api/v1/dashboards/usage/widgets', {
             cookie,
-            body: { widgets: [{ kind: 'text', text: '# Context\n\nHelpful notes.', width: 4, height: 240, options: { textStyle: 'card', layout: { column: 6, row: 2, unit: 'cells', rows: 3 } } }] },
+            body: {
+              widgets: [
+                {
+                  kind: 'text',
+                  text: '# Context\n\nHelpful notes.',
+                  width: 4,
+                  height: 240,
+                  options: {
+                    textStyle: 'card',
+                    layout: { column: 6, row: 2, unit: 'cells', rows: 3 },
+                  },
+                },
+              ],
+            },
           }),
           context({ slug: 'usage' }),
         );
-        assert.equal(textTile.status, 200, JSON.stringify(await textTile.clone().json()));
-        const saved = await body<{ dashboard: { widgets: Array<{ width: number; text: string; options: { textStyle: string; layout: { column: number; rows: number } } }> } }>(textTile);
+        assert.equal(
+          textTile.status,
+          200,
+          JSON.stringify(await textTile.clone().json()),
+        );
+        const saved = await body<{
+          dashboard: {
+            widgets: Array<{
+              width: number;
+              text: string;
+              options: {
+                textStyle: string;
+                layout: { column: number; rows: number };
+              };
+            }>;
+          };
+        }>(textTile);
         assert.equal(saved.dashboard.widgets[0].width, 4);
-        assert.equal(saved.dashboard.widgets[0].text, '# Context\n\nHelpful notes.');
+        assert.equal(
+          saved.dashboard.widgets[0].text,
+          '# Context\n\nHelpful notes.',
+        );
         assert.equal(saved.dashboard.widgets[0].options.textStyle, 'card');
         assert.equal(saved.dashboard.widgets[0].options.layout.column, 6);
         assert.equal(saved.dashboard.widgets[0].options.layout.rows, 3);
@@ -1055,22 +1178,32 @@ describe(
           (
             await body<Shown>(
               await routes.dashboard.GET(
-                request('GET', '/api/v1/dashboards/usage', cookieValue ? { cookie: cookieValue } : {}),
+                request(
+                  'GET',
+                  '/api/v1/dashboards/usage',
+                  cookieValue ? { cookie: cookieValue } : {},
+                ),
                 context({ slug: 'usage' }),
               ),
             )
-          ).dashboard.widgets.find((widget) => widget.visualization?.id === daily)!;
+          ).dashboard.widgets.find(
+            (widget) => widget.visualization?.id === daily,
+          )!;
         const dataOf = async (cookieValue?: string) =>
           body<Read>(
             await routes.dashboardData.GET(
-              request('GET', '/api/v1/dashboards/usage/data', cookieValue ? { cookie: cookieValue } : {}),
+              request(
+                'GET',
+                '/api/v1/dashboards/usage/data',
+                cookieValue ? { cookie: cookieValue } : {},
+              ),
               context({ slug: 'usage' }),
             ),
           );
 
         for (const hide of [
           "UPDATE queries SET visibility = 'private' WHERE slug = 'timed'",
-          'UPDATE queries SET archived_at = now() WHERE slug = \'timed\'',
+          "UPDATE queries SET archived_at = now() WHERE slug = 'timed'",
         ]) {
           await db.query(hide);
           try {
@@ -1082,8 +1215,13 @@ describe(
             assert.deepEqual(tile.visualization?.config.steps, []);
 
             const shown = await dataOf();
-            const index = shown.widgets.findIndex((entry) => entry.state === 'private');
-            assert.ok(index >= 0, JSON.stringify(shown.widgets.map((entry) => entry.state)));
+            const index = shown.widgets.findIndex(
+              (entry) => entry.state === 'private',
+            );
+            assert.ok(
+              index >= 0,
+              JSON.stringify(shown.widgets.map((entry) => entry.state)),
+            );
             assert.equal(shown.widgets[index].data, undefined);
 
             const status = await body<{ queries: Array<{ query: string }> }>(
@@ -1102,7 +1240,11 @@ describe(
 
             // Editors still see it all.
             assert.equal((await tileOf(cookie)).visualization?.query, 'timed');
-            assert.ok((await dataOf(cookie)).widgets.every((entry) => entry.state !== 'private'));
+            assert.ok(
+              (await dataOf(cookie)).widgets.every(
+                (entry) => entry.state !== 'private',
+              ),
+            );
           } finally {
             await db.query(
               "UPDATE queries SET visibility = 'public', archived_at = NULL WHERE slug = 'timed'",
@@ -1124,12 +1266,17 @@ describe(
         );
         assert.ok(rows.length > 0);
         try {
-          const results = await import('../app/api/v1/queries/[slug]/results/route');
+          const results =
+            await import('../app/api/v1/queries/[slug]/results/route');
           const read = async (cookieValue?: string) =>
             JSON.stringify(
               await body(
                 await results.GET(
-                  request('GET', '/api/v1/queries/timed/results?limit=1', cookieValue ? { cookie: cookieValue } : {}),
+                  request(
+                    'GET',
+                    '/api/v1/queries/timed/results?limit=1',
+                    cookieValue ? { cookie: cookieValue } : {},
+                  ),
                   context({ slug: 'timed' }),
                 ),
               ),
@@ -1194,7 +1341,8 @@ describe(
       });
 
       it('answers a page past the last stored row without reading', async () => {
-        const results = await import('../app/api/v1/queries/[slug]/results/route');
+        const results =
+          await import('../app/api/v1/queries/[slug]/results/route');
         const page = await body<{ rows: unknown[]; columns: unknown[] }>(
           await results.GET(
             request('GET', '/api/v1/queries/timed/results?offset=99000000'),
@@ -1318,7 +1466,12 @@ describe(
           undefined,
         );
         assert.equal(created.status, 201);
-        const awkward = ['a "quoted" {brace}, comma', 'back\\slash', 'ünï 🚀', ''];
+        const awkward = [
+          'a "quoted" {brace}, comma',
+          'back\\slash',
+          'ünï 🚀',
+          '',
+        ];
         const sent = Array.from({ length: 40 }, (_, index) =>
           index % 5 === 4
             ? {
@@ -1366,7 +1519,11 @@ describe(
           assert.equal(widget.kind, expected.kind, `kind at ${index}`);
           assert.equal(widget.width, expected.width, `width at ${index}`);
           assert.equal(widget.height, expected.height, `height at ${index}`);
-          assert.deepEqual(widget.options, expected.options, `options at ${index}`);
+          assert.deepEqual(
+            widget.options,
+            expected.options,
+            `options at ${index}`,
+          );
           if (expected.kind === 'text') {
             assert.equal(widget.text, expected.text, `text at ${index}`);
             assert.equal(widget.visualization, null);

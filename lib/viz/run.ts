@@ -90,9 +90,13 @@ async function startComputing(): Promise<void> {
     return;
   }
   if (computing.waiting.length >= chartSetting('CAIRN_CHART_QUEUE', 32)) {
-    throw new HttpError(429, 'Too many charts are being drawn; try again shortly.', {
-      headers: { 'retry-after': '5' },
-    });
+    throw new HttpError(
+      429,
+      'Too many charts are being drawn; try again shortly.',
+      {
+        headers: { 'retry-after': '5' },
+      },
+    );
   }
   // The slot is handed over by the run that ends, not counted again here.
   await new Promise<void>((resolve) => computing.waiting.push(resolve));
@@ -114,10 +118,7 @@ const TICKET_SLACK_MS = 30_000;
  * `marker` stands where each ticket's parameter goes, numbered once the
  * variables have taken theirs.
  */
-function ticketedRelation(
-  tables: Located['tables'],
-  marker: string,
-): string {
+function ticketedRelation(tables: Located['tables'], marker: string): string {
   const columns = tables[0].columns;
   // A query that names a column `network` itself keeps it.
   const multi = !columns.some((column) => column.name === 'network');
@@ -141,20 +142,24 @@ function ticketedRelation(
 }
 
 /**
- * Expands hand-written visualization SQL: `{{result}}` becomes `relation`
- * (the stored rows, after the chart's steps), `{{name}}` a variable bound as
- * text. `bound` are the parameters `relation` already uses, numbered first.
- * Like saved queries, positional parameters and a second statement are
- * refused.
+ * Expands hand-written visualization SQL: `{{result}}` becomes a subquery over
+ * `relation` (the stored rows, after the chart's steps), `{{name}}` a variable
+ * bound as text. The relation is written once, as the `with` clause the caller
+ * puts before the statement (empty when the SQL never names `{{result}}`),
+ * however often the SQL reads it. `relation.values` are the parameters it
+ * already uses, numbered first. Like saved queries, positional parameters and
+ * a second statement are refused.
  */
 function expandSql(
   sql: string,
-  relation: string,
+  relation: { sql: string; values: unknown[] },
   vars: Record<string, string | undefined>,
-  bound: unknown[] = [],
-): { text: string; values: unknown[] } {
-  const values: unknown[] = [...bound];
+): { text: string; values: unknown[]; with: string } {
+  const values: unknown[] = [...relation.values];
   const slots = new Map<string, number>();
+  // Random, so SQL cannot already be using it for a CTE of its own.
+  const name = `cairn_result_${randomBytes(8).toString('hex')}`;
+  let used = false;
   let text = '';
   for (const segment of segments(sql)) {
     if (!segment.code) {
@@ -168,13 +173,18 @@ function expandSql(
     }
     text += segment.text.replace(
       /\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/g,
-      (_, name: string) => {
-        if (name === 'result') return `(${relation})`;
-        let slot = slots.get(name);
+      (_, variable: string) => {
+        if (variable === 'result') {
+          used = true;
+          // A subquery, as `{{result}}` has always been, so saved SQL that
+          // writes `IN {{result}}` or `FROM ({{result}})` still parses.
+          return `(SELECT * FROM ${name})`;
+        }
+        let slot = slots.get(variable);
         if (slot === undefined) {
-          values.push(vars[name] ?? null);
+          values.push(vars[variable] ?? null);
           slot = values.length;
-          slots.set(name, slot);
+          slots.set(variable, slot);
         }
         return `$${slot}::text`;
       },
@@ -198,7 +208,11 @@ function expandSql(
       'Unrecognized placeholder; use {{result}} or {{variable}}',
     );
   }
-  return { text: trimmed, values };
+  return {
+    text: trimmed,
+    values,
+    with: used ? `WITH ${name} AS (\n${relation.sql}\n)\n` : '',
+  };
 }
 
 export async function runVisualization(options: {
@@ -223,8 +237,7 @@ export async function runVisualization(options: {
   // Refused up front, with the reason, when charts have no safe role. Steps
   // run on that role too whenever one is configured; only a deployment
   // without APP_CHARTS_DATABASE_URL runs them on the app's connection.
-  const charts =
-    config.sql || chartsConfigured() ? await chartsDb() : null;
+  const charts = config.sql || chartsConfigured() ? await chartsDb() : null;
   const db = await appDb();
   const multi = targets.length > 1;
 
@@ -252,7 +265,11 @@ export async function runVisualization(options: {
     });
     const hit = cache.get(key);
     if (hit && isFresh(hit.at)) {
-      return { ...hit.data, queryVersion: query.current?.version ?? null, networks: located.networks };
+      return {
+        ...hit.data,
+        queryVersion: query.current?.version ?? null,
+        networks: located.networks,
+      };
     }
 
     let text: string;
@@ -261,6 +278,7 @@ export async function runVisualization(options: {
     const tickets: string[] = [];
     const ticketed: string[] = [];
     const marker = `cairn_ticket_${randomBytes(8).toString('hex')}_`;
+    const stored = ticketedRelation(located.tables, marker);
     // A ticket for each table the SQL reads; none when it never names
     // {{result}}, since an unused parameter is an error.
     const issue = () => {
@@ -276,43 +294,40 @@ export async function runVisualization(options: {
     };
     if (config.sql) {
       // Steps run first, so `{{result}}` is the rows they leave: a range
-      // step windows a SQL chart the way it windows any other.
-      const stepped = config.steps.length
+      // step windows a SQL chart the way it windows any other. Their final
+      // sort is dropped: the SQL reads the rows as a relation.
+      const { sql: relationSql, values: relationValues } = config.steps.length
         ? buildSql(
-            {
-              sql: ticketedRelation(located.tables, marker),
-              columns: relation.columns,
-            },
+            { sql: stored, columns: relation.columns },
             config.steps,
             vars,
-            { uncapped: true },
           )
-        : null;
-      ({ text, values } = expandSql(
+        : { sql: stored, values: [] };
+      const expanded = expandSql(
         config.sql,
-        stepped?.sql ?? ticketedRelation(located.tables, marker),
+        { sql: relationSql, values: relationValues },
         vars,
-        stepped?.values,
-      ));
+      );
+      ({ text, values } = expanded);
+      text = `${expanded.with}SELECT * FROM (\n${text}\n) AS visualization`;
       issue();
-      text = `SELECT * FROM (\n${text}\n) AS visualization LIMIT ${MAX_ROWS + 1}`;
     } else {
       // On the charts role the stored rows come through a ticket, like
       // hand-written SQL; the role reads no table itself.
       const built = buildSql(
         {
-          sql: charts
-            ? ticketedRelation(located.tables, marker)
-            : relation.sql,
+          sql: charts ? stored : relation.sql,
           columns: relation.columns,
         },
         config.steps,
         vars,
       );
-      ({ sql: text, values } = built);
+      ({ values } = built);
+      text = `${built.sql}${built.orderBy}`;
       declared = built.columns;
       if (charts) issue();
     }
+    text = `${text} LIMIT ${MAX_ROWS + 1}`;
 
     // A slot first, then the tickets: a chart waiting its turn must not let
     // them expire, and one turned away must not leave any behind.

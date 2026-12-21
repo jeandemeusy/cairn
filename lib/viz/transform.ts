@@ -146,7 +146,13 @@ export type Base = {
   columns: Column[];
 };
 
-export type Built = { sql: string; values: unknown[]; columns: Column[] };
+export type Built = {
+  sql: string;
+  values: unknown[];
+  columns: Column[];
+  /** The final sort, to append to `sql` when its rows are drawn in order. */
+  orderBy: string;
+};
 
 export const MAX_ROWS = 50_000;
 const NAME = /^[a-z_][a-z0-9_]{0,62}$/;
@@ -359,15 +365,15 @@ function namesOf(input: unknown, where: string): string[] {
  * Builds the statement for `steps` over `base`.
  *
  * `vars` are the dashboard's variables at render time (range, a selected
- * client, …). They are bound, never interpolated. A statement that a chart's
- * own SQL reads from (`uncapped`) keeps every row; one that is drawn stops
- * just past the most a chart shows.
+ * client, …). They are bound, never interpolated. `sql` keeps every row and
+ * leaves the final sort and the cap to the caller: a statement read as a
+ * relation has no use for the sort, one that is drawn takes `orderBy` and
+ * stops just past the most a chart shows.
  */
 export function buildSql(
   base: Base,
   steps: Step[],
   vars: Record<string, string | undefined>,
-  { uncapped = false }: { uncapped?: boolean } = {},
 ): Built {
   const values: unknown[] = [];
   const bind = (value: unknown, cast: string) => {
@@ -845,8 +851,9 @@ export function buildSql(
   });
 
   return {
-    sql: `WITH ${ctes.join(',\n')}\nSELECT ${all()} FROM ${current}${orderSql()}${uncapped ? '' : ` LIMIT ${MAX_ROWS + 1}`}`,
+    sql: `WITH ${ctes.join(',\n')}\nSELECT ${all()} FROM ${current}`,
     values,
     columns: scope,
+    orderBy: orderSql(),
   };
 }
