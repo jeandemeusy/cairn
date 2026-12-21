@@ -4,7 +4,8 @@
  * inside the plot.
  */
 
-const DAY = 86_400_000;
+import { DAY } from '@/lib/viz/range';
+
 /** Unit sizes in gigabytes, the way `volume` picks GB, MB or KB. */
 const VOLUME_UNITS = [1, 1e-3, 1e-6];
 
@@ -57,21 +58,8 @@ export function axisMax(
   keys: string[],
   stacked: boolean,
 ): number | null {
-  let max = 0;
-  for (const row of rows) {
-    let total = 0;
-    for (const key of keys) {
-      const raw = row[key];
-      const value =
-        raw === null || raw === undefined || raw === '' ? null : Number(raw);
-      if (value === null || !Number.isFinite(value)) continue;
-      if (value < 0) return null;
-      total += value;
-      if (!stacked) max = Math.max(max, value);
-    }
-    if (stacked) max = Math.max(max, total);
-  }
-  return max;
+  const extent = axisExtent(rows, keys, stacked);
+  return extent.min < 0 ? null : extent.max;
 }
 
 /**

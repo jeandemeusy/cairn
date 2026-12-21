@@ -527,7 +527,6 @@ main {
   z-index: 30;
   display: grid;
   gap: 8px;
-  inline-size: 252px;
   max-inline-size: calc(100vw - 32px);
   padding: 10px;
   border: 1px solid var(--line);

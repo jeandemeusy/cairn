@@ -19,7 +19,7 @@ import {
   type Visualization,
 } from './store';
 import { isAcceptedRangeValue } from './range';
-import { normalizeVariableValue } from './variable-value';
+import { MAX_VARIABLE_LENGTH, normalizeVariableValue } from './variable-value';
 
 /**
  * Everything a dashboard shows, in one call: its variables resolved against
@@ -85,7 +85,7 @@ export function resolveVariables(
     if (value === undefined || value === '') value = variable.default;
     if (value !== undefined) {
       if (!isAcceptedRangeValue(variable, value)) value = variable.default;
-      if (variable.type === 'text') value = value?.slice(0, 500);
+      if (variable.type === 'text') value = value?.slice(0, MAX_VARIABLE_LENGTH);
     }
     out[variable.name] = normalizeVariableValue(variable, value);
   }

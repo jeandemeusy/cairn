@@ -1,4 +1,5 @@
 import type { Encoding, Options, SeriesMark } from '@/lib/viz/config';
+import { utcDay } from '@/lib/viz/range';
 import { asText } from '@/lib/viz/text';
 
 import { rampColor, type Palette } from '../chart-theme';
@@ -129,10 +130,10 @@ export function extendToToday(
   const last = times[times.length - 1];
   // Only when the rows come in time order: otherwise the point lands mid-chart.
   if (last !== Math.max(...times)) return null;
-  const nowDay = now.toISOString().slice(0, 10);
+  const nowDay = utcDay(now);
   const closed = rangeEnd !== undefined && rangeEnd < nowDay;
   const today = closed ? rangeEnd : nowDay;
-  if (new Date(last).toISOString().slice(0, 10) >= today) return null;
+  if (utcDay(new Date(last)) >= today) return null;
   const point = {
     x:
       xType === 'date'

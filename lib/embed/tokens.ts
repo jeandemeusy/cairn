@@ -6,6 +6,7 @@ import { badRequest, notFound } from '../api/errors';
 import { recordAudit, type Actor } from '../auth/audit';
 import { appDb, transaction } from '../db/app';
 import { isAcceptedRangeValue } from '../viz/range';
+import { MAX_VARIABLE_LENGTH } from '../viz/variable-value';
 
 /**
  * Embed tokens: a secret in a link that shows one chart of one dashboard.
@@ -44,7 +45,6 @@ export type EmbedToken = {
 
 /** Most filters a link may carry, and the longest value, as a text variable allows. */
 const MAX_FILTERS = 20;
-const MAX_FILTER_LENGTH = 500;
 
 export const hashToken = (token: string) =>
   createHash('sha256').update(token).digest();
@@ -186,9 +186,9 @@ function readFilters(raw: unknown): Record<string, string> {
   }
   const out: Record<string, string> = {};
   for (const [name, value] of entries) {
-    if (typeof value !== 'string' || value.length > MAX_FILTER_LENGTH) {
+    if (typeof value !== 'string' || value.length > MAX_VARIABLE_LENGTH) {
       throw badRequest(
-        `filter "${name}" must be text of at most ${MAX_FILTER_LENGTH} characters`,
+        `filter "${name}" must be text of at most ${MAX_VARIABLE_LENGTH} characters`,
       );
     }
     // An empty value is no filter: it would fall back to the default anyway.

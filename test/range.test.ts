@@ -14,10 +14,12 @@ import {
   isAcceptedRangeValue,
   isTimeRangeOptions,
   parseDateRange,
+  DAY,
+  RELATIVE_UNITS,
   parseRange,
   utcDay,
 } from '@/lib/viz/range';
-import { buildSql } from '@/lib/viz/transform';
+import { buildSql, rangeDays, rangeInterval } from '@/lib/viz/transform';
 import { adminUrl, createTestDatabases } from './support';
 
 const now = new Date('2026-06-15T23:30:00Z');
@@ -242,5 +244,18 @@ describe('range options', () => {
         assert.equal(resolveVariables([range], { range: value }).range, '30d');
       }
     });
+  });
+});
+
+describe('relative units', () => {
+  it('shares one table between the day count and the interval', () => {
+    assert.equal(DAY, 86_400_000);
+    assert.equal(rangeDays('12h'), 0.5);
+    assert.equal(rangeDays('2w'), 14);
+    assert.equal(rangeDays('6m'), 6 * RELATIVE_UNITS.m.days);
+    assert.equal(rangeInterval('7d'), '7 days');
+    assert.equal(rangeInterval('6m'), '6 months');
+    assert.equal(rangeInterval('all'), null);
+    assert.throws(() => rangeInterval('soon'));
   });
 });

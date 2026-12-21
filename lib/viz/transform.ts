@@ -1,6 +1,6 @@
 import { badRequest } from '../api/errors';
 import { STORAGE_TYPE, type ColumnType } from '../query/columns';
-import { parseRange } from './range';
+import { parseRange, RELATIVE_UNITS, type Range } from './range';
 import { asText } from './text';
 
 /**
@@ -171,12 +171,7 @@ export function rangeDays(value: unknown): number | null {
   const range = parseRange(value);
   if (range?.kind === 'absolute') return range.days;
   if (range?.kind !== 'relative') return null;
-  return {
-    h: range.count / 24,
-    d: range.count,
-    w: range.count * 7,
-    m: range.count * 31,
-  }[range.unit];
+  return range.count * RELATIVE_UNITS[range.unit].days;
 }
 
 const COUNT = /^\d{1,15}$/;
@@ -214,14 +209,17 @@ export function niceSize(raw: number): number {
 
 /** Parses a range variable into a PostgreSQL interval, or null for `all`. */
 export function rangeInterval(value: unknown): string | null {
-  const range = parseRange(value);
+  return intervalOf(parseRange(value), value);
+}
+
+/** The interval of an already parsed range; `value` only words the error. */
+function intervalOf(range: Range | null, value: unknown): string | null {
   if (range?.kind === 'all') return null;
   if (range?.kind !== 'relative')
     throw badRequest(
       `Range must look like 7d, 12h, 6m, 2026-01-31..2026-02-15, 2026-01-31.. or all; got ${asText(value)}`,
     );
-  const unit = { h: 'hours', d: 'days', w: 'weeks', m: 'months' }[range.unit];
-  return `${range.count} ${unit}`;
+  return `${range.count} ${RELATIVE_UNITS[range.unit].interval}`;
 }
 
 /** The window functions a step may use; the name is written into the SQL. */
@@ -502,8 +500,9 @@ export function buildSql(
           );
         }
         const selected = step.window ?? vars[step.var ?? 'range'];
-        const absolute = parseRange(selected);
-        if (absolute?.kind === 'absolute') {
+        const parsed = parseRange(selected);
+        if (parsed?.kind === 'absolute') {
+          const absolute = parsed;
           // Whole UTC days, the end day included. Dates are bound, not
           // written into the SQL.
           const from = bind(absolute.from, 'date');
@@ -517,7 +516,7 @@ export function buildSql(
           add(`SELECT * FROM ${current} WHERE ${condition}`, scope);
           return;
         }
-        const interval = rangeInterval(selected);
+        const interval = intervalOf(parsed, selected);
         if (!interval) return;
         const anchor =
           step.anchor === 'now'

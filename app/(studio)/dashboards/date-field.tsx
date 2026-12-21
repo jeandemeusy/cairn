@@ -12,9 +12,14 @@ import {
   formatDay,
   formatMonth,
   isDisabled,
+  monthBounds,
   monthCells,
   partsOf,
 } from '@/lib/viz/calendar';
+
+/** The popover's width, set on it inline, and the room kept beside the viewport. */
+const POPOVER_WIDTH = 252;
+const POPOVER_GUTTER = 16;
 
 /**
  * A UTC day shown as text that opens a month calendar, in place of the
@@ -115,7 +120,7 @@ export function DateField({
           setCursor(clampDay(value || today, min, max));
           const rect = trigger.current?.getBoundingClientRect();
           setAlignEnd(
-            Boolean(rect && rect.left + 268 > window.innerWidth - 16),
+            Boolean(rect && rect.left + POPOVER_WIDTH + POPOVER_GUTTER > window.innerWidth - 16),
           );
           setOpen(true);
         }}
@@ -126,6 +131,7 @@ export function DateField({
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the keys move between the day buttons inside
         <div
           className={`date-pop${alignEnd ? ' align-end' : ''}`}
+          style={{ inlineSize: POPOVER_WIDTH }}
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a popover under its field, not a modal <dialog>
           role="dialog"
           aria-labelledby={titleId}
@@ -160,7 +166,7 @@ export function DateField({
               aria-label="Previous month"
               disabled={
                 min !== undefined &&
-                addMonths(cursor, -1) < min.slice(0, 8) + '01'
+                addMonths(cursor, -1) < monthBounds(min).first
               }
               onClick={() => move(addMonths(cursor, -1))}
             >
@@ -174,7 +180,7 @@ export function DateField({
               aria-label="Next month"
               disabled={
                 max !== undefined &&
-                addMonths(cursor, 1) > max.slice(0, 8) + '31'
+                addMonths(cursor, 1) > monthBounds(max).last
               }
               onClick={() => move(addMonths(cursor, 1))}
             >

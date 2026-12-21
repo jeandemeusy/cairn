@@ -1,3 +1,6 @@
+/** The longest value a text variable keeps. */
+export const MAX_VARIABLE_LENGTH = 500;
+
 /** Keep text variables consistent whether they come from typing, links or views. */
 export function normalizeVariableValue(
   variable: { type: string; lowercase?: boolean } | undefined,

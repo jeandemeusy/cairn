@@ -1,4 +1,6 @@
 import type { Encoding, Options, VisualizationType } from '@/lib/viz/config';
+import { DAY, utcDay } from '@/lib/viz/range';
+
 import type { Column } from './visualization';
 
 /**
@@ -10,7 +12,6 @@ import type { Column } from './visualization';
 
 type Sample = { columns: Column[]; rows: unknown[][] };
 
-const DAY = 86_400_000;
 const WORDS = ['alpha', 'bravo', 'cedar', 'delta', 'ember', 'flint', 'grove'];
 
 /** A fixed pseudo-random number in [0, 1) from a string and an index. */
@@ -49,7 +50,7 @@ function address(seed: string, at: number): string {
 function days(count: number): string[] {
   const today = Math.floor(Date.now() / DAY) * DAY;
   return Array.from({ length: count }, (_, at) =>
-    new Date(today - (count - 1 - at) * DAY).toISOString().slice(0, 10),
+    utcDay(new Date(today - (count - 1 - at) * DAY)),
   );
 }
 
