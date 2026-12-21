@@ -860,7 +860,20 @@ textarea.studio-input {
 
 /* Query list. */
 
+/* Controls that stand in a row share one height: the row sets `--control-h`. */
+.list-controls > :is(.studio-input, .network-switch),
+.workbench-actions > :is(.studio-input, .studio-button, .studio-icon-button),
+.run-times-head :is(.segmented, .studio-button),
+.token-row .studio-input,
+.token-row > .studio-button {
+  box-sizing: border-box;
+  height: var(--control-h);
+  min-height: var(--control-h);
+}
+
 .list-controls {
+  --control-h: 32px;
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -870,12 +883,6 @@ textarea.studio-input {
 
 .list-controls .studio-input {
   max-width: 320px;
-}
-
-.list-controls > :is(.studio-input, .network-switch) {
-  box-sizing: border-box;
-  height: 32px;
-  min-height: 32px;
 }
 
 .list-controls > .studio-input {
@@ -1716,18 +1723,14 @@ button.chip {
 }
 
 .workbench-actions {
+  --control-h: 32px;
+
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
 /* The note field, the save button and the icon button beside it share a height. */
-.workbench-actions > :is(.studio-input, .studio-button, .studio-icon-button) {
-  box-sizing: border-box;
-  height: 32px;
-  min-height: 32px;
-}
-
 .workbench-actions > :is(.studio-input, .studio-button) {
   padding-block: 0;
 }
@@ -7162,6 +7165,8 @@ a.settings-card {
 }
 
 .run-times-head {
+  --control-h: 28px;
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -7173,13 +7178,6 @@ a.settings-card {
 }
 
 /* The window pill and the two buttons beside it stand the same height. */
-.run-times-head .segmented,
-.run-times-head .studio-button {
-  box-sizing: border-box;
-  height: 28px;
-  min-height: 28px;
-}
-
 .run-times-head .studio-button {
   display: inline-flex;
   align-items: center;
@@ -8666,6 +8664,8 @@ a.settings-card {
 }
 
 .token-row {
+  --control-h: 34px;
+
   display: flex;
   align-items: flex-end;
   gap: 12px;
@@ -8685,13 +8685,6 @@ a.settings-card {
 }
 
 /* The two fields and the button stand the same height, on one baseline. */
-.token-row .studio-input,
-.token-row > .studio-button {
-  box-sizing: border-box;
-  height: 34px;
-  min-height: 34px;
-}
-
 .token-row .studio-input {
   padding-block: 0;
 }
