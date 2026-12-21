@@ -1,7 +1,6 @@
-import { limitReader } from '@/lib/api/rate-limit';
 import { badRequest, notFound } from '@/lib/api/errors';
 import {
-  audienceFor,
+  audienceForRead,
   readCache,
   route,
   varsFromSearch,
@@ -24,8 +23,7 @@ type Context = { params: Promise<{ slug: string }> };
  */
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const audience = await audienceFor(request);
-  if (audience === 'public') limitReader(request);
+  const audience = await audienceForRead(request);
   const dashboard = await requireDashboard(slug, audience);
   const url = new URL(request.url);
   const name = url.searchParams.get('name');

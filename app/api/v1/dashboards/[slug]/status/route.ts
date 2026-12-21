@@ -1,5 +1,4 @@
-import { limitReader } from '@/lib/api/rate-limit';
-import { noStore, audienceFor, route, varsFromSearch } from '@/lib/api/handler';
+import { noStore, audienceForRead, route, varsFromSearch } from '@/lib/api/handler';
 import { runStates } from '@/lib/query/results';
 import { dashboardTargets, resolveVariables } from '@/lib/viz/dashboard-data';
 import { readableChart, requireDashboard } from '@/lib/viz/store';
@@ -15,8 +14,7 @@ type Context = { params: Promise<{ slug: string }> };
  */
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const audience = await audienceFor(request);
-  if (audience === 'public') limitReader(request);
+  const audience = await audienceForRead(request);
   const dashboard = await requireDashboard(slug, audience);
   const vars = resolveVariables(
     dashboard.variables,

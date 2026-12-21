@@ -5,6 +5,7 @@ import { inspect } from 'node:util';
 import { audienceOf, type Audience } from '../auth/audience';
 import { canEdit, currentPrincipal, type Principal } from '../auth/session';
 import { json } from '../http';
+import { limitReader, limitUser } from './rate-limit';
 import { HttpError, badRequest } from './errors';
 import { redact } from './redact';
 
@@ -297,6 +298,21 @@ export function readCache(
  */
 export async function audienceFor(request: Request): Promise<Audience> {
   return audienceOf((await optionalMember(request))?.role);
+}
+
+/**
+ * `audienceFor` for the routes that read stored results, with the read rate
+ * limit applied: the public per address, a viewer or anyone acting through an
+ * API token per account. A signed-in editor's session is not counted.
+ */
+export async function audienceForRead(request: Request): Promise<Audience> {
+  const principal = await optionalMember(request);
+  const audience = audienceOf(principal?.role);
+  if (audience === 'public') limitReader(request);
+  else if (principal && (principal.viaToken || principal.role === 'viewer')) {
+    limitUser(request, principal.userId);
+  }
+  return audience;
 }
 
 /** Parameter values from a query string: `?p.start=2026-01-01&p.client=0x…`. */

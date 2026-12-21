@@ -1,5 +1,4 @@
-import { limitReader } from '@/lib/api/rate-limit';
-import { audienceFor, readCache, route } from '@/lib/api/handler';
+import { audienceForRead, readCache, route } from '@/lib/api/handler';
 import { json } from '@/lib/http';
 import { dashboardProvenance } from '@/lib/viz/provenance';
 import { requireDashboard } from '@/lib/viz/store';
@@ -16,8 +15,7 @@ type Context = { params: Promise<{ slug: string }> };
  */
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
-  const audience = await audienceFor(request);
-  if (audience === 'public') limitReader(request);
+  const audience = await audienceForRead(request);
   const dashboard = await requireDashboard(slug, audience);
   return json(
     request,

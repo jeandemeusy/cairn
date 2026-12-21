@@ -1,8 +1,7 @@
 import { seesEverything } from '@/lib/auth/audience';
-import { limitReader } from '@/lib/api/rate-limit';
 import { notFound } from '@/lib/api/errors';
 import {
-  audienceFor,
+  audienceForRead,
   readCache,
   route,
   varsFromSearch,
@@ -22,9 +21,8 @@ type Context = { params: Promise<{ id: string }> };
  */
 export const GET = route(async (request: Request, context: Context) => {
   const { id } = await context.params;
-  const audience = await audienceFor(request);
+  const audience = await audienceForRead(request);
   const editor = seesEverything(audience);
-  if (audience === 'public') limitReader(request);
   const visualization = await getVisualization(id);
   if (!visualization || (!editor && !readableChart(visualization, audience))) {
     throw notFound('No such visualization');

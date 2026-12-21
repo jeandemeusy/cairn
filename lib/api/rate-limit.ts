@@ -12,8 +12,9 @@ import { HttpError } from './errors';
  * keep the app database busy for everyone. Each replica counts on its own, in
  * memory, over a sliding minute: CAIRN_READ_RATE_LIMIT requests per address
  * (300 by default — a dashboard page makes a handful, then polls every 20 s).
- * Signed-in editors are not counted. An address the proxy did not report
- * (see clientIp) is not limited, since every caller would share it.
+ * Signed-in editors are not counted; viewers and API tokens are, per account.
+ * An address the proxy did not report (see clientIp) shares one bucket with
+ * every other such caller.
  */
 
 const WINDOW_MS = 60_000;
@@ -42,9 +43,17 @@ export function markCounted(request: Request): void {
 /** Counts one request from the caller's address; 429 once over budget. */
 export function limitReader(request: Request): void {
   if (counted.has(request)) return;
-  const address = clientIp(request);
-  if (address === 'unknown') return;
-  limitKey(address);
+  // Callers whose address is unknown share one bucket rather than none.
+  limitKey(clientIp(request));
+}
+
+/**
+ * Counts one read by a signed-in viewer, or by any account acting through an
+ * API token, under the account's id (a session editor has no limit).
+ */
+export function limitUser(request: Request, userId: string): void {
+  if (counted.has(request)) return;
+  limitKey(`user:${userId}`);
 }
 
 /**
