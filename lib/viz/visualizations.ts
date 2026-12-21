@@ -95,7 +95,11 @@ export async function listVisualizations(filter: {
     conditions.push(`q.slug = $${values.length}`);
   }
   if (!seesPrivate(filter.audience)) {
-    conditions.push(`q.visibility <> 'private'`);
+    // An unlisted query is for those who have its link: its charts are read
+    // through it, never listed, as listQueries does not list the query.
+    conditions.push(
+      filter.query ? `q.visibility <> 'private'` : `q.visibility = 'public'`,
+    );
   }
   const { rows } = await db.query<VisualizationRow>(
     `${SELECT_VISUALIZATION} WHERE ${conditions.join(' AND ')}
