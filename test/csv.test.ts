@@ -14,6 +14,13 @@ describe('csvCell', () => {
     }
   });
 
+  it('leaves plain numbers alone', () => {
+    for (const number of ['-5', '+1.5', '-1e3', '-.5'])
+      assert.equal(csvCell(number), number);
+    for (const text of ['-1+2', '=1', '@x'])
+      assert.equal(csvCell(text), `'${text}`);
+  });
+
   it('quotes commas, quotes and line breaks and leaves plain text alone', () => {
     assert.equal(csvCell('exit'), 'exit');
     assert.equal(csvCell('a,b'), '"a,b"');
