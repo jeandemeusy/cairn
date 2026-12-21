@@ -185,6 +185,31 @@ describe(
       assert.equal(signedOut.status, 401);
     });
 
+    it('counts a viewer, a viewer session and a token against the read limit, per account', async () => {
+      const limits = await import('../lib/api/rate-limit');
+      process.env.CAIRN_READ_RATE_LIMIT = '3';
+      limits.resetReadLimits();
+      try {
+        const viewerToken = (await issue('viewer')).secret;
+        const editorToken = (await issue('editor')).secret;
+        const read = (init: { bearer?: string; cookie?: string }) =>
+          get('/api/v1/dashboards/open/data', init, routes.data, { slug: 'open' });
+        for (let n = 0; n < 3; n += 1) {
+          assert.equal((await read({ bearer: viewerToken })).status, 200);
+        }
+        assert.equal((await read({ bearer: viewerToken })).status, 429, 'a viewer token is limited');
+        assert.equal((await read({ cookie: cookies.viewer })).status, 429, 'as is the same account by session');
+        assert.equal((await read({ cookie: cookies.editor })).status, 200, 'an editor session is not limited');
+        for (let n = 0; n < 3; n += 1) {
+          assert.equal((await read({ bearer: editorToken })).status, 200);
+        }
+        assert.equal((await read({ bearer: editorToken })).status, 429, 'an editor token is limited');
+      } finally {
+        delete process.env.CAIRN_READ_RATE_LIMIT;
+        limits.resetReadLimits();
+      }
+    });
+
     it('reads what its owner reads, private items included', async () => {
       const { secret } = await issue('viewer');
       for (const path of ['/api/v1/queries/secret', '/api/v1/dashboards/board']) {

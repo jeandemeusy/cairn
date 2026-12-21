@@ -48,7 +48,8 @@ logins from one address, or two hundred from everywhere, in 15 minutes locks
 logins for 15 minutes — except, for the second, from an address that signed in
 successfully in the last day, so an attack cannot lock the editors out.
 
-The address is the one the proxy in front saw: the entry
+The address is the one the proxy in front saw (an IPv6 address counts as its
+/64 and an IPv4-mapped one as IPv4, in the throttle and the rate limits): the entry
 `CAIRN_TRUSTED_PROXIES` places from the right of `X-Forwarded-For` (1 by
 default — one reverse proxy), never what the client wrote further left. Set
 it to the number of proxies the request crosses, or set
@@ -60,10 +61,13 @@ use `CAIRN_CLIENT_IP_HEADER`). The default of 1 trusts the last entry of
 `X-Forwarded-For`, and when nothing sits in front, the client writes that entry:
 it can then pick its own address, which defeats the per-address login throttle
 and the read rate limit, and lets it lock out any address it names. With `0`,
-Cairn reads no address at all and every caller is `unknown`: the read and
-link-accept rate limits skip such callers (they are not limited), and the login
-throttle puts them all in one bucket, so 10 wrong passwords lock every login
-out for a while. A deployment reached directly, or behind a proxy that sets a
+Cairn reads no address at all and every caller is `unknown`: the read rate
+limit and the login throttle put them all in one bucket (the link-accept limit
+skips them), so 10 wrong passwords lock every login out for a while and all
+signed-out readers share one read budget of ten times `CAIRN_READ_RATE_LIMIT`
+(Cairn logs a warning the first time). That budget is a trade-off: one busy
+client can use it up for everyone, which is why such a deployment should name
+the client address instead. A deployment reached directly, or behind a proxy that sets a
 header of its own, should set `CAIRN_CLIENT_IP_HEADER` to that header (or give
 `CAIRN_TRUSTED_PROXIES` the real number of proxies) instead of `0`.
 
@@ -111,8 +115,10 @@ disabling the account, changing its role, an end date or revoking it applies on
 the next one. Disabling an account, a password reset and a new environment
 password for the super admin revoke every token the account held, so taking an
 account back also takes back what was made from it. An account holds at most 25
-active tokens. Token requests to the API are not rate limited, as signed-in sessions are
-not; the MCP endpoint limits them (below). Making and revoking are
+active tokens. Reads through a token, and by a viewer's session, count against the
+`CAIRN_READ_RATE_LIMIT` budget of the account; an editor's session is not
+limited. The budget is per account and per replica, so a shared viewer login
+(a wall display, a team account) counts as one reader. The MCP endpoint limits tokens too (below). Making and revoking are
 audited as `token.create` and `token.revoke`, and the secret is in no log or
 audit entry. A token sits in a header, so keep it out of URLs, shell history and
 shared logs.

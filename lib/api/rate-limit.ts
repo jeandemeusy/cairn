@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { clientIp } from '../auth/session';
+import { addressBucket, clientIp } from '../auth/session';
 import { HttpError } from './errors';
 
 /**
@@ -12,12 +12,15 @@ import { HttpError } from './errors';
  * keep the app database busy for everyone. Each replica counts on its own, in
  * memory, over a sliding minute: CAIRN_READ_RATE_LIMIT requests per address
  * (300 by default — a dashboard page makes a handful, then polls every 20 s).
- * Signed-in editors are not counted. An address the proxy did not report
- * (see clientIp) is not limited, since every caller would share it.
+ * Signed-in editors are not counted; viewers and API tokens are, per account.
+ * An address the proxy did not report (see clientIp) shares one bucket with
+ * every other such caller, with ten times the budget.
  */
 
 const WINDOW_MS = 60_000;
 const MAX_TRACKED = 20_000;
+
+let warnedUnknown = false;
 
 const hits = new Map<string, number[]>();
 
@@ -43,8 +46,27 @@ export function markCounted(request: Request): void {
 export function limitReader(request: Request): void {
   if (counted.has(request)) return;
   const address = clientIp(request);
-  if (address === 'unknown') return;
-  limitKey(address);
+  if (address === 'unknown') {
+    // Every such caller shares this bucket, so it gets ten times the budget.
+    if (!warnedUnknown) {
+      warnedUnknown = true;
+      console.warn(
+        'The client address is unknown (see CAIRN_TRUSTED_PROXIES): all such callers share one read budget.',
+      );
+    }
+    limitKey('unknown', budget() * 10);
+    return;
+  }
+  limitKey(addressBucket(address));
+}
+
+/**
+ * Counts one read by a signed-in viewer, or by any account acting through an
+ * API token, under the account's id (a session editor has no limit).
+ */
+export function limitUser(request: Request, userId: string): void {
+  if (counted.has(request)) return;
+  limitKey(`user:${userId}`);
 }
 
 /**
@@ -78,16 +100,17 @@ export function limitKey(address: string, max = budget()): void {
  *
  * Spending a link hashes a password, which costs the server real CPU and
  * memory, so it gets its own, much smaller budget than a read: 10 per address
- * per minute, enough for someone who mistypes a few times. Like `limitReader`,
+ * per minute, enough for someone who mistypes a few times. Unlike `limitReader`,
  * an address the proxy did not report is not limited.
  */
 export function limitLinkAccept(request: Request): void {
   const address = clientIp(request);
   if (address === 'unknown') return;
-  limitKey(`accept:${address}`, 10);
+  limitKey(`accept:${addressBucket(address)}`, 10);
 }
 
 /** Forgets every count. Tests only. */
 export function resetReadLimits(): void {
   hits.clear();
+  warnedUnknown = false;
 }

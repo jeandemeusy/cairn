@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 
+import { csvCell } from '@/lib/csv';
 import type { Palette } from './chart-theme';
 import { usePalette } from './style';
 
@@ -288,13 +289,7 @@ async function exportFigure(
 /** Serialises rows to CSV. Data panels export their data, not a picture of it. */
 function exportCsv(rows: string[][], title: string) {
   const csv = rows
-    .map((row) =>
-      row
-        .map((cell) =>
-          /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell,
-        )
-        .join(','),
-    )
+    .map((row) => row.map(csvCell).join(','))
     .join('\n');
   save(
     new Blob([csv], { type: 'text/csv;charset=utf-8' }),

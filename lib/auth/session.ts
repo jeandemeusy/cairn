@@ -193,8 +193,8 @@ function tokenHash(token: string): Buffer {
  * default) the caller is the entry that many places from the right; anything
  * further left came from the client. CAIRN_CLIENT_IP_HEADER instead names a
  * header the proxy sets outright (`x-real-ip`, `cf-connecting-ip`). With 0
- * proxies, or a header that is missing, the answer is 'unknown': the rate
- * limits skip it and the login throttle puts all such callers in one bucket.
+ * proxies, or a header that is missing, the answer is 'unknown': the read
+ * limit and the login throttle put all such callers in one bucket.
  */
 export function clientIp(request: Request): string {
   const named = process.env.CAIRN_CLIENT_IP_HEADER?.trim().toLowerCase();
@@ -213,6 +213,51 @@ export function clientIp(request: Request): string {
   }
   // An address, not whatever text a misconfigured proxy passed along.
   return address && /^[0-9a-f.:]{2,45}$/i.test(address) ? address : 'unknown';
+}
+
+/**
+ * The key an address is counted under by the throttles. An IPv4-mapped IPv6
+ * address counts as the IPv4 address, and any other IPv6 address as its /64,
+ * since one subscriber usually holds a whole /64 and could otherwise pick a
+ * fresh address for every attempt. Anything else is returned unchanged.
+ */
+export function addressBucket(address: string): string {
+  if (!address.includes(':')) return address;
+  const lower = address.toLowerCase();
+  const dotted = /^(?:0{0,4}:){2,5}ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(lower);
+  if (dotted) return dotted[1];
+  // A dotted IPv4 tail that is not the mapped form (64:ff9b::1.2.3.4) is two
+  // more groups.
+  const tail4 = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
+  const text = tail4
+    ? `${tail4[1]}${((+tail4[2] << 8) | +tail4[3]).toString(16)}:${((+tail4[4] << 8) | +tail4[5]).toString(16)}`
+    : lower;
+  const halves = text.split('::');
+  if (halves.length > 2) return address;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  let groups: string[];
+  if (halves.length === 2) {
+    const fill = 8 - head.length - tail.length;
+    if (fill < 1) return address;
+    groups = [...head, ...Array<string>(fill).fill('0'), ...tail];
+  } else {
+    groups = head;
+  }
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) {
+    return address;
+  }
+  const words = groups.map((g) => Number.parseInt(g, 16));
+  if (
+    words.slice(0, 5).every((w) => w === 0) &&
+    words[5] === 0xffff
+  ) {
+    return `${words[6] >> 8}.${words[6] & 255}.${words[7] >> 8}.${words[7] & 255}`;
+  }
+  return `${words
+    .slice(0, 4)
+    .map((w) => w.toString(16))
+    .join(':')}::/64`;
 }
 
 /**
@@ -313,7 +358,7 @@ export async function authenticate(
   const username = (credentials.username ?? DEFAULT_USERNAME)
     .trim()
     .toLowerCase();
-  const attempt = await reserveAttempt(ip, username);
+  const attempt = await reserveAttempt(addressBucket(ip), username);
 
   const { rows } = await db.query<{
     id: string;

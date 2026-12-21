@@ -1,8 +1,7 @@
 import { seesEverything } from '@/lib/auth/audience';
-import { limitReader } from '@/lib/api/rate-limit';
 import { HttpError, notFound } from '@/lib/api/errors';
 import { forReader, readerNetworks } from '@/lib/api/reader';
-import { noStore, audienceFor, route, varsFromSearch } from '@/lib/api/handler';
+import { noStore, audienceForRead, route, varsFromSearch } from '@/lib/api/handler';
 import { getQuery } from '@/lib/query/store';
 import { targetNetworks } from '@/lib/query/networks';
 import { locateResults } from '@/lib/query/results';
@@ -13,9 +12,8 @@ import { valueInputs } from '@/lib/viz/value-inputs';
 type Context = { params: Promise<{ id: string }> };
 export const GET = route(async (request: Request, context: Context) => {
   const { id } = await context.params;
-  const audience = await audienceFor(request);
+  const audience = await audienceForRead(request);
   const editor = seesEverything(audience);
-  if (audience === 'public') limitReader(request);
   const chart = await getVisualization(id);
   if (!chart || (!editor && !readableChart(chart, audience)))
     throw notFound('No such visualization');
