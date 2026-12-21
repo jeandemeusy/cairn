@@ -435,7 +435,8 @@
 }
 
 /* The chart tooltip is the site's: a white box, a 2px edge, an 8px corner and a
-   soft shadow rather than the hard one, with the label bold and values mono. */
+   soft shadow rather than the hard one, with the label bold and values mono.
+   The shadow is NEUBRUTAL_TOOLTIP_SHADOW in app/chart-theme.ts; keep them equal. */
 [data-style='neubrutal'] .viz-tip {
   border: 2px solid var(--ink);
   border-radius: 8px;
