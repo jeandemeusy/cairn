@@ -136,10 +136,10 @@ export async function createEmbedToken(
       if (!variable) {
         throw badRequest(`"${name}" is not a filter of this dashboard`);
       }
-      // A range the dashboard would refuse (a future or nonexistent day)
-      // would make the link show nothing.
-      if (variable.type === 'range' && !isAcceptedRangeValue(variable, value)) {
-        throw badRequest(`filter "${name}" is not a valid range: ${value}`);
+      // A value the dashboard would refuse (outside the options, or a future
+      // or nonexistent day) would make the link show nothing.
+      if (!isAcceptedRangeValue(variable, value)) {
+        throw badRequest(`filter "${name}" is not an accepted value: ${value}`);
       }
     }
     const { rows } = await client.query<{ id: string }>(
