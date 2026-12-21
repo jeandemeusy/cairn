@@ -19,7 +19,7 @@ import {
   prepare,
   runPrepared,
 } from './execute';
-import { rowLimitFor, timeoutFor } from './limits';
+import { limits, rowLimitFor, timeoutFor } from './limits';
 import { runReadOnly, TYPES } from './runner';
 import { planFor } from './stored';
 import { fragmentResolver, type QueryRecord, type QueryVersion } from './store';
@@ -516,7 +516,6 @@ export async function readResult(options: {
   limit: number;
   offset: number;
 }): Promise<ResultPage> {
-  const db = await appDb();
   const multi = options.targets.length > 1;
   for (let attempt = 0; ; attempt += 1) {
     const located = await locateResults(options);
@@ -550,12 +549,20 @@ export async function readResult(options: {
       return page;
     }
     try {
-      const { rows } = await db.query({
-        text: `${relation.sql} LIMIT $1 OFFSET $2`,
-        values: [options.limit, options.offset],
-        rowMode: 'array',
-        // Dates as stored, not shifted into the server's time zone.
-        types: TYPES,
+      // A page deep into a wide result can scan a long while; it gets the
+      // time a preview gets, like any other read on the app database.
+      const rows = await transaction(async (client) => {
+        await client.query(
+          `SET LOCAL statement_timeout = ${limits().previewTimeoutMs}`,
+        );
+        const page = await client.query({
+          text: `${relation.sql} LIMIT $1 OFFSET $2`,
+          values: [options.limit, options.offset],
+          rowMode: 'array',
+          // Dates as stored, not shifted into the server's time zone.
+          types: TYPES,
+        });
+        return page.rows;
       });
       const columns = located.tables[0].columns;
       page.columns = multi
@@ -569,8 +576,14 @@ export async function readResult(options: {
     } catch (error) {
       // 42P01: a swap dropped the table between reading its name and reading
       // it. The new name is already committed, so one retry finds it.
-      if ((error as { code?: string }).code === '42P01' && attempt < 2)
-        continue;
+      const code = (error as { code?: string }).code;
+      if (code === '42P01' && attempt < 2) continue;
+      if (code === '57014') {
+        throw new HttpError(
+          408,
+          'Reading the result took longer than its time limit',
+        );
+      }
       throw error;
     }
   }

@@ -794,6 +794,36 @@ describe(
         assert.match(String(first[1]), /^0x[0-9a-f]{40}$/);
       });
 
+      it('bounds the time of reading a stored result', async () => {
+        const db = await lib.app.appDb();
+        const { rows } = await db.query<{ table_name: string }>(
+          `SELECT r.table_name FROM query_results r
+             JOIN query_versions v ON v.id = r.query_version_id
+             JOIN queries q ON q.id = v.query_id
+            WHERE q.slug = 'client-redemptions' AND r.table_name IS NOT NULL
+            LIMIT 1`,
+        );
+        const { Client } = await import('pg');
+        const locker = new Client({ connectionString: databases.appUrl });
+        await locker.connect();
+        process.env.CAIRN_QUERY_TIMEOUT_MS = '500';
+        try {
+          await locker.query('BEGIN');
+          await locker.query(
+            `LOCK TABLE results."${rows[0].table_name}" IN ACCESS EXCLUSIVE MODE`,
+          );
+          const started = Date.now();
+          const blocked = await results('client-redemptions', '?limit=10');
+          assert.equal(blocked.status, 408);
+          assert.ok(Date.now() - started < 5_000);
+        } finally {
+          delete process.env.CAIRN_QUERY_TIMEOUT_MS;
+          await locker.query('ROLLBACK').catch(() => undefined);
+          await locker.end();
+        }
+        assert.equal((await results('client-redemptions')).status, 200);
+      });
+
       it("keeps no more rows than the query's own cap", async () => {
         const patched = await routes.query.PATCH(
           request('PATCH', '/api/v1/queries/client-redemptions', {
