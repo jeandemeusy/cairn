@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { badRequest, HttpError } from '../api/errors';
 import { actorFor, recordAudit } from '../auth/audit';
 import type { Principal } from '../auth/session';
-import { appDb } from '../db/app';
+import { appDb, withAppTransaction } from '../db/app';
 import {
   createQuery,
   getQuery,
@@ -344,27 +344,41 @@ export async function planInstall(
   };
 }
 
-export async function installBundle(
+export type InstallOptions = {
+  /** Overwrite items from elsewhere and bring back archived ones. */
+  replace?: boolean;
+  /**
+   * Make the queries it creates public, and keep its dashboards' visibility.
+   * Fragments stay private: they are only ever inlined, never run or shown.
+   */
+  publish?: boolean;
+  /** The previewed plan's digest: the bundle must match it. */
+  digest: string;
+  /** Where the bundle comes from (see `planInstall`). */
+  source?: string;
+  /**
+   * Items (`kind:name`, as the plan lists them) to leave as they are here:
+   * only those the plan flags as local edits.
+   */
+  keep?: string[];
+};
+
+/**
+ * Imports a bundle in one transaction: everything it writes, images and the
+ * audit entry included, commits together or not at all.
+ */
+export function installBundle(
   bundle: Bundle,
   principal: Principal,
-  options: {
-    /** Overwrite items from elsewhere and bring back archived ones. */
-    replace?: boolean;
-    /**
-     * Make the queries it creates public, and keep its dashboards' visibility.
-     * Fragments stay private: they are only ever inlined, never run or shown.
-     */
-    publish?: boolean;
-    /** The previewed plan's digest: the bundle must match it. */
-    digest: string;
-    /** Where the bundle comes from (see `planInstall`). */
-    source?: string;
-    /**
-     * Items (`kind:name`, as the plan lists them) to leave as they are here:
-     * only those the plan flags as local edits.
-     */
-    keep?: string[];
-  },
+  options: InstallOptions,
+): Promise<InstallReport> {
+  return withAppTransaction(() => install(bundle, principal, options));
+}
+
+async function install(
+  bundle: Bundle,
+  principal: Principal,
+  options: InstallOptions,
 ): Promise<InstallReport> {
   const plan = await planInstall(bundle, options.source);
   if (!options.digest || options.digest !== plan.digest) {

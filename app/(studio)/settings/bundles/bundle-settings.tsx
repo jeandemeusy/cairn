@@ -54,6 +54,7 @@ type Plan = {
   items: PlanItem[];
   conflicts: number;
   digest: string;
+  sourceChanged?: { before: string; after: string };
 };
 
 const ACTION_LABEL = {
@@ -499,6 +500,13 @@ export function BundleSettings() {
                   </summary>
                   <ul>{same.map(renderItem)}</ul>
                 </details>
+              )}
+              {plan.sourceChanged && (
+                <p className="bundle-replace">
+                  This bundle was imported from {plan.sourceChanged.before}
+                  ; this file comes from {plan.sourceChanged.after}. Replacing
+                  lets it overwrite what the first one created.
+                </p>
               )}
               {plan.conflicts > 0 && (
                 <label className="bundle-replace">

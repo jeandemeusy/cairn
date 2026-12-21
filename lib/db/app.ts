@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool, type PoolClient } from 'pg';
@@ -88,6 +89,8 @@ async function migrate(target: Pool): Promise<void> {
  * briefly unreachable at boot needs.
  */
 export function appDb(): Promise<Pool> {
+  const ambient = ambientClient.getStore();
+  if (ambient) return Promise.resolve(facade(ambient));
   const url = process.env.APP_DATABASE_URL?.trim();
   if (!url) {
     return Promise.reject(
@@ -112,10 +115,74 @@ export function appDb(): Promise<Pool> {
   return ready;
 }
 
+/**
+ * The connection of a running `withAppTransaction`. While one is set, every
+ * `appDb()` and `transaction()` call in the same async flow uses it, so code
+ * written against the pool joins the surrounding transaction.
+ */
+const ambientClient = new AsyncLocalStorage<PoolClient>();
+let savepoints = 0;
+
+/**
+ * What `appDb()` answers inside a `withAppTransaction`: the two Pool methods
+ * the code base uses (`query` and `connect`) on the transaction's client.
+ * `connect` hands out that same client, which stays open until the
+ * transaction ends.
+ */
+function facade(client: PoolClient): Pool {
+  const shared = new Proxy(client, {
+    get: (target, property) => {
+      if (property === 'release') return () => undefined;
+      const value = Reflect.get(target, property, target) as unknown;
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  return {
+    query: (...args: unknown[]) =>
+      (client.query as (...a: unknown[]) => unknown)(...args),
+    connect: () => Promise.resolve(shared),
+  } as unknown as Pool;
+}
+
+/**
+ * Runs `work` in one transaction that everything it calls through `appDb()`
+ * or `transaction()` joins (the latter as a savepoint), so all of it commits
+ * or none of it does. Do not start work on other connections that needs rows
+ * this transaction has written: it would wait for the commit.
+ */
+export async function withAppTransaction<T>(work: () => Promise<T>): Promise<T> {
+  if (ambientClient.getStore()) return work();
+  const client = await (await appDb()).connect();
+  try {
+    await client.query('BEGIN');
+    const result = await ambientClient.run(client, work);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /** Runs `work` in one transaction, rolling back on any error. */
 export async function transaction<T>(
   work: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
+  const ambient = ambientClient.getStore();
+  if (ambient) {
+    const name = `cairn_sp_${(savepoints += 1)}`;
+    await ambient.query(`SAVEPOINT ${name}`);
+    try {
+      const result = await work(ambient);
+      await ambient.query(`RELEASE SAVEPOINT ${name}`);
+      return result;
+    } catch (error) {
+      await ambient.query(`ROLLBACK TO SAVEPOINT ${name}`).catch(() => undefined);
+      throw error;
+    }
+  }
   const client = await (await appDb()).connect();
   try {
     await client.query('BEGIN');

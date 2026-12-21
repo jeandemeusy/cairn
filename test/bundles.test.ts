@@ -1147,6 +1147,70 @@ describe(
         assert.match((await body<{ error: string }>(response)).error, /height/);
       });
 
+      it('leaves nothing behind when an install fails late', async () => {
+        const broken = small('broken', 'k', {
+          queries: [
+            { slug: 'broken-q', title: 'Q', kind: 'query', sql: 'SELECT 1 AS one' },
+            { slug: 'broken-f', title: 'F', kind: 'fragment', sql: 'SELECT 1' },
+          ],
+          charts: [
+            { key: 'k', query: 'broken-q', title: 'C', type: 'table', config: {} },
+            // A fragment has no result to chart: refused once the rest is written.
+            { key: 'f', query: 'broken-f', title: 'F', type: 'table', config: {} },
+          ],
+        });
+        const refused = await install({ bundle: broken });
+        assert.equal(refused.status, 400);
+        const db = await lib.app.appDb();
+        const left = await db.query(
+          `SELECT
+             (SELECT count(*) FROM queries WHERE slug LIKE 'broken-%') AS queries,
+             (SELECT count(*) FROM visualizations WHERE seed_key LIKE 'broken/%') AS charts,
+             (SELECT count(*) FROM bundle_sources WHERE name = 'broken') AS sources,
+             (SELECT count(*) FROM audit_log WHERE target = 'broken') AS audits`,
+        );
+        assert.deepEqual(
+          Object.values(left.rows[0]).map(Number),
+          [0, 0, 0, 0],
+        );
+      });
+
+      it('writes the audit entry with a successful install', async () => {
+        assert.equal((await install({ bundle: small('audited', 'k') })).status, 200);
+        const { rowCount } = await (
+          await lib.app.appDb()
+        ).query(
+          `SELECT 1 FROM audit_log WHERE action = 'bundle.install' AND target = 'audited'`,
+        );
+        assert.equal(rowCount, 1);
+      });
+
+      it('rolls a nested transaction back with the outer one', async () => {
+        const marker = 'nested_test_list';
+        await assert.rejects(
+          lib.app.withAppTransaction(async () => {
+            await lib.app.transaction(async (client) => {
+              await client.query(
+                `INSERT INTO lists (name, type, description) VALUES ($1, 'text', '')`,
+                [marker],
+              );
+            });
+            // The inner savepoint released; only the outer rollback undoes it.
+            const db = await lib.app.appDb();
+            assert.equal(
+              (await db.query('SELECT 1 FROM lists WHERE name = $1', [marker])).rowCount,
+              1,
+            );
+            throw new Error('abort');
+          }),
+          /abort/,
+        );
+        const { rowCount } = await (
+          await lib.app.appDb()
+        ).query('SELECT 1 FROM lists WHERE name = $1', [marker]);
+        assert.equal(rowCount, 0);
+      });
+
       it('refuses an import without the previewed digest', async () => {
         const response = await post(routes.bundles, '/api/v1/bundles', {
           bundle: small('nodigest', 'k'),
