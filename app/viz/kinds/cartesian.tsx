@@ -244,12 +244,14 @@ export const Cartesian = memo(function Cartesian({
       linear ? toLinear(pivoted?.data ?? NO_POINTS, timeType) : pivoted?.data,
     [linear, pivoted, timeType],
   );
+  const logLeft = log('left');
+  const logRight = log('right');
   const data = useMemoData(
     points ?? NO_POINTS,
     drawn,
     percent,
-    log('left'),
-    log('right'),
+    logLeft,
+    logRight,
   );
   const stacked = Boolean(options.stacked) || percent;
   // Bars side by side at one x: a stack per axis, or one per series.
@@ -276,12 +278,60 @@ export const Cartesian = memo(function Cartesian({
         : null,
     [linear, barCount, data, timeType, xKind, stacked, barStacks],
   );
+  const rightUsed = drawn.some((entry) => entry.axis === 'right');
+  // Round ticks per axis, or null to let the chart library pick: aligned
+  // across both axes when asked, else for each automatic axis that starts at
+  // zero. Scans the data, so it only reruns when its inputs change.
+  const ticks = useMemo(() => {
+    const isLog = (side: 'left' | 'right') =>
+      side === 'left' ? logLeft : logRight;
+    // An axis whose range is left to the chart: not a percent, log or fixed one.
+    const automatic = (side: 'left' | 'right') => {
+      const axis = side === 'left' ? options.yAxis : options.rightAxis;
+      return !(
+        (percent && side === 'left') ||
+        isLog(side) ||
+        axis?.min !== undefined ||
+        axis?.max !== undefined ||
+        axis?.zero === false
+      );
+    };
+    const keysOf = (side: 'left' | 'right') =>
+      drawn
+        .filter((entry) => entry.axis === side)
+        .map((entry) => entry.dataKey);
+    const stackedOn = (side: 'left' | 'right') =>
+      stacked &&
+      drawn.some((entry) => entry.axis === side && entry.mark !== 'line');
+    const volume = (side: 'left' | 'right') =>
+      tickFormatFor(options, side, percent) === 'gigabytes';
+    // Both axes share the zero line when asked and both ranges are automatic.
+    const aligned =
+      options.alignZero &&
+      rightUsed &&
+      drawn.some((entry) => entry.axis === 'left') &&
+      automatic('left') &&
+      automatic('right')
+        ? alignedTicks(
+            (['left', 'right'] as const).map((side) => ({
+              ...axisExtent(data, keysOf(side), stackedOn(side)),
+              volume: volume(side),
+            })),
+          )
+        : null;
+    const forSide = (side: 'left' | 'right') => {
+      if (aligned) return aligned[side === 'left' ? 0 : 1];
+      if (!automatic(side)) return null;
+      const max = axisMax(data, keysOf(side), stackedOn(side));
+      return max === null ? null : niceTicks(max, { volume: volume(side) });
+    };
+    return { left: forSide('left'), right: forSide('right') };
+  }, [options, percent, logLeft, logRight, drawn, stacked, rightUsed, data]);
   if (typeof shaped === 'string')
     return <Missing message={shaped} height={height} />;
   const { xType } = shaped;
   // A stacked area keeps a flat fill: a fade would show the layers through each other.
   const gradient = palette.areaGradient && !stacked;
-  const rightUsed = drawn.some((entry) => entry.axis === 'right');
 
   const xAt = index(columns, encoding.x);
   const select = onSelect
@@ -318,49 +368,9 @@ export const Cartesian = memo(function Cartesian({
     left: options.yAxis?.title ? 8 : 0,
     bottom: options.xAxis?.title ? 14 : 0,
   };
-  // An axis whose range is left to the chart: not a percent, log or fixed one.
-  const automatic = (side: 'left' | 'right') => {
-    const axis = side === 'left' ? options.yAxis : options.rightAxis;
-    return !(
-      (percent && side === 'left') ||
-      log(side) ||
-      axis?.min !== undefined ||
-      axis?.max !== undefined ||
-      axis?.zero === false
-    );
-  };
-  const keysOf = (side: 'left' | 'right') =>
-    drawn.filter((entry) => entry.axis === side).map((entry) => entry.dataKey);
-  const stackedOn = (side: 'left' | 'right') =>
-    stacked &&
-    drawn.some((entry) => entry.axis === side && entry.mark !== 'line');
-  // Both axes share the zero line when asked and both ranges are automatic.
-  const aligned =
-    options.alignZero &&
-    rightUsed &&
-    drawn.some((entry) => entry.axis === 'left') &&
-    automatic('left') &&
-    automatic('right')
-      ? alignedTicks(
-          (['left', 'right'] as const).map((side) => ({
-            ...axisExtent(data, keysOf(side), stackedOn(side)),
-            volume: tickFormat(side) === 'gigabytes',
-          })),
-        )
-      : null;
-  // Round ticks for an automatic axis that starts at zero; otherwise the
-  // chart library picks its own.
-  const ticksFor = (side: 'left' | 'right') => {
-    if (aligned) return aligned[side === 'left' ? 0 : 1];
-    if (!automatic(side)) return null;
-    const max = axisMax(data, keysOf(side), stackedOn(side));
-    return max === null
-      ? null
-      : niceTicks(max, { volume: tickFormat(side) === 'gigabytes' });
-  };
   const yAxis = (side: 'left' | 'right') => {
     const axis = side === 'left' ? options.yAxis : options.rightAxis;
-    const ticks = ticksFor(side);
+    const sideTicks = ticks[side];
     return (
       <YAxis
         yAxisId={side}
@@ -371,11 +381,11 @@ export const Cartesian = memo(function Cartesian({
         width={axis?.title ? 76 : 64}
         scale={log(side) ? 'log' : 'auto'}
         domain={
-          ticks
-            ? [ticks[0], ticks[ticks.length - 1]]
+          sideTicks
+            ? [sideTicks[0], sideTicks[sideTicks.length - 1]]
             : domainOf(axis, percent && side === 'left')
         }
-        ticks={ticks ?? undefined}
+        ticks={sideTicks ?? undefined}
         allowDataOverflow={axis?.min !== undefined || axis?.max !== undefined}
         label={axisLabel(axis?.title, side, palette)}
         tickFormatter={(value: number) => formatValue(value, tickFormat(side))}
