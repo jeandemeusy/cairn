@@ -769,11 +769,11 @@
 }
 
 /* A dashed line's legend key, drawn as it is on the plot. */
-.viz-legend .viz-cue {
+.viz-legend .viz-dash {
   flex: none;
 }
 
-.viz-legend button[aria-pressed='false'] .viz-cue {
+.viz-legend button[aria-pressed='false'] .viz-dash {
   opacity: 0.25;
 }
 
