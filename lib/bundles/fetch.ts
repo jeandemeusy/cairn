@@ -159,14 +159,16 @@ type Answer =
 /** One GET, through guardedLookup, within the size and time limits. */
 function get(url: URL, signal: AbortSignal): Promise<Answer> {
   return new Promise((resolve, reject) => {
-    const fail = (error: unknown) =>
-      reject(
-        (error as { code?: string }).code === 'ECAIRNPRIVATE'
-          ? error
-          : badRequest(
-              `Could not download the bundle: ${(error as Error).message}`,
-            ),
-      );
+    const fail = (error: unknown) => {
+      if ((error as { code?: string }).code === 'ECAIRNPRIVATE') {
+        reject(error);
+        return;
+      }
+      // Socket and TLS errors name addresses and certificates: log them, tell
+      // the caller only that the download failed.
+      console.error('Bundle download failed', error);
+      reject(badRequest('Could not download the bundle'));
+    };
     const outgoing = httpsRequest(
       url,
       {
