@@ -455,6 +455,40 @@ describe(
         assert.deepEqual(mine.filters, { who: 'listed' });
       });
 
+      it('refuses a pinned range the dashboard would not accept', async () => {
+        await dashboard('ranged', 'private', [charts.plain]);
+        const patched = await routes.dashboard.PATCH(
+          request('PATCH', '/api/v1/dashboards/ranged', {
+            cookie: admin,
+            body: {
+              variables: [
+                {
+                  name: 'range',
+                  type: 'range',
+                  label: 'Range',
+                  options: ['7d', 'all'],
+                  default: '7d',
+                },
+              ],
+            },
+          }),
+          context({ slug: 'ranged' }),
+        );
+        assert.equal(patched.status, 200, JSON.stringify(await patched.clone().json()));
+        for (const bad of ['2026-02-30..2026-03-01', '2026-03-05..2026-03-01', '2999-01-01..']) {
+          const made = await make('ranged', {
+            visualization: charts.plain,
+            filters: { range: bad },
+          });
+          assert.equal(made.status, 400, bad);
+        }
+        const ok = await make('ranged', {
+          visualization: charts.plain,
+          filters: { range: '2026-01-01..2026-01-31' },
+        });
+        assert.equal(ok.status, 201);
+      });
+
       it('checks the filters it is given', async () => {
         for (const bad of [
           { who: 3 },

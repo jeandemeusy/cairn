@@ -1,4 +1,4 @@
-import { badRequest } from '../api/errors';
+import { badRequest, HttpError } from '../api/errors';
 import { asText } from './text';
 
 /**
@@ -147,16 +147,21 @@ export function isTimeRangeOptions(options: string[] | undefined): boolean {
 
 /**
  * Whether a value may be used for a variable that lists options: one of the
- * options, or an absolute range on a time range variable.
+ * options, or a valid absolute range on a time range variable. Never throws.
  */
 export function isAcceptedRangeValue(
   variable: { type: string; options?: string[] },
   value: string,
 ): boolean {
   if (!variable.options || variable.options.includes(value)) return true;
-  return (
-    variable.type === 'range' &&
-    isTimeRangeOptions(variable.options) &&
-    parseRange(value)?.kind === 'absolute'
-  );
+  if (variable.type !== 'range' || !isTimeRangeOptions(variable.options))
+    return false;
+  // A range written right but wrong (a future or nonexistent day) is not
+  // accepted, rather than an error: callers fall back or answer for themselves.
+  try {
+    return parseRange(value)?.kind === 'absolute';
+  } catch (error) {
+    if (error instanceof HttpError) return false;
+    throw error;
+  }
 }
