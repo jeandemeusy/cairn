@@ -572,6 +572,19 @@ describe(
         assert.deepEqual(data.rows, [['9']]);
       });
 
+      it('registers one error listener on the charts pool, however many charts run', async () => {
+        const charts = await import('../lib/db/charts');
+        for (let run = 0; run < 3; run += 1) {
+          const { status } = await preview({
+            sql: 'SELECT 1 AS one',
+            steps: [],
+          });
+          assert.equal(status, 200);
+        }
+        const pool = await charts.chartsDb();
+        assert.equal(pool.listenerCount('error'), 1);
+      });
+
       it('runs SQL without {{result}} after steps that bind a value', async () => {
         const steps = [
           {

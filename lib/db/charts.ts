@@ -66,10 +66,12 @@ function poolFor(connectionString: string): Pool {
       idleTimeoutMillis: 30_000,
       application_name: 'cairn-charts',
     });
+    // Once, at creation: this runs on every chart, and a listener per call
+    // would pile up.
+    pool.on('error', (error) => {
+      console.error('Charts pool:', error.message);
+    });
   }
-  pool.on('error', (error) => {
-    console.error('Charts pool:', error.message);
-  });
   return pool;
 }
 
