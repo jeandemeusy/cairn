@@ -25,8 +25,7 @@ import {
   axisExtent,
   axisMax,
   niceTicks,
-  linearBarSize,
-  paddedDomain,
+  linearBarAxis,
 } from '../axis';
 import { pivot, type DrawnSeries } from '../series';
 import {
@@ -105,11 +104,10 @@ const DASH = '6 4';
 
 /** A legend entry's key: its colour, drawn as a dashed line for a dashed one. */
 function LegendSwatch({ entry }: { entry: DrawnSeries }) {
-  if (!(entry.mark === 'line' && entry.dashed))
-    return <i style={{ background: entry.color }} />;
+  if (!entry.dashed) return <i style={{ background: entry.color }} />;
   return (
     <svg
-      className="viz-cue"
+      className="viz-dash"
       width="20"
       height="10"
       viewBox="0 0 20 10"
@@ -253,10 +251,34 @@ export const Cartesian = memo(function Cartesian({
     log('left'),
     log('right'),
   );
+  const stacked = Boolean(options.stacked) || percent;
+  // Bars side by side at one x: a stack per axis, or one per series.
+  const barStacks = useMemo(() => {
+    const byAxis = new Map<string, DrawnSeries[]>();
+    for (const entry of drawn) {
+      if (entry.mark !== 'bar') continue;
+      byAxis.set(entry.axis, [...(byAxis.get(entry.axis) ?? []), entry]);
+    }
+    return byAxis;
+  }, [drawn]);
+  const barCount = drawn.filter((entry) => entry.mark === 'bar').length;
+  const xKind = pivoted?.xType;
+  // The padded domain of a linear axis and the width of its bars.
+  const barAxis = useMemo(
+    () =>
+      linear && barCount
+        ? linearBarAxis(
+            data.map((point) => Number(point.x)),
+            timeType,
+            xKind === 'date',
+            stacked ? barStacks.size : barCount,
+          )
+        : null,
+    [linear, barCount, data, timeType, xKind, stacked, barStacks],
+  );
   if (typeof shaped === 'string')
     return <Missing message={shaped} height={height} />;
   const { xType } = shaped;
-  const stacked = Boolean(options.stacked) || percent;
   // A stacked area keeps a flat fill: a fade would show the layers through each other.
   const gradient = palette.areaGradient && !stacked;
   const rightUsed = drawn.some((entry) => entry.axis === 'right');
@@ -296,7 +318,6 @@ export const Cartesian = memo(function Cartesian({
     left: options.yAxis?.title ? 8 : 0,
     bottom: options.xAxis?.title ? 14 : 0,
   };
-  const bars = drawn.some((entry) => entry.mark === 'bar');
   // An axis whose range is left to the chart: not a percent, log or fixed one.
   const automatic = (side: 'left' | 'right') => {
     const axis = side === 'left' ? options.yAxis : options.rightAxis;
@@ -337,29 +358,6 @@ export const Cartesian = memo(function Cartesian({
       ? null
       : niceTicks(max, { volume: tickFormat(side) === 'gigabytes' });
   };
-  const xDomain =
-    linear && bars
-      ? paddedDomain(
-          data.map((point) => Number(point.x)),
-          timeType,
-          xType === 'date',
-        )
-      : null;
-  // Bars side by side at one x: a stack per axis, or one per series.
-  const barGroups = new Set(
-    drawn
-      .filter((entry) => entry.mark === 'bar')
-      .map((entry) => (stacked ? entry.axis : entry.key)),
-  ).size;
-  const barSize =
-    linear && bars
-      ? linearBarSize(
-          data.map((point) => Number(point.x)),
-          timeType,
-          xType === 'date',
-          barGroups,
-        )
-      : null;
   const yAxis = (side: 'left' | 'right') => {
     const axis = side === 'left' ? options.yAxis : options.rightAxis;
     const ticks = ticksFor(side);
@@ -406,17 +404,17 @@ export const Cartesian = memo(function Cartesian({
     isAnimationActive: false,
   });
   // A stacked bar's own corners stay square; its stack rounds the top layer.
-  const bar = (entry: DrawnSeries) => (
+  const bar = (entry: DrawnSeries, common: ReturnType<typeof commonOf>) => (
     <Bar
       key={entry.key}
-      {...commonOf(entry)}
+      {...common}
       fill={entry.color}
       stroke={palette.barStroke}
       strokeWidth={palette.barStrokeWidth}
       radius={stacked ? 0 : palette.barRadius}
       // On a linear axis a bar is one step wide, so a missing day
       // shows as a gap instead of widening every bar.
-      barSize={barSize ?? undefined}
+      barSize={barAxis?.barSize}
       cursor={select ? 'pointer' : undefined}
       onClick={select ? (point) => select(point as never) : undefined}
     >
@@ -444,7 +442,9 @@ export const Cartesian = memo(function Cartesian({
           dataKey="x"
           type={linear ? 'number' : 'category'}
           scale={linear && timeType ? 'time' : undefined}
-          domain={linear ? (xDomain ?? ['dataMin', 'dataMax']) : undefined}
+          domain={
+            linear ? (barAxis?.domain ?? ['dataMin', 'dataMax']) : undefined
+          }
           axisLine={false}
           tickLine={false}
           tick={palette.axis}
@@ -491,24 +491,22 @@ export const Cartesian = memo(function Cartesian({
           </defs>
         )}
         {drawn.map((entry, index) => {
-          const common = commonOf(entry);
           if (entry.mark === 'bar') {
-            if (!stacked) return bar(entry);
+            if (!stacked) return bar(entry, commonOf(entry));
             // A stack per axis, drawn where its first bar is: it rounds only
             // the top corners of whichever layer ends up on top at each x.
-            const layers = drawn.filter(
-              (other) => other.mark === 'bar' && other.axis === entry.axis,
-            );
+            const layers = barStacks.get(entry.axis) ?? [];
             return layers[0] === entry ? (
               <BarStack
                 key={`stack-${entry.axis}`}
                 stackId={`bar-${entry.axis}`}
                 radius={palette.barRadius}
               >
-                {layers.map(bar)}
+                {layers.map((layer) => bar(layer, commonOf(layer)))}
               </BarStack>
             ) : null;
           }
+          const common = commonOf(entry);
           if (entry.mark === 'area')
             return (
               <Area

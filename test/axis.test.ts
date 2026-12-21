@@ -6,8 +6,7 @@ import {
   axisExtent,
   axisMax,
   niceTicks,
-  linearBarSize,
-  paddedDomain,
+  linearBarAxis,
 } from '../app/viz/axis';
 
 describe('niceTicks', () => {
@@ -115,53 +114,53 @@ describe('alignedTicks', () => {
   });
 });
 
-describe('paddedDomain', () => {
+describe('linearBarAxis', () => {
   const day = 86_400_000;
+  const domain = (xs: number[], temporal: boolean, isDay: boolean) =>
+    linearBarAxis(xs, temporal, isDay, 1)?.domain;
   it('leaves half a day either side of dates', () => {
-    assert.deepEqual(paddedDomain([0, 6 * day], true, true), [
-      -day / 2,
-      6.5 * day,
-    ]);
+    assert.deepEqual(domain([0, 6 * day], true, true), [-day / 2, 6.5 * day]);
   });
   it('uses the smallest gap, a day at most, for timestamps', () => {
-    assert.deepEqual(paddedDomain([0, 3600_000, 10 * day], true, false), [
+    assert.deepEqual(domain([0, 3600_000, 10 * day], true, false), [
       -1_800_000,
       10 * day + 1_800_000,
     ]);
-    assert.deepEqual(paddedDomain([0, 10 * day], true, false), [
+    assert.deepEqual(domain([0, 10 * day], true, false), [
       -day / 2,
       10.5 * day,
     ]);
   });
   it('handles a single point and numbers', () => {
-    assert.deepEqual(paddedDomain([5], false, false), [4.5, 5.5]);
-    assert.deepEqual(paddedDomain([10, 20], false, false), [5, 25]);
-    assert.equal(paddedDomain([], false, false), null);
+    assert.deepEqual(domain([5], false, false), [4.5, 5.5]);
+    assert.deepEqual(domain([10, 20], false, false), [5, 25]);
   });
-});
-
-describe('linearBarSize', () => {
-  const day = 86_400_000;
   it('makes a date bar one day wide, whatever the gaps between points', () => {
     // Dec 12, 16, 18 and 20: nine days on the axis, the smallest gap two.
     const xs = [0, 4 * day, 6 * day, 8 * day];
-    assert.equal(linearBarSize(xs, true, true, 1), '10%');
+    assert.equal(linearBarAxis(xs, true, true, 1)?.barSize, '10%');
   });
   it('splits the step between bars side by side', () => {
-    assert.equal(linearBarSize([0, 8 * day], true, true, 2), '5%');
+    assert.equal(linearBarAxis([0, 8 * day], true, true, 2)?.barSize, '5%');
   });
   it('measures a short axis against a week at least', () => {
-    const size = linearBarSize([0, day], true, true, 1);
+    const size = linearBarAxis([0, day], true, true, 1)?.barSize;
     assert.equal(size, `${Number((90 / 7).toPrecision(6))}%`);
   });
   it('uses the smallest gap for numbers', () => {
     assert.equal(
-      linearBarSize([0, 1, 2, 3, 4, 5, 6, 7, 8], false, false, 1),
+      linearBarAxis([0, 1, 2, 3, 4, 5, 6, 7, 8], false, false, 1)?.barSize,
       '10%',
     );
   });
-  it('has no size without points or bars', () => {
-    assert.equal(linearBarSize([], true, true, 1), null);
-    assert.equal(linearBarSize([0], true, true, 0), null);
+  it('ignores points that are not finite', () => {
+    assert.deepEqual(domain([NaN, 5, Infinity], false, false), [4.5, 5.5]);
+  });
+  it('has no axis without points and no size without bars', () => {
+    assert.equal(linearBarAxis([], true, true, 1), null);
+    assert.deepEqual(linearBarAxis([0], false, false, 0), {
+      domain: [-0.5, 0.5],
+      barSize: undefined,
+    });
   });
 });

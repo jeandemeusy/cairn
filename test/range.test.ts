@@ -176,6 +176,18 @@ describe('range options', () => {
     assert.equal(isAcceptedRangeValue(select, value), false);
   });
 
+  it('does not accept, or throw on, a range that is written wrong', () => {
+    const time = { type: 'range', options: ['7d', 'all'] };
+    for (const value of [
+      '2026-02-30..2026-03-01',
+      '2026-03-05..2026-03-01',
+      '2026-01-01..2999-01-01',
+      '2999-01-01..',
+    ]) {
+      assert.equal(isAcceptedRangeValue(time, value), false, value);
+    }
+  });
+
   describe('when dashboards resolve their variables', () => {
     const saved = {
       DATA_SOURCES: process.env.DATA_SOURCES,
@@ -212,6 +224,23 @@ describe('range options', () => {
       assert.equal(resolved.range, value);
       assert.equal(resolved.blocks, '100000');
       assert.equal(resolved.pick, '7d');
+    });
+
+    it('falls back to the default on a range that is written wrong', () => {
+      const range = {
+        name: 'range',
+        label: 'range',
+        type: 'range',
+        options: ['7d', '30d', 'all'],
+        default: '30d',
+      } as never;
+      for (const value of [
+        '2026-02-30..2026-03-01',
+        '2026-03-05..2026-03-01',
+        '2999-01-01..',
+      ]) {
+        assert.equal(resolveVariables([range], { range: value }).range, '30d');
+      }
     });
   });
 });

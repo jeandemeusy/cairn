@@ -89,15 +89,17 @@ function styleSeries(
   const colors = defaultColors(sorted, palette, options.stableColors);
   return sorted.map((key, at) => {
     const style = options.series?.[key] ?? {};
+    const mark = style.mark ?? fallbackMark;
     return {
       key,
       dataKey: `s:${key}`,
       label: style.label ?? labelOf(key),
       color: style.color ?? colors[at],
       picked: Boolean(style.color),
-      mark: style.mark ?? fallbackMark,
+      mark,
       axis: style.axis ?? 'left',
-      dashed: Boolean(style.dashed),
+      // Only a line can be dashed.
+      dashed: mark === 'line' && Boolean(style.dashed),
       hidden: Boolean(style.hidden),
     };
   });
