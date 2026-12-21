@@ -17,8 +17,10 @@ describes the format.
 - **What it does:** the import first shows, item by item, what it would create,
   update or replace. Everything it creates is marked with the bundle's name, so
   importing a newer file of the same bundle updates what the last one created.
-  A query or dashboard of the same slug that came from elsewhere is a conflict,
-  overwritten only when asked (`replace`). Lists are created empty. What an
+  A query, chart or dashboard that came from elsewhere (a chart is matched by
+  its key, which can name another bundle's chart) is a conflict, overwritten
+  only when asked (`replace`). So is a bundle name already installed from a
+  different source (its URL, or `inline`). Lists are created empty. What an
   earlier file created and the newer one no longer has is archived.
 - **Removing one:** **Remove…** beside an imported bundle lists what it would
   archive, then archives its dashboards, charts and queries. Lists stay, values

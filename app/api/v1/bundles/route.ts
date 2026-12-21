@@ -7,7 +7,7 @@ import {
   route,
 } from '@/lib/api/handler';
 import { installBundle, installedBundles } from '@/lib/bundles/install';
-import { bundleFrom } from '@/lib/bundles/request';
+import { bundleFrom, sourceOf } from '@/lib/bundles/request';
 import { nudgeScheduler } from '@/lib/query/scheduler';
 
 export const dynamic = 'force-dynamic';
@@ -52,6 +52,7 @@ export const POST = route(async (request: Request) => {
     replace: body.replace === true,
     publish: body.publish === true,
     digest: body.digest,
+    source: sourceOf(body),
     keep: body.keep as string[] | undefined,
   });
   nudgeScheduler();
