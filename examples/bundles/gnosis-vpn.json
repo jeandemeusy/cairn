@@ -516,7 +516,22 @@
       "title": "Curvy pool flows",
       "description": "Every deposit into and withdrawal out of the Curvy Vault, with who sent or received it where the chain says.",
       "kind": "query",
-      "sql": "-- Every movement in and out of the Curvy Vault, one row each, in whole tokens:\n-- deposits (public tokens shielded into the pool, curvy-deposits) and\n-- withdrawals (shielded tokens paid out to a public address, curvy-withdrawals).\n--\n--   kind     'deposit' or 'withdrawal'\n--   path     how a deposit came in: 'router' (through the shield router) or\n--            'direct'; NULL for a withdrawal\n--   account  who sent a router deposit, or who received a withdrawal; NULL for a\n--            direct deposit, whose sender the Vault does not log\n--   label    the account as the dashboards show it: an exit's name for its\n--            Safe, else the short address; 'direct deposit' when there is none\n--   node     the node behind the account, for the dashboards that take one:\n--            for a withdrawal, the exit node of the Safe paid (curvy-exits);\n--            for a deposit, the VPN client (vpn-clients) that sent it or that\n--            is registered to the Safe that sent it (node-safe-registry), the\n--            lowest address when a Safe has several; NULL when there is none\n--   token    'wxHOPR', or the address of any other token the Vault holds\n--   signed   the amount, negative for a withdrawal: a running sum of it is what\n--            the pool holds\nWITH exit AS MATERIALIZED (\n  SELECT x.safe, x.node, x.label FROM {{> curvy-exits}} AS x\n),\nclient AS MATERIALIZED (\n  SELECT c.client FROM {{> vpn-clients}} AS c\n),\nclient_safe AS MATERIALIZED (\n  SELECT DISTINCT ON (ns.safe) ns.safe, ns.node\n  FROM {{> node-safe-registry}} AS ns\n  JOIN client ON client.client = ns.node\n  ORDER BY ns.safe, ns.node\n),\nshield AS MATERIALIZED (\n  SELECT r.transaction_hash, r.depositor, r.log_index FROM {{> curvy-router-shields}} AS r\n),\nmovement AS (\n  SELECT\n    d.block, d.time, d.tx_index, d.log_index, d.transaction_hash, d.token, d.amount,\n    'deposit' AS kind,\n    CASE WHEN s.depositor IS NULL THEN 'direct' ELSE 'router' END AS path,\n    s.depositor AS account\n  FROM {{> curvy-deposits}} AS d\n  LEFT JOIN LATERAL (\n    SELECT shield.depositor\n    FROM shield\n    WHERE shield.transaction_hash = d.transaction_hash\n    ORDER BY abs(shield.log_index - d.log_index)\n    LIMIT 1\n  ) AS s ON TRUE\n  UNION ALL\n  SELECT\n    w.block, w.time, w.tx_index, w.log_index, w.transaction_hash, w.token, w.amount,\n    'withdrawal', NULL, w.recipient\n  FROM {{> curvy-withdrawals}} AS w\n)\nSELECT\n  m.time,\n  m.block,\n  m.log_index,\n  m.kind,\n  m.path,\n  {{> hex(m.account)}} AS account,\n  COALESCE(exit.label, {{> short-hex(m.account)}}, 'direct deposit') AS label,\n  {{> hex(behind.node)}} AS node,\n  CASE WHEN m.token = '\\xd4fdec44db9d44b8f2b6d529620f9c0c7066a2c1'::bytea THEN 'wxHOPR' ELSE {{> hex(m.token)}} END AS token,\n  m.amount,\n  CASE WHEN m.kind = 'withdrawal' THEN -m.amount ELSE m.amount END AS signed,\n  {{> hex(m.transaction_hash)}} AS transaction\nFROM movement AS m\nLEFT JOIN exit ON exit.safe = m.account\nLEFT JOIN LATERAL (\n  SELECT CASE\n    WHEN m.kind = 'withdrawal' THEN exit.node\n    WHEN EXISTS (SELECT 1 FROM client WHERE client.client = m.account) THEN m.account\n    ELSE (SELECT cs.node FROM client_safe AS cs WHERE cs.safe = m.account)\n  END AS node\n) AS behind ON TRUE\nORDER BY m.block, m.tx_index, m.log_index",
+      "sql": "-- Every movement in and out of the Curvy Vault, one row each, in whole tokens:\n-- deposits (public tokens shielded into the pool, curvy-deposits) and\n-- withdrawals (shielded tokens paid out to a public address, curvy-withdrawals).\n--\n--   kind     'deposit' or 'withdrawal'\n--   path     how a deposit came in: 'router' (through the shield router) or\n--            'direct'; NULL for a withdrawal\n--   account  who sent a router deposit, or who received a withdrawal; NULL for a\n--            direct deposit, whose sender the Vault does not log\n--   label    the account as the dashboards show it: for a withdrawal, the\n--            exit's name when it paid an exit's Safe; for a deposit from a Safe\n--            several clients share, how many (a Safe pays for its clients, so\n--            an exit's name there would credit the exit); else the short\n--            address, and 'direct deposit' when there is none\n--   node     the node behind the account, for the dashboards that take one:\n--            for a withdrawal, the exit node of the Safe paid (curvy-exits);\n--            for a deposit, the VPN client (vpn-clients) that sent it or that\n--            is registered to the Safe that sent it (node-safe-registry), when\n--            that Safe has no other client: a Safe several clients share pays\n--            for all of them, and the chain does not say which (curvy-client-\n--            deposits gives it to each); NULL when there is none\n--   token    'wxHOPR', or the address of any other token the Vault holds\n--   signed   the amount, negative for a withdrawal: a running sum of it is what\n--            the pool holds\nWITH exit AS MATERIALIZED (\n  SELECT x.safe, x.node, x.label FROM {{> curvy-exits}} AS x\n),\nclient AS MATERIALIZED (\n  SELECT c.client FROM {{> vpn-clients}} AS c\n),\nclient_safe AS MATERIALIZED (\n  SELECT ns.safe, COUNT(*)::integer AS clients, (array_agg(ns.node))[1] AS node\n  FROM {{> node-safe-registry}} AS ns\n  JOIN client ON client.client = ns.node\n  GROUP BY ns.safe\n),\nshield AS MATERIALIZED (\n  SELECT r.transaction_hash, r.depositor, r.log_index FROM {{> curvy-router-shields}} AS r\n),\nmovement AS (\n  SELECT\n    d.block, d.time, d.tx_index, d.log_index, d.transaction_hash, d.token, d.amount,\n    'deposit' AS kind,\n    CASE WHEN s.depositor IS NULL THEN 'direct' ELSE 'router' END AS path,\n    s.depositor AS account\n  FROM {{> curvy-deposits}} AS d\n  LEFT JOIN LATERAL (\n    SELECT shield.depositor\n    FROM shield\n    WHERE shield.transaction_hash = d.transaction_hash\n    ORDER BY abs(shield.log_index - d.log_index)\n    LIMIT 1\n  ) AS s ON TRUE\n  UNION ALL\n  SELECT\n    w.block, w.time, w.tx_index, w.log_index, w.transaction_hash, w.token, w.amount,\n    'withdrawal', NULL, w.recipient\n  FROM {{> curvy-withdrawals}} AS w\n)\nSELECT\n  m.time,\n  m.block,\n  m.log_index,\n  m.kind,\n  m.path,\n  {{> hex(m.account)}} AS account,\n  CASE\n    WHEN m.kind = 'withdrawal' THEN COALESCE(exit.label, {{> short-hex(m.account)}})\n    WHEN cs.clients > 1 THEN {{> short-hex(m.account)}} || ' (' || cs.clients || ' clients)'\n    ELSE COALESCE({{> short-hex(m.account)}}, 'direct deposit')\n  END AS label,\n  {{> hex(behind.node)}} AS node,\n  CASE WHEN m.token = '\\xd4fdec44db9d44b8f2b6d529620f9c0c7066a2c1'::bytea THEN 'wxHOPR' ELSE {{> hex(m.token)}} END AS token,\n  m.amount,\n  CASE WHEN m.kind = 'withdrawal' THEN -m.amount ELSE m.amount END AS signed,\n  {{> hex(m.transaction_hash)}} AS transaction\nFROM movement AS m\nLEFT JOIN exit ON m.kind = 'withdrawal' AND exit.safe = m.account\nLEFT JOIN client_safe AS cs ON m.kind = 'deposit' AND cs.safe = m.account\nLEFT JOIN LATERAL (\n  SELECT CASE\n    WHEN m.kind = 'withdrawal' THEN exit.node\n    WHEN EXISTS (SELECT 1 FROM client WHERE client.client = m.account) THEN m.account\n    WHEN cs.clients = 1 THEN cs.node\n  END AS node\n) AS behind ON TRUE\nORDER BY m.block, m.tx_index, m.log_index",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-client-deposits",
+      "title": "Curvy client deposits",
+      "description": "What each VPN client paid into the Curvy pool, from itself or its Safe, with how many clients share that Safe.",
+      "kind": "query",
+      "sql": "-- What each VPN client (vpn-clients) paid into the Curvy pool: every router\n-- deposit (curvy-deposits with curvy-router-shields) sent by the client itself\n-- or by the Safe it is registered to (node-safe-registry), one row per client\n-- and deposit, in whole tokens.\n--\n-- A Safe several clients share pays for all of them, and the deposit does not\n-- say which one: the router names the Safe, not the node that sent the\n-- transaction. Such a deposit is a row of each of them, with shared_by saying\n-- how many; sums over clients count it that many times.\n--\n--   client     the VPN client\n--   account    who sent the deposit: the client or its Safe\n--   shared_by  the clients registered to that Safe, 1 for the client itself\nWITH client AS MATERIALIZED (\n  SELECT c.client FROM {{> vpn-clients}} AS c\n),\nsafe_client AS MATERIALIZED (\n  SELECT ns.safe, ns.node AS client, COUNT(*) OVER (PARTITION BY ns.safe)::integer AS shared_by\n  FROM {{> node-safe-registry}} AS ns\n  JOIN client ON client.client = ns.node\n),\nshield AS MATERIALIZED (\n  SELECT r.transaction_hash, r.depositor, r.log_index FROM {{> curvy-router-shields}} AS r\n),\ndeposit AS (\n  SELECT d.block, d.time, d.tx_index, d.log_index, d.transaction_hash, d.amount, s.depositor\n  FROM {{> curvy-deposits}} AS d\n  JOIN LATERAL (\n    SELECT shield.depositor\n    FROM shield\n    WHERE shield.transaction_hash = d.transaction_hash\n    ORDER BY abs(shield.log_index - d.log_index)\n    LIMIT 1\n  ) AS s ON TRUE\n),\npayer AS (\n  SELECT dep.*, dep.depositor AS client, 1 AS shared_by\n  FROM deposit AS dep\n  JOIN client ON client.client = dep.depositor\n  UNION ALL\n  SELECT dep.*, sc.client, sc.shared_by\n  FROM deposit AS dep\n  JOIN safe_client AS sc ON sc.safe = dep.depositor\n)\nSELECT\n  {{> hex(p.client)}} AS client,\n  p.time,\n  p.amount,\n  {{> hex(p.depositor)}} AS account,\n  p.shared_by,\n  {{> hex(p.transaction_hash)}} AS transaction\nFROM payer AS p\nORDER BY p.block, p.tx_index, p.log_index, p.client",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -2748,7 +2763,7 @@
     },
     {
       "key": "gnosis-vpn-client/pool-deposited",
-      "query": "curvy-pool-flows",
+      "query": "curvy-client-deposits",
       "title": "Paid into Curvy",
       "description": "",
       "type": "number",
@@ -2757,17 +2772,9 @@
           {
             "op": "filter",
             "value": {
-              "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
-          },
-          {
-            "op": "filter",
-            "value": {
               "var": "client"
             },
-            "column": "node",
+            "column": "client",
             "operator": "="
           },
           {
@@ -2792,7 +2799,7 @@
         ],
         "options": {
           "format": "decimal",
-          "caption": "wxHOPR shielded"
+          "caption": "wxHOPR from it or its Safe"
         },
         "encoding": {
           "y": [
@@ -2803,7 +2810,7 @@
     },
     {
       "key": "gnosis-vpn-client/pool-deposits",
-      "query": "curvy-pool-flows",
+      "query": "curvy-client-deposits",
       "title": "Deposits",
       "description": "",
       "type": "number",
@@ -2812,17 +2819,9 @@
           {
             "op": "filter",
             "value": {
-              "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
-          },
-          {
-            "op": "filter",
-            "value": {
               "var": "client"
             },
-            "column": "node",
+            "column": "client",
             "operator": "="
           },
           {
@@ -2855,7 +2854,7 @@
     },
     {
       "key": "gnosis-vpn-client/pool-last-deposit",
-      "query": "curvy-pool-flows",
+      "query": "curvy-client-deposits",
       "title": "Last deposit",
       "description": "",
       "type": "number",
@@ -2864,17 +2863,9 @@
           {
             "op": "filter",
             "value": {
-              "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
-          },
-          {
-            "op": "filter",
-            "value": {
               "var": "client"
             },
-            "column": "node",
+            "column": "client",
             "operator": "="
           },
           {
@@ -2901,7 +2892,7 @@
     },
     {
       "key": "gnosis-vpn-client/pool-recent",
-      "query": "curvy-pool-flows",
+      "query": "curvy-client-deposits",
       "title": "Deposits into Curvy",
       "description": "",
       "type": "table",
@@ -2910,17 +2901,9 @@
           {
             "op": "filter",
             "value": {
-              "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
-          },
-          {
-            "op": "filter",
-            "value": {
               "var": "client"
             },
-            "column": "node",
+            "column": "client",
             "operator": "="
           },
           {
@@ -2946,16 +2929,19 @@
         "options": {
           "labels": {
             "amount": "wxHOPR",
-            "account": "from"
+            "account": "from",
+            "shared_by": "clients on Safe"
           },
           "columns": [
             "time",
             "amount",
             "account",
+            "shared_by",
             "transaction"
           ],
           "formats": {
-            "amount": "decimal"
+            "amount": "decimal",
+            "shared_by": "number"
           },
           "pageSize": 100,
           "tableColumns": {
@@ -5161,7 +5147,7 @@
           "width": 10,
           "height": 578,
           "options": {
-            "note": "Deposits through the shield router from the client or the Safe it is registered to.",
+            "note": "Deposits through the shield router from the client or its Safe. A Safe several clients share pays for all of them, and the chain does not say for which: its deposits show on each of their dashboards.",
             "layout": {
               "row": 7,
               "rows": 6,
