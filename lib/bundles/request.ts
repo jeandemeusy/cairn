@@ -15,9 +15,24 @@ export async function bundleFrom(
   throw badRequest('Send a bundle, or the URL of one');
 }
 
-/** Where that bundle comes from, to tell a same-named bundle from elsewhere. */
+/**
+ * Where that bundle comes from, to tell a same-named bundle from elsewhere:
+ * its URL without the fragment (`#sha256=` pin included), the credentials and
+ * the query string, which can all carry secrets and are never stored or
+ * shown. A bundle sent as is has no origin to compare: all of those are
+ * `inline`.
+ */
 export function sourceOf(body: Record<string, unknown>): string {
-  return body.bundle === undefined && typeof body.url === 'string'
-    ? body.url.trim()
-    : INLINE_SOURCE;
+  if (body.bundle !== undefined || typeof body.url !== 'string')
+    return INLINE_SOURCE;
+  try {
+    const url = new URL(body.url.trim());
+    url.hash = '';
+    url.username = '';
+    url.password = '';
+    url.search = '';
+    return url.toString();
+  } catch {
+    return INLINE_SOURCE;
+  }
 }

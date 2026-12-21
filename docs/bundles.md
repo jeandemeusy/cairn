@@ -20,7 +20,9 @@ describes the format.
   A query, chart or dashboard that came from elsewhere (a chart is matched by
   its key, which can name another bundle's chart) is a conflict, overwritten
   only when asked (`replace`). So is a bundle name already installed from a
-  different source (its URL, or `inline`). Lists are created empty. What an
+  different URL. The source is the URL without its credentials, query string
+  and fragment; it only tells URL sources apart, since every file sent as is
+  counts as `inline`. Lists are created empty. What an
   earlier file created and the newer one no longer has is archived.
 - **Removing one:** **Remove…** beside an imported bundle lists what it would
   archive, then archives its dashboards, charts and queries. Lists stay, values

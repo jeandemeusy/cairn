@@ -148,6 +148,8 @@ export function BundleSettings() {
   const [revision, setRevision] = useState(0);
   const [url, setUrl] = useState('');
   const [bundle, setBundle] = useState<unknown>(null);
+  /** The URL the previewed bundle was downloaded from, if it was. */
+  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [replace, setReplace] = useState(false);
   const [publish, setPublish] = useState(false);
@@ -218,6 +220,7 @@ export function BundleSettings() {
     setReplace(false);
     setPublish(false);
     setKeep(new Set());
+    setSourceUrl(null);
     try {
       const answer = await api<{ plan: Plan; bundle: unknown }>(
         '/api/v1/bundles/preview',
@@ -225,6 +228,7 @@ export function BundleSettings() {
       );
       setPlan(answer.plan);
       setBundle(answer.bundle);
+      setSourceUrl(body.url ?? null);
     } catch (failure) {
       setError((failure as ApiError).message);
     } finally {
@@ -263,13 +267,22 @@ export function BundleSettings() {
         };
       }>('/api/v1/bundles', {
         method: 'POST',
-        body: { bundle, replace, publish, digest: plan.digest, keep: [...keep] },
+        body: {
+          // A bundle previewed from a URL is installed from it again (the
+          // digest pins the content), so the recorded source stays the URL.
+          ...(sourceUrl ? { url: sourceUrl } : { bundle }),
+          replace,
+          publish,
+          digest: plan.digest,
+          keep: [...keep],
+        },
       });
       setMessage(
         `${plan.title}: ${report.created.length} created, ${report.updated.length} updated, ${report.unchanged.length} unchanged${report.archived.length ? `, ${report.archived.length} archived` : ''}. Its queries are running now; charts fill in as their results are stored.${publish ? '' : ' What it created is private: only editors see it until you change its visibility.'}`,
       );
       setPlan(null);
       setBundle(null);
+      setSourceUrl(null);
       setUrl('');
       setRevision((value) => value + 1);
       dashboardsChanged();
