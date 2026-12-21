@@ -161,42 +161,35 @@ function finiteSorted(xs: number[]): number[] {
   return xs.filter(Number.isFinite).sort((a, b) => a - b);
 }
 
-/**
- * The x domain of a linear axis with room for half a step either side, so a
- * bar centred on the first or last point is not cut in half.
- */
-export function paddedDomain(
-  xs: number[],
-  temporal: boolean,
-  day: boolean,
-): [number, number] | null {
-  const sorted = finiteSorted(xs);
-  if (!sorted.length) return null;
-  const unit = stepOf(sorted, temporal, day);
-  return [sorted[0] - unit / 2, sorted[sorted.length - 1] + unit / 2];
-}
-
 /** The fewest steps a bar's width is measured against, so a short axis does not draw slabs. */
 const MIN_STEPS = 7;
 
 /**
- * The width of each bar on a linear axis, as a percent of the axis: nine
- * tenths of one step, split between the bars drawn side by side. The chart
- * library would otherwise make a bar as wide as the smallest gap between two
- * points, so days missing from the data would widen every bar and hide the gap.
+ * The x domain of a linear axis with room for half a step either side, so a
+ * bar centred on the first or last point is not cut in half, and the width of
+ * each bar: nine tenths of one step, as a percent of the axis, split between
+ * the `groups` bars drawn side by side. The chart library would otherwise make
+ * a bar as wide as the smallest gap between two points, so days missing from
+ * the data would widen every bar and hide the gap. Null without points; no
+ * `barSize` without bars to draw.
  */
-export function linearBarSize(
+export function linearBarAxis(
   xs: number[],
   temporal: boolean,
   day: boolean,
   groups: number,
-): string | null {
+): { domain: [number, number]; barSize: string | undefined } | null {
   const sorted = finiteSorted(xs);
-  if (!sorted.length || groups < 1) return null;
+  if (!sorted.length) return null;
   const unit = stepOf(sorted, temporal, day);
-  const span = Math.max(
-    sorted[sorted.length - 1] - sorted[0] + unit,
-    MIN_STEPS * unit,
-  );
-  return `${Number(((90 * unit) / span / groups).toPrecision(6))}%`;
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  const span = Math.max(last - first + unit, MIN_STEPS * unit);
+  return {
+    domain: [first - unit / 2, last + unit / 2],
+    barSize:
+      groups < 1
+        ? undefined
+        : `${Number(((90 * unit) / span / groups).toPrecision(6))}%`,
+  };
 }

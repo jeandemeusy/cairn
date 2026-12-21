@@ -97,7 +97,8 @@ function styleSeries(
       picked: Boolean(style.color),
       mark: style.mark ?? fallbackMark,
       axis: style.axis ?? 'left',
-      dashed: Boolean(style.dashed),
+      // Only a line can be dashed.
+      dashed: (style.mark ?? fallbackMark) === 'line' && Boolean(style.dashed),
       hidden: Boolean(style.hidden),
     };
   });

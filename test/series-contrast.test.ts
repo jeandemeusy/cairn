@@ -5,9 +5,9 @@ import { paletteOf, rampColor, type Palette } from "../app/chart-theme";
 
 /**
  * Chart marks in the editorial look, light and dark. WCAG 1.4.11 asks 3:1 for
- * graphics against the plot background. Colour alone must not be the only cue
- * between neighbouring series, so each pair of the ramp stops must also sit a
- * minimum OKLab distance apart (0.05, about one just-noticeable step), for
+ * graphics against the plot background. Lines differ by colour, and may be
+ * dashed, so each pair of the ramp stops must also sit a minimum OKLab
+ * distance apart (0.05, about one just-noticeable step), for
  * normal vision and for simulated protanopia and deuteranopia. Twelve hues
  * cannot all stay apart for colour-blind readers, so the colour-blind check
  * covers the six-colour ramp; the categorical roster is checked for normal

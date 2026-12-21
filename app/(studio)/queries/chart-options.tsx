@@ -502,6 +502,8 @@ export function SeriesTable({
     set({ order: keys });
   };
   const picked = series.some((entry) => entry.picked);
+  // Only a line can be dashed.
+  const dashable = (entry: DrawnSeries) => entry.mark === 'line';
   if (!series.length) return null;
   return (
     <section className="opt-panel opt-series">
@@ -641,10 +643,10 @@ export function SeriesTable({
                   <td>
                     <input
                       type="checkbox"
-                      checked={entry.dashed}
-                      disabled={entry.mark !== 'line'}
+                      checked={Boolean(options.series?.[entry.key]?.dashed)}
+                      disabled={!dashable(entry)}
                       title={
-                        entry.mark === 'line'
+                        dashable(entry)
                           ? undefined
                           : 'Only a line can be dashed'
                       }
