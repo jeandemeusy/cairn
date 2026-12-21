@@ -24,6 +24,25 @@ const base = {
   ],
 };
 
+describe('buildSql ordering', () => {
+  const sorted = [
+    { op: 'sort' as const, by: [{ column: 'day', desc: true }] },
+    { op: 'limit' as const, n: 3 },
+  ];
+
+  it('leaves the final sort and the cap to the caller', () => {
+    const built = buildSql(base, sorted, {});
+    assert.match(built.sql, /ORDER BY "day" DESC NULLS LAST LIMIT 3/);
+    assert.doesNotMatch(built.sql, /FROM s\d+ ORDER BY "day" DESC NULLS LAST$/);
+    assert.doesNotMatch(built.sql, /LIMIT 50001/);
+    assert.equal(built.orderBy, ' ORDER BY "day" DESC NULLS LAST');
+  });
+
+  it('has no final sort without a sort step', () => {
+    assert.equal(buildSql(base, [], {}).orderBy, '');
+  });
+});
+
 describe('range and bucket steps', () => {
   it('reads a fixed window over the range variable', () => {
     const built = buildSql(
