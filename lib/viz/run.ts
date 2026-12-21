@@ -150,12 +150,23 @@ function ticketedRelation(tables: Located['tables'], marker: string): string {
  * already uses, numbered first. Like saved queries, positional parameters and
  * a second statement are refused.
  */
+/** `{{name}}` in hand-written visualization SQL. */
+const PLACEHOLDER = /\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/g;
+
 function expandSql(
   sql: string,
   relation: { sql: string; values: unknown[] },
   vars: Record<string, string | undefined>,
 ): { text: string; values: unknown[]; with: string } {
-  const values: unknown[] = [...relation.values];
+  // The relation's parameters only count when its SQL is written out, which
+  // is when the SQL names {{result}}; an unused one would be an error.
+  // Same segments and pattern as the expansion below, so the two never disagree.
+  const usesResult = segments(sql).some(
+    (segment) =>
+      segment.code &&
+      [...segment.text.matchAll(PLACEHOLDER)].some(([, name]) => name === 'result'),
+  );
+  const values: unknown[] = usesResult ? [...relation.values] : [];
   const slots = new Map<string, number>();
   // Random, so SQL cannot already be using it for a CTE of its own.
   const name = `cairn_result_${randomBytes(8).toString('hex')}`;
@@ -172,7 +183,7 @@ function expandSql(
       );
     }
     text += segment.text.replace(
-      /\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/g,
+      PLACEHOLDER,
       (_, variable: string) => {
         if (variable === 'result') {
           used = true;

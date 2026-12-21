@@ -489,6 +489,38 @@ describe(
         assert.equal(ok.status, 201);
       });
 
+      it('refuses a pinned select value outside its options', async () => {
+        await dashboard('picked', 'private', [charts.plain]);
+        const patched = await routes.dashboard.PATCH(
+          request('PATCH', '/api/v1/dashboards/picked', {
+            cookie: admin,
+            body: {
+              variables: [
+                {
+                  name: 'tier',
+                  type: 'select',
+                  label: 'Tier',
+                  options: ['a', 'b'],
+                  default: 'a',
+                },
+              ],
+            },
+          }),
+          context({ slug: 'picked' }),
+        );
+        assert.equal(patched.status, 200, JSON.stringify(await patched.clone().json()));
+        const bad = await make('picked', {
+          visualization: charts.plain,
+          filters: { tier: 'c' },
+        });
+        assert.equal(bad.status, 400);
+        const ok = await make('picked', {
+          visualization: charts.plain,
+          filters: { tier: 'b' },
+        });
+        assert.equal(ok.status, 201);
+      });
+
       it('checks the filters it is given', async () => {
         for (const bad of [
           { who: 3 },
