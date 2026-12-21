@@ -186,6 +186,37 @@ describe(
       );
     });
 
+    it('throttles an IPv6 client by its /64 and an IPv4-mapped one as IPv4', async () => {
+      const failures = async (addresses: string[]) =>
+        (
+          await Promise.all(
+            addresses.map((address) =>
+              signIn(undefined, 'wrong password!!', { ip: address }),
+            ),
+          )
+        ).map((response) => response.status);
+      const spread = Array.from(
+        { length: 14 },
+        (_, n) => `2001:db8:77:1:${n + 1}::${n + 1}`,
+      );
+      const statuses = await failures(spread);
+      assert.equal(statuses.filter((status) => status === 401).length, 10);
+      assert.equal(statuses.filter((status) => status === 429).length, 4);
+      assert.equal(
+        (await signIn(undefined, ENV_PASSWORD, { ip: '2001:db8:77:2::1' })).status,
+        200,
+        'the next /64 is not affected',
+      );
+      const mapped = await failures([
+        ...Array.from({ length: 10 }, () => '203.0.113.210'),
+      ]);
+      assert.ok(mapped.every((status) => status === 401));
+      assert.equal(
+        (await signIn(undefined, 'wrong password!!', { ip: '::ffff:203.0.113.210' })).status,
+        429,
+      );
+    });
+
     it('answers a throttled address without waiting for the global login lock', async () => {
       const address = '203.0.113.201';
       const db = await lib.app.appDb();

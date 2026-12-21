@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { clientIp } from '../auth/session';
+import { addressBucket, clientIp } from '../auth/session';
 import { HttpError } from './errors';
 
 /**
@@ -44,7 +44,7 @@ export function markCounted(request: Request): void {
 export function limitReader(request: Request): void {
   if (counted.has(request)) return;
   // Callers whose address is unknown share one bucket rather than none.
-  limitKey(clientIp(request));
+  limitKey(addressBucket(clientIp(request)));
 }
 
 /**
@@ -93,7 +93,7 @@ export function limitKey(address: string, max = budget()): void {
 export function limitLinkAccept(request: Request): void {
   const address = clientIp(request);
   if (address === 'unknown') return;
-  limitKey(`accept:${address}`, 10);
+  limitKey(`accept:${addressBucket(address)}`, 10);
 }
 
 /** Forgets every count. Tests only. */
