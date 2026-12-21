@@ -3,6 +3,10 @@ name: Refresh Nix hash on Renovate PRs
 # An npm update changes package-lock.json, which changes the fixed-output hash
 # in flake.nix. Renovate cannot run the refresh (the hosted app has no
 # post-upgrade tasks), so this does it and pushes the result to the PR branch.
+#
+# Two jobs, so the script from the PR branch never runs next to the push token:
+# `refresh` runs it with no secret and hands over flake.nix as an artifact, and
+# `push` runs no branch code, checks that only the hash changed and pushes.
 
 on:
   pull_request:
@@ -21,12 +25,12 @@ jobs:
     if: github.event.pull_request.user.login == 'renovate[bot]'
     runs-on: ubuntu-latest
     steps:
-      # The checkout keeps no credentials: the steps after it run scripts from
-      # the PR branch, which must not be able to read a token out of .git/config.
+      # No credentials are kept and no secret is available in this job: the
+      # steps after the checkout run scripts from the PR branch.
       - name: Check out the PR branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
       - name: Install Nix
@@ -34,6 +38,33 @@ jobs:
 
       - name: Refresh npmDepsHash
         run: sh scripts/refresh-npm-deps-hash.sh
+
+      - name: Hand over flake.nix
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flake-nix
+          path: flake.nix
+          if-no-files-found: error
+          retention-days: 1
+
+  push:
+    needs: refresh
+    runs-on: ubuntu-latest
+    steps:
+      # Nothing from the PR branch is executed in this job; it only reads the
+      # one file the first job produced. No credentials are kept by the
+      # checkout, and the push below passes the token on the command line.
+      - name: Check out the PR branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Download the refreshed flake.nix
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: flake-nix
+          path: refreshed
 
       # A push made with the default GITHUB_TOKEN does not start other
       # workflows, so the checks would never run on the refreshed commit.
@@ -44,13 +75,18 @@ jobs:
           PUSH_TOKEN: ${{ secrets.RENOVATE_PUSH_TOKEN }}
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          if git diff --quiet -- flake.nix; then
+          if cmp -s refreshed/flake.nix flake.nix; then
             echo "Hash already up to date."
             exit 0
           fi
-          # The hash script came from the PR branch and could have planted
-          # hooks or config in .git, so neither the commit nor the push reads
-          # them.
+          # The artifact came from a job that ran branch code, so only the
+          # npmDepsHash line may differ from the file in the branch.
+          changed=$(diff flake.nix refreshed/flake.nix | grep -E '^[<>]' || true)
+          if printf '%s\n' "$changed" | grep -Ev '^[<>] +npmDepsHash = "sha256-[A-Za-z0-9+/=]+";$' | grep -q .; then
+            echo "The refreshed flake.nix changes more than npmDepsHash." >&2
+            exit 1
+          fi
+          cp refreshed/flake.nix flake.nix
           git_safe="git -c core.hooksPath=/dev/null"
           $git_safe \
             -c user.name="github-actions[bot]" \
