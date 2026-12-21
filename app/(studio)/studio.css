@@ -4854,9 +4854,11 @@ a.settings-card {
   }
 }
 
-/* Small tiles scroll their contents instead of extending beyond their grid cell. */
+/* Small tiles clip their contents instead of extending beyond their grid cell.
+   Only tables scroll, inside .viz-table: a scrollbar on the card would resize
+   the chart frame and loop (see the chart frame above). */
 .dashboard-cell.is-compact > .chart-card {
-  overflow: auto;
+  overflow: hidden;
 }
 
 .dashboard-cell.is-compact > .chart-card.menu-mode.metric {
