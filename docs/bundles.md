@@ -45,3 +45,9 @@ SQL, and time them with the block timestamps of blokli-light's `block` table
 (a log whose header is not stored yet has no time, so a window leaves it out
 until it arrives); apart from that, only the last indexed block (`chain_info`)
 and the contract list (`log_topic_info`) come from Blokli's own tables.
+
+[`gas-market.json`](../examples/bundles/gas-market.json) is the Gnosis gas
+market: base fee, tip percentiles, block use and transactions, now and per
+hour. It reads the `block_fee` table that blokli-light fills when its fee
+collector is enabled (`[fees]`), one row per block, so it needs a data source
+whose blokli-light runs with it, `gnosis` by default.
