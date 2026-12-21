@@ -188,6 +188,10 @@ stored fragments (`APP_FRAGMENTS_DATABASE_URL`) and the charts role
 `NOINHERIT` membership can be entered with `SET ROLE` or
 `set_config('role', …)`. Both checks are one module (`lib/db/role-audit.ts`).
 
+A run is also bounded in bytes (`CAIRN_RESULT_MAX_BYTES`,
+`CAIRN_STORED_RESULT_MAX_BYTES`, `CAIRN_CHART_MAX_BYTES`), so a few very wide
+rows cannot fill the server's memory or disk.
+
 `BEGIN READ ONLY` does not stop everything. A role may always signal its own
 sessions, so a query can call `pg_terminate_backend` or `pg_cancel_backend` on
 another backend of the same role (another run of Cairn's on that source), and

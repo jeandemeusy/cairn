@@ -42,6 +42,10 @@ import type { BindValue } from './params';
  */
 
 const BATCH_ROWS = 5_000;
+// The first batch is small, to learn how wide the rows are before fetching
+// thousands of them; later batches are sized to about BATCH_BYTES.
+const FIRST_BATCH_ROWS = 50;
+const BATCH_BYTES = 8 * 1024 * 1024;
 const ROLE_CHECK_MS = 5 * 60_000;
 
 function settings() {
@@ -55,6 +59,45 @@ function settings() {
     queue: integer('CAIRN_QUERY_QUEUE', 10),
     allowWritableRole: process.env.CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE === '1',
   };
+}
+
+const MIB = 1024 * 1024;
+
+/**
+ * The most a run may read from the data source: CAIRN_RESULT_MAX_BYTES for a
+ * run whose rows are returned (default 256 MiB), CAIRN_STORED_RESULT_MAX_BYTES
+ * for one stored batch by batch (default 2 GiB). Past it the run is aborted.
+ */
+export function resultByteLimit(stored: boolean): number {
+  const [name, fallback] = stored
+    ? (['CAIRN_STORED_RESULT_MAX_BYTES', 2048 * MIB] as const)
+    : (['CAIRN_RESULT_MAX_BYTES', 256 * MIB] as const);
+  const value = Number.parseInt(process.env[name] ?? '', 10);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/** An approximate size in bytes of the cells of these rows, once decoded. */
+export function estimateBytes(rows: unknown[][]): number {
+  let bytes = 0;
+  for (const row of rows) {
+    for (const cell of row) {
+      if (cell === null || cell === undefined) bytes += 1;
+      else if (typeof cell === 'string') bytes += cell.length;
+      else if (Buffer.isBuffer(cell)) bytes += cell.length;
+      else if (typeof cell === 'object' && !(cell instanceof Date))
+        bytes += JSON.stringify(cell)?.length ?? 8;
+      else bytes += 8;
+    }
+  }
+  return bytes;
+}
+
+/** The error for a result past its byte limit. */
+export function tooLarge(limit: number, name: string): HttpError {
+  return new HttpError(
+    413,
+    `The result is larger than ${Math.round(limit / MIB)} MiB (${name}). Select fewer columns or rows, or aggregate in the query.`,
+  );
 }
 
 /**
@@ -163,6 +206,8 @@ export type RunRequest = {
   values: BindValue[];
   /** Rows beyond this are not fetched; `truncated` says whether any existed. */
   rowLimit: number;
+  /** Bytes past which the run is aborted; the server's limit by default. */
+  maxBytes?: number;
   timeoutMs?: number;
   /**
    * Receives rows in batches instead of collecting them, so a result of
@@ -317,6 +362,9 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
     const rows: unknown[][] = [];
     let rowCount = 0;
     let truncated = false;
+    const maxBytes = request.maxBytes ?? resultByteLimit(Boolean(onBatch));
+    let bytes = 0;
+    let batchRows = FIRST_BATCH_ROWS;
     for (;;) {
       const remaining = timeoutMs - (Date.now() - started);
       if (remaining <= 0)
@@ -324,7 +372,7 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
       // The budget covers the whole run, not each batch: a query that streams
       // slowly cannot outlive it by being fetched in many small pieces.
       await client.query(`SET LOCAL statement_timeout = ${remaining}`);
-      const wanted = Math.min(BATCH_ROWS, rowLimit + 1 - rowCount);
+      const wanted = Math.min(batchRows, rowLimit + 1 - rowCount);
       const batch = await client.query<unknown[]>({
         text: `FETCH FORWARD ${wanted} FROM cairn_cursor`,
         rowMode: 'array',
@@ -340,6 +388,23 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
         fetched = fetched.slice(0, rowLimit - rowCount);
       }
       rowCount += fetched.length;
+      const size = estimateBytes(fetched);
+      bytes += size;
+      if (bytes > maxBytes) {
+        throw tooLarge(
+          maxBytes,
+          onBatch ? 'CAIRN_STORED_RESULT_MAX_BYTES' : 'CAIRN_RESULT_MAX_BYTES',
+        );
+      }
+      if (fetched.length) {
+        batchRows = Math.max(
+          1,
+          Math.min(
+            BATCH_ROWS,
+            Math.floor(BATCH_BYTES / Math.max(1, size / fetched.length)),
+          ),
+        );
+      }
       if (onBatch) {
         if (fetched.length || rowCount === 0) {
           // Wrapped so a failure writing the batch elsewhere is not mistaken

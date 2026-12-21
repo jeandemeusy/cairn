@@ -524,6 +524,29 @@ describe(
         }
       });
 
+      it('aborts a run whose rows are wider than the byte limit', async () => {
+        process.env.CAIRN_RESULT_MAX_BYTES = '1000000';
+        try {
+          const wide = await adhoc(
+            "SELECT repeat('x', 400000) AS big FROM generate_series(1, 20)",
+            { network: 'jura' },
+          );
+          assert.equal(wide.status, 413);
+          assert.match(
+            String((await body(wide)).error),
+            /larger than 1 MiB \(CAIRN_RESULT_MAX_BYTES\)/,
+          );
+          // Narrow rows, even many, are not touched by it.
+          const narrow = await adhoc(
+            'SELECT n FROM generate_series(1, 2000) AS n',
+            { network: 'jura' },
+          );
+          assert.equal(narrow.status, 200);
+        } finally {
+          delete process.env.CAIRN_RESULT_MAX_BYTES;
+        }
+      });
+
       it('refuses a role that can switch to one that writes', async () => {
         const { Client } = await import('pg');
         const admin = new Client({ connectionString: adminUrl! });

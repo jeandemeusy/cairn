@@ -585,6 +585,26 @@ describe(
         assert.equal(pool.listenerCount('error'), 1);
       });
 
+      it('aborts a chart whose rows are wider than the byte limit', async () => {
+        process.env.CAIRN_CHART_MAX_BYTES = '1000000';
+        try {
+          const wide = await preview({
+            sql: "SELECT repeat('x', 400000) AS big FROM generate_series(1, 20)",
+            steps: [],
+          });
+          assert.equal(wide.status, 413, JSON.stringify(wide.data));
+          assert.match(String(wide.data.error), /CAIRN_CHART_MAX_BYTES/);
+          const narrow = await preview({
+            sql: 'SELECT n FROM generate_series(1, 5000) AS n',
+            steps: [],
+          });
+          assert.equal(narrow.status, 200);
+          assert.equal(narrow.data.rows.length, 5000);
+        } finally {
+          delete process.env.CAIRN_CHART_MAX_BYTES;
+        }
+      });
+
       it('runs SQL without {{result}} after steps that bind a value', async () => {
         const steps = [
           {

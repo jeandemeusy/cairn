@@ -2,7 +2,7 @@ import 'server-only';
 
 import { randomBytes } from 'node:crypto';
 
-import type { PoolClient, QueryConfig } from 'pg';
+import type { FieldDef, PoolClient, QueryConfig } from 'pg';
 
 import { HttpError, badRequest } from '../api/errors';
 import { appDb } from '../db/app';
@@ -24,7 +24,7 @@ import {
   type Located,
   type NetworkStatus,
 } from '../query/results';
-import { TYPES } from '../query/runner';
+import { estimateBytes, TYPES, tooLarge } from '../query/runner';
 import { segments } from '../query/scan';
 import type { QueryRecord } from '../query/store';
 import { chartCacheKey, isFresh } from './cache-ttl';
@@ -48,6 +48,13 @@ import { MAX_ROWS, buildSql, type Column } from './transform';
 
 const TIMEOUT_MS = 10_000;
 const CACHE_LIMIT = 500;
+const CHART_BATCH_ROWS = 2_000;
+
+/** CAIRN_CHART_MAX_BYTES: the most a chart's SQL may return; default 32 MiB. */
+function chartByteLimit(): number {
+  const value = Number.parseInt(process.env.CAIRN_CHART_MAX_BYTES ?? '', 10);
+  return Number.isFinite(value) && value > 0 ? value : 32 * 1024 * 1024;
+}
 
 export type VisualizationData = {
   queryVersion: number | null;
@@ -381,23 +388,39 @@ export async function runVisualization(options: {
       // Extended protocol even without values: the simple one would accept a
       // second statement, outside the read-only transaction and its timeout.
       // `queryMode` is honoured by pg but missing from its type definitions.
-      const result = await client.query({
-        text,
+      // Read through a cursor, in batches, so a wide result is cut off at its
+      // byte limit instead of being held whole.
+      await client.query({
+        text: `DECLARE cairn_chart NO SCROLL CURSOR FOR ${text}`,
         values,
-        rowMode: 'array',
-        types: TYPES,
         queryMode: 'extended',
       } as QueryConfig<unknown[]> & { queryMode: 'extended' });
+      const maxBytes = chartByteLimit();
+      let fields: FieldDef[] | null = null;
+      const fetched: unknown[][] = [];
+      let bytes = 0;
+      for (;;) {
+        const batch = await client.query<unknown[]>({
+          text: `FETCH FORWARD ${CHART_BATCH_ROWS} FROM cairn_chart`,
+          rowMode: 'array',
+          types: TYPES,
+        });
+        fields ??= batch.fields;
+        bytes += estimateBytes(batch.rows);
+        if (bytes > maxBytes) {
+          throw tooLarge(maxBytes, 'CAIRN_CHART_MAX_BYTES');
+        }
+        for (const row of batch.rows) fetched.push(row);
+        if (batch.rows.length < CHART_BATCH_ROWS) break;
+      }
       await client.query('COMMIT');
       const columns: Column[] =
         declared ??
-        result.fields.map((field) => ({
+        (fields ?? []).map((field) => ({
           name: field.name,
           type: columnType(field.dataTypeID) as ColumnType,
         }));
-      const rows = (result.rows as unknown[][]).map((row) =>
-        row.map(toJsonValue),
-      );
+      const rows = fetched.map((row) => row.map(toJsonValue));
       const data: VisualizationData = {
         queryVersion: query.current?.version ?? null,
         columns,
