@@ -4,7 +4,7 @@
   "name": "gnosis-vpn",
   "title": "Gnosis VPN",
   "description": "Who uses Gnosis VPN, how much traffic it carries and where, read from the HOPR network’s on-chain ticket redemptions.",
-  "exportedAt": "2026-12-20T17:54:49.649Z",
+  "exportedAt": "2026-12-21T10:03:55.076Z",
   "lists": [],
   "queries": [
     {
@@ -371,11 +371,23 @@
       "timeoutSeconds": null
     },
     {
+      "slug": "exit-channel-flows",
+      "title": "Exit channel flows",
+      "description": "Every ticket redemption on a channel touching an announced node, with the amount it moved, payer and redeemer.",
+      "kind": "fragment",
+      "sql": "-- Every ticket redemption on a channel that touches an announced node, with the\n-- amount it moved: what an exit spends on its outgoing channels, and what it\n-- earns as a relayer on the incoming ones.\n--\n-- A redemption moves the redeemed value out of the channel, so its amount is\n-- the channel's balance before the redemption minus the balance after it.\n-- Every channel event carries the balance after, so the previous event of the\n-- same channel gives the one before. When that previous event is a balance\n-- decrease in the same transaction, it is the redemption's own and the\n-- balance before is the one before it. A redemption in a new epoch follows a\n-- closure and reopening, where the balance restarts, so it is left out.\n--\n-- `source` pays and `destination` redeems: an exit spends when it is the\n-- source and earns when it is the destination. Amounts are in whole tokens,\n-- as in the Curvy withdrawals, so the two can be added up.\n--\n-- Channels are on the HOPR chain and Curvy withdrawals on Curvy's: each has its\n-- own blocks, but both carry the time of the block, so the two line up on it.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nordered AS (\n  SELECT\n    e.source,\n    e.destination,\n    e.event,\n    e.block_number,\n    e.block_time,\n    e.tx_index,\n    e.log_index,\n    e.epoch,\n    e.balance,\n    LAG(e.balance) OVER w AS previous_balance,\n    LAG(e.balance, 2) OVER w AS earlier_balance,\n    LAG(e.event) OVER w AS previous_event,\n    LAG(e.block_number) OVER w AS previous_block,\n    LAG(e.tx_index) OVER w AS previous_tx_index,\n    LAG(e.epoch) OVER w AS previous_epoch\n  FROM {{> channel-events}} AS e\n  WHERE e.source IN (SELECT address FROM node)\n    OR e.destination IN (SELECT address FROM node)\n  WINDOW w AS (\n    PARTITION BY e.channel_id\n    ORDER BY e.block_number, e.tx_index, e.log_index\n  )\n)\nSELECT\n  block_time AS time,\n  {{> hex(source)}} AS source,\n  {{> hex(destination)}} AS destination,\n  ({{> uint256(\n    CASE\n      WHEN previous_event = 'balance-decreased'\n        AND previous_block = block_number\n        AND previous_tx_index = tx_index\n        AND earlier_balance IS NOT NULL\n        THEN earlier_balance\n      ELSE previous_balance\n    END\n  )}} - {{> uint256(balance)}}) / 1e18 AS amount\nFROM ordered\nWHERE event = 'ticket-redeemed'\n  AND previous_balance IS NOT NULL\n  AND epoch = previous_epoch",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
       "slug": "curvy-exit-earnings",
       "title": "Curvy exit earnings",
       "description": "Every Curvy withdrawal, plus one empty row per exit, so exits that never withdrew are listed too.",
       "kind": "query",
-      "sql": "-- Every Curvy withdrawal (curvy-exit-payouts) plus one row per exit with no\n-- time and no amount, so that an exit which has not withdrawn in a window still\n-- shows up, at zero. Charts count `amount`, which is empty on those rows.\n--\n-- The exits are those of curvy-exits that are registered or listed; a former\n-- exit that withdrew is already among the withdrawals.\nSELECT time, exit, node, safe, status, amount\nFROM {{> curvy-exit-payouts}} AS payout\nUNION ALL\nSELECT\n  NULL::timestamptz,\n  x.label,\n  {{> hex(x.node)}},\n  {{> hex(x.safe)}},\n  x.status,\n  NULL::numeric\nFROM {{> curvy-exits}} AS x\nWHERE x.status IN ('registered', 'listed')",
+      "sql": "-- What each Curvy exit earned and spent, one row per movement, plus one row\n-- per exit with no time and no amount, so that an exit with nothing in a window\n-- still shows up, at zero. Charts sum `amount` by `kind`.\n--\n--   kind  'withdrawn' (Curvy withdrawal, from curvy-exit-payouts), 'received'\n--         (ticket redeemed by the exit) or 'spent' (ticket redeemed on one of\n--         its outgoing channels, both from exit-channel-flows); NULL on the\n--         empty rows\n--\n-- The exits are those of curvy-exits that are registered or listed; a former\n-- exit that withdrew is already among the withdrawals. Redemptions count for\n-- the nodes of curvy-exits, under their label.\nWITH\n  x AS MATERIALIZED(\n    SELECT\n      exit.label,\n      {{> hex(exit.node)}} AS node,\n      {{> hex(exit.safe)}} AS safe,\n      exit.status\n    FROM {{> curvy-exits}} AS exit\n  ),\n  flow AS MATERIALIZED {{> exit-channel-flows}}\nSELECT\n  time,\n  exit,\n  node,\n  safe,\n  status,\n  'withdrawn' AS kind,\n  amount\nFROM {{> curvy-exit-payouts}} AS payout\nUNION ALL\nSELECT\n  flow.time,\n  x.label,\n  x.node,\n  x.safe,\n  x.status,\n  'received',\n  flow.amount\nFROM flow\nJOIN x\n  ON x.node = flow.destination\nUNION ALL\nSELECT\n  flow.time,\n  x.label,\n  x.node,\n  x.safe,\n  x.status,\n  'spent',\n  flow.amount\nFROM flow\nJOIN x\n  ON x.node = flow.source\nUNION ALL\nSELECT\n  NULL::timestamptz,\n  x.label,\n  x.node,\n  x.safe,\n  x.status,\n  NULL,\n  NULL::numeric\nFROM x\nWHERE x.status IN ('registered', 'listed')",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -412,18 +424,6 @@
       "networks": [
         "piz-palu-prod"
       ],
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "exit-channel-flows",
-      "title": "Exit channel flows",
-      "description": "Every ticket redemption on a channel touching an announced node, with the amount it moved, payer and redeemer.",
-      "kind": "fragment",
-      "sql": "-- Every ticket redemption on a channel that touches an announced node, with the\n-- amount it moved: what an exit spends on its outgoing channels, and what it\n-- earns as a relayer on the incoming ones.\n--\n-- A redemption moves the redeemed value out of the channel, so its amount is\n-- the channel's balance before the redemption minus the balance after it.\n-- Every channel event carries the balance after, so the previous event of the\n-- same channel gives the one before. When that previous event is a balance\n-- decrease in the same transaction, it is the redemption's own and the\n-- balance before is the one before it. A redemption in a new epoch follows a\n-- closure and reopening, where the balance restarts, so it is left out.\n--\n-- `source` pays and `destination` redeems: an exit spends when it is the\n-- source and earns when it is the destination. Amounts are in whole tokens,\n-- as in the Curvy withdrawals, so the two can be added up.\n--\n-- Channels are on the HOPR chain and Curvy withdrawals on Curvy's: each has its\n-- own blocks, but both carry the time of the block, so the two line up on it.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nordered AS (\n  SELECT\n    e.source,\n    e.destination,\n    e.event,\n    e.block_number,\n    e.block_time,\n    e.tx_index,\n    e.log_index,\n    e.epoch,\n    e.balance,\n    LAG(e.balance) OVER w AS previous_balance,\n    LAG(e.balance, 2) OVER w AS earlier_balance,\n    LAG(e.event) OVER w AS previous_event,\n    LAG(e.block_number) OVER w AS previous_block,\n    LAG(e.tx_index) OVER w AS previous_tx_index,\n    LAG(e.epoch) OVER w AS previous_epoch\n  FROM {{> channel-events}} AS e\n  WHERE e.source IN (SELECT address FROM node)\n    OR e.destination IN (SELECT address FROM node)\n  WINDOW w AS (\n    PARTITION BY e.channel_id\n    ORDER BY e.block_number, e.tx_index, e.log_index\n  )\n)\nSELECT\n  block_time AS time,\n  {{> hex(source)}} AS source,\n  {{> hex(destination)}} AS destination,\n  ({{> uint256(\n    CASE\n      WHEN previous_event = 'balance-decreased'\n        AND previous_block = block_number\n        AND previous_tx_index = tx_index\n        AND earlier_balance IS NOT NULL\n        THEN earlier_balance\n      ELSE previous_balance\n    END\n  )}} - {{> uint256(balance)}}) / 1e18 AS amount\nFROM ordered\nWHERE event = 'ticket-redeemed'\n  AND previous_balance IS NOT NULL\n  AND epoch = previous_epoch",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
     },
@@ -1249,19 +1249,19 @@
       "description": "",
       "type": "table",
       "config": {
-        "sql": "SELECT exit, node,\n  COALESCE(SUM(amount), 0) AS withdrawn,\n  COUNT(amount)::integer AS withdrawals\nFROM {{result}}\nWHERE (amount IS NULL OR CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END)\nGROUP BY exit, node\nORDER BY withdrawn DESC, exit\nLIMIT 100",
+        "sql": "SELECT exit, node,\n  COALESCE(SUM(amount) FILTER (WHERE kind = 'withdrawn'), 0) AS withdrawn,\n  COUNT(amount) FILTER (WHERE kind = 'withdrawn')::integer AS withdrawals,\n  (COALESCE(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0)\n    - COALESCE(SUM(amount) FILTER (WHERE kind = 'spent'), 0))\n  / NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS roi\nFROM {{result}}\nWHERE (amount IS NULL OR CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END)\nGROUP BY exit, node\nORDER BY roi DESC NULLS LAST, exit\nLIMIT 100",
         "steps": [],
         "options": {
           "labels": {
-            "withdrawn": "Value (wxHOPR)"
+            "withdrawn": "wxHOPR"
           },
           "columns": [
             "exit",
             "node",
-            "withdrawn",
-            "withdrawals"
+            "roi"
           ],
           "formats": {
+            "roi": "percent",
             "withdrawn": "decimal"
           },
           "tableColumns": {
@@ -1761,7 +1761,7 @@
             "net": {
               "axis": "right",
               "mark": "line",
-              "color": "#ffffff",
+              "color": "#80838a",
               "label": "net total"
             },
             "income": {
@@ -1772,6 +1772,7 @@
             }
           },
           "stacked": true,
+          "alignZero": true,
           "legendPosition": "side"
         },
         "encoding": {
@@ -1822,7 +1823,7 @@
         ],
         "options": {
           "labels": {
-            "amount": "amount (wxHOPR)"
+            "amount": "wxHOPR"
           },
           "columns": [
             "time",
@@ -2024,7 +2025,7 @@
         "options": {
           "labels": {
             "safe": "Safe",
-            "amount": "amount (wxHOPR)"
+            "amount": "wxHOPR"
           },
           "columns": [
             "time",
@@ -3083,7 +3084,7 @@
             "column": "time"
           },
           {
-            "as": "period",
+            "as": "day",
             "op": "bucket",
             "unit": "day",
             "column": "time"
@@ -3091,7 +3092,7 @@
           {
             "op": "aggregate",
             "groupBy": [
-              "period",
+              "day",
               "direction"
             ],
             "measures": [
@@ -3107,7 +3108,7 @@
           {
             "by": [
               {
-                "column": "period"
+                "column": "day"
               },
               {
                 "desc": true,
@@ -3124,7 +3125,6 @@
           },
           "groups": [
             {
-              "as": "period",
               "unit": "day",
               "column": "time"
             }
@@ -3157,6 +3157,7 @@
             "linear": true
           },
           "format": "gigabytes",
+          "legend": true,
           "formats": {
             "gigabytes": "gigabytes"
           },
@@ -3165,7 +3166,7 @@
           "legendPosition": "below"
         },
         "encoding": {
-          "x": "period",
+          "x": "day",
           "y": [
             "gigabytes"
           ],
