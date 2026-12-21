@@ -141,16 +141,19 @@ function ticketedRelation(
 }
 
 /**
- * Expands hand-written visualization SQL: `{{result}}` becomes the stored
- * rows, `{{name}}` a variable bound as text. Like saved queries, positional
- * parameters and a second statement are refused.
+ * Expands hand-written visualization SQL: `{{result}}` becomes `relation`
+ * (the stored rows, after the chart's steps), `{{name}}` a variable bound as
+ * text. `bound` are the parameters `relation` already uses, numbered first.
+ * Like saved queries, positional parameters and a second statement are
+ * refused.
  */
 function expandSql(
   sql: string,
   relation: string,
   vars: Record<string, string | undefined>,
+  bound: unknown[] = [],
 ): { text: string; values: unknown[] } {
-  const values: unknown[] = [];
+  const values: unknown[] = [...bound];
   const slots = new Map<string, number>();
   let text = '';
   for (const segment of segments(sql)) {
@@ -272,10 +275,24 @@ export async function runVisualization(options: {
       }
     };
     if (config.sql) {
+      // Steps run first, so `{{result}}` is the rows they leave: a range
+      // step windows a SQL chart the way it windows any other.
+      const stepped = config.steps.length
+        ? buildSql(
+            {
+              sql: ticketedRelation(located.tables, marker),
+              columns: relation.columns,
+            },
+            config.steps,
+            vars,
+            { uncapped: true },
+          )
+        : null;
       ({ text, values } = expandSql(
         config.sql,
-        ticketedRelation(located.tables, marker),
+        stepped?.sql ?? ticketedRelation(located.tables, marker),
         vars,
+        stepped?.values,
       ));
       issue();
       text = `SELECT * FROM (\n${text}\n) AS visualization LIMIT ${MAX_ROWS + 1}`;

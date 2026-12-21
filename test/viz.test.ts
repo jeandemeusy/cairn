@@ -533,6 +533,45 @@ describe(
         assert.deepEqual(data.rows, [['9']]);
       });
 
+      it('reads the rows left by the steps before it', async () => {
+        const { status, data } = await preview(
+          {
+            steps: [
+              {
+                op: 'filter',
+                column: 'network',
+                operator: '=',
+                value: { literal: 'jura' },
+              },
+            ],
+            sql: 'SELECT network, count(*) AS n FROM {{result}} GROUP BY network',
+          },
+          'all',
+        );
+        assert.equal(status, 200, JSON.stringify(data));
+        assert.deepEqual(data.rows, [['jura', '252']]);
+      });
+
+      it('numbers its variables after the parameters of the steps', async () => {
+        const { status, data } = await preview(
+          {
+            steps: [
+              {
+                op: 'filter',
+                column: 'network',
+                operator: '=',
+                value: { literal: 'jura' },
+              },
+            ],
+            sql: `SELECT count(*) FROM {{result}} WHERE '0x' || encode(source, 'hex') = {{client}}`,
+          },
+          'all',
+          { client: CLIENT },
+        );
+        assert.equal(status, 200, JSON.stringify(data));
+        assert.deepEqual(data.rows, [['9']]);
+      });
+
       it('cannot read anything but results', async () => {
         const { status, data } = await preview({
           sql: 'SELECT username, password_hash FROM users',

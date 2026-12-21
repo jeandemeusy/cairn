@@ -149,7 +149,6 @@ function variablesOf(mode: Mode, steps: Step[], sql: string): string[] {
     for (const match of sql.matchAll(/\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/g)) {
       if (match[1] !== 'result') names.add(match[1]);
     }
-    return [...names];
   }
   for (const step of steps) {
     if (step.op === 'range' && step.window === undefined)
@@ -923,6 +922,9 @@ export function VisualizationsPanel({
           base,
         ),
       });
+    } else if (mode === 'sql' && draft.mode === 'builder') {
+      // The builder's compiled steps would run before the SQL unseen.
+      update({ mode, steps: [] });
     } else {
       update({ mode });
     }
@@ -1281,10 +1283,17 @@ export function VisualizationsPanel({
                   )}
                   {draft.mode === 'sql' && (
                     <>
+                      <StepList
+                        steps={draft.steps}
+                        scopes={scopes}
+                        errors={errors}
+                        onChange={(steps) => update({ steps })}
+                      />
                       <label className="studio-field">
                         <span>
-                          SQL over <code>{'{{result}}'}</code>;{' '}
-                          <code>{'{{name}}'}</code> reads a dashboard variable
+                          SQL over <code>{'{{result}}'}</code>, the rows the
+                          steps above leave; <code>{'{{name}}'}</code> reads a
+                          dashboard variable
                         </span>
                         <textarea
                           className="studio-input mono viz-sql"

@@ -90,7 +90,9 @@ runs) which of its queries are running: their charts say *Running…*, and
 redraw on their own when the run finishes.
 
 For anything the steps do not cover, a chart can be **SQL** over `{{result}}`
-(and `{{name}}` for a dashboard variable, bound as text). It runs read-only, in
+(and `{{name}}` for a dashboard variable, bound as text). Steps set on a SQL
+chart run first, so `{{result}}` is the rows they leave: a range step on a
+time column makes the SQL follow the dashboard's range. It runs read-only, in
 ten seconds at most, on a connection of its own: `APP_CHARTS_DATABASE_URL`,
 which logs in to the app database as a role that holds **nothing**. For each
 run the app issues a ticket for the stored tables behind `{{result}}`, and the
