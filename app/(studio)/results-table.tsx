@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 
+import { csvCell as toCsvCell } from '@/lib/csv';
 import type { Column } from './api';
 
 /**
@@ -24,8 +25,7 @@ function display(value: unknown): string {
 
 function csvCell(value: unknown): string {
   if (value === null || value === undefined) return '';
-  const text = display(value);
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  return toCsvCell(display(value));
 }
 
 function downloadCsv(
