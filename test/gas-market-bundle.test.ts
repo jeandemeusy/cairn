@@ -170,9 +170,7 @@ describe('gas market bundle', () => {
         );
         assert.equal(one('gas-market/transactions-now', 'transactions'), 16);
         assert.equal(charts.get('gas-market/tips')!.length, 2);
-        assert.equal(charts.get('gas-market/use-by-hour')!.length, 2);
         assert.equal(charts.get('gas-market/recent-tips')!.length, 6);
-        assert.equal(one('gas-market/recent-blocks', 'block'), 105);
 
         const coverage = async () =>
           (

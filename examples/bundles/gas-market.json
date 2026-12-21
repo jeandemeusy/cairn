@@ -3,22 +3,10 @@
   "version": 1,
   "name": "gas-market",
   "title": "Gnosis gas market",
-  "description": "Base fee, tips and block use on Gnosis from blokli-light's block_fee table.",
-  "exportedAt": "2026-12-21T00:00:00.000Z",
+  "description": "Base fee, tips and block use on Gnosis, block by block, from blokli-light's fee collector.",
+  "exportedAt": "2026-12-21T16:59:23.794Z",
   "lists": [],
   "queries": [
-    {
-      "slug": "gas-market-hourly",
-      "title": "Gas market: hourly",
-      "description": "Base fee, tip percentiles, block use and transactions per UTC hour, from blokli-light's block_fee table.",
-      "kind": "query",
-      "sql": "-- One row per UTC hour of the block_fee table that blokli-light fills with\n-- fee collection enabled. Base fees stay in wei: on Gnosis they are a few wei.\n-- Tips, in wei too, are the gas-weighted priority fee percentiles of each block (from\n-- eth_feeHistory); an hour's figure is the median over its blocks, and blocks\n-- without transactions have none, so they do not count.\nSELECT\n  date_trunc('hour', timestamp) AS hour,\n  min(number) AS first_block,\n  max(number) AS last_block,\n  count(*) AS blocks,\n  count(*) FILTER (WHERE tx_count = 0) AS empty_blocks,\n  sum(tx_count) AS transactions,\n  avg(base_fee_per_gas) AS base_fee_wei,\n  min(base_fee_per_gas) AS base_fee_min_wei,\n  max(base_fee_per_gas) AS base_fee_max_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY priority_fee_p10))::numeric AS tip_p10_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY priority_fee_p25))::numeric AS tip_p25_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY priority_fee_p50))::numeric AS tip_p50_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY priority_fee_p75))::numeric AS tip_p75_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY priority_fee_p90))::numeric AS tip_p90_wei,\n  sum(gas_used) AS gas_used,\n  sum(gas_used)::numeric / NULLIF(sum(gas_limit), 0) AS utilization,\n  sum(base_fee_per_gas * gas_used) / 1000000000000000000 AS base_fees_xdai,\n  sum(blob_gas_used) AS blob_gas_used\nFROM block_fee\nGROUP BY 1\nORDER BY 1",
-      "parameters": [],
-      "refreshSeconds": 900,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
     {
       "slug": "gas-market-recent-blocks",
       "title": "Gas market: recent blocks",
@@ -27,6 +15,18 @@
       "sql": "-- The latest 720 stored blocks, about an hour of Gnosis, read through the\n-- primary key.\nSELECT\n  number AS block,\n  timestamp AS time,\n  base_fee_per_gas AS base_fee_wei,\n  priority_fee_p10 AS tip_p10_wei,\n  priority_fee_p25 AS tip_p25_wei,\n  priority_fee_p50 AS tip_p50_wei,\n  priority_fee_p75 AS tip_p75_wei,\n  priority_fee_p90 AS tip_p90_wei,\n  tx_count AS transactions,\n  gas_used,\n  gas_limit,\n  gas_used::numeric / NULLIF(gas_limit, 0) AS utilization,\n  '0x' || encode(hash, 'hex') AS hash\nFROM block_fee\nWHERE number > (SELECT max(number) FROM block_fee) - 720\nORDER BY number",
       "parameters": [],
       "refreshSeconds": 300,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "gas-market-hourly",
+      "title": "Gas market: hourly",
+      "description": "Base fee, tip percentiles, block use and transactions per UTC hour, from blokli-light's block_fee table.",
+      "kind": "query",
+      "sql": "-- One row per UTC hour of the block_fee table that blokli-light fills with\n-- fee collection enabled. Base fees stay in wei: on Gnosis they are a few wei.\n-- Tips, in wei too, are the gas-weighted priority fee percentiles of each block (from\n-- eth_feeHistory); an hour's figure is the median over its blocks, and blocks\n-- without transactions have none, so they do not count.\nSELECT\n  date_trunc('hour', timestamp) AS hour,\n  min(number) AS first_block,\n  max(number) AS last_block,\n  count(*) AS blocks,\n  count(*) FILTER (WHERE tx_count = 0) AS empty_blocks,\n  sum(tx_count) AS transactions,\n  avg(base_fee_per_gas) AS base_fee_wei,\n  min(base_fee_per_gas) AS base_fee_min_wei,\n  max(base_fee_per_gas) AS base_fee_max_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY priority_fee_p10))::numeric AS tip_p10_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY priority_fee_p25))::numeric AS tip_p25_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY priority_fee_p50))::numeric AS tip_p50_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY priority_fee_p75))::numeric AS tip_p75_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY priority_fee_p90))::numeric AS tip_p90_wei,\n  sum(gas_used) AS gas_used,\n  sum(gas_used)::numeric / NULLIF(sum(gas_limit), 0) AS utilization,\n  sum(base_fee_per_gas * gas_used) / 1000000000000000000 AS base_fees_xdai,\n  sum(blob_gas_used) AS blob_gas_used\nFROM block_fee\nGROUP BY 1\nORDER BY 1",
+      "parameters": [],
+      "refreshSeconds": 900,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -73,17 +73,17 @@
       "config": {
         "steps": [
           {
-            "op": "sort",
             "by": [
               {
                 "desc": true,
                 "column": "block"
               }
-            ]
+            ],
+            "op": "sort"
           },
           {
-            "op": "limit",
-            "n": 1
+            "n": 1,
+            "op": "limit"
           }
         ],
         "options": {
@@ -120,11 +120,11 @@
             ]
           },
           {
-            "op": "compute",
             "as": "utilization",
+            "op": "compute",
             "left": "gas_used",
-            "operator": "/",
-            "right": "gas_limit"
+            "right": "gas_limit",
+            "operator": "/"
           }
         ],
         "options": {
@@ -175,9 +175,7 @@
         "sql": "SELECT date_trunc('minute', time) AS minute,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY tip_p50_wei))::numeric AS tip_p50_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY tip_p75_wei))::numeric AS tip_p75_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY tip_p90_wei))::numeric AS tip_p90_wei\nFROM {{result}}\nGROUP BY 1\nORDER BY 1",
         "steps": [],
         "options": {
-          "legend": true,
-          "legendPosition": "below",
-          "format": "compact",
+          "order": ["tip_p90_wei", "tip_p75_wei", "tip_p50_wei"],
           "xAxis": {
             "linear": true
           },
@@ -186,21 +184,23 @@
             "title": "wei per gas",
             "format": "compact"
           },
+          "format": "compact",
+          "legend": true,
           "series": {
             "tip_p50_wei": {
-              "label": "p50",
-              "color": "#7dd3fc"
+              "color": "#7dd3fc",
+              "label": "p50"
             },
             "tip_p75_wei": {
-              "label": "p75",
-              "color": "#38bdf8"
+              "color": "#38bdf8",
+              "label": "p75"
             },
             "tip_p90_wei": {
-              "label": "p90",
-              "color": "#0369a1"
+              "color": "#0369a1",
+              "label": "p90"
             }
           },
-          "order": ["tip_p90_wei", "tip_p75_wei", "tip_p50_wei"]
+          "legendPosition": "below"
         },
         "encoding": {
           "x": "minute",
@@ -223,18 +223,16 @@
             "column": "hour"
           },
           {
-            "op": "sort",
             "by": [
               {
                 "column": "hour"
               }
-            ]
+            ],
+            "op": "sort"
           }
         ],
         "options": {
-          "legend": true,
-          "legendPosition": "below",
-          "format": "compact",
+          "order": ["tip_p90_wei", "tip_p75_wei", "tip_p50_wei"],
           "xAxis": {
             "linear": true
           },
@@ -243,21 +241,23 @@
             "title": "wei per gas",
             "format": "compact"
           },
+          "format": "compact",
+          "legend": true,
           "series": {
             "tip_p50_wei": {
-              "label": "p50",
-              "color": "#7dd3fc"
+              "color": "#7dd3fc",
+              "label": "p50"
             },
             "tip_p75_wei": {
-              "label": "p75",
-              "color": "#38bdf8"
+              "color": "#38bdf8",
+              "label": "p75"
             },
             "tip_p90_wei": {
-              "label": "p90",
-              "color": "#0369a1"
+              "color": "#0369a1",
+              "label": "p90"
             }
           },
-          "order": ["tip_p90_wei", "tip_p75_wei", "tip_p50_wei"]
+          "legendPosition": "below"
         },
         "encoding": {
           "x": "hour",
@@ -280,18 +280,15 @@
             "column": "hour"
           },
           {
-            "op": "sort",
             "by": [
               {
                 "column": "hour"
               }
-            ]
+            ],
+            "op": "sort"
           }
         ],
         "options": {
-          "legend": true,
-          "legendPosition": "below",
-          "format": "compact",
           "xAxis": {
             "linear": true
           },
@@ -300,17 +297,20 @@
             "title": "wei per gas",
             "format": "compact"
           },
+          "format": "compact",
+          "legend": true,
           "series": {
             "base_fee_wei": {
-              "label": "average",
-              "color": "#a78bfa"
+              "color": "#a78bfa",
+              "label": "average"
             },
             "base_fee_max_wei": {
-              "label": "highest",
               "color": "#a78bfa",
+              "label": "highest",
               "dashed": true
             }
-          }
+          },
+          "legendPosition": "below"
         },
         "encoding": {
           "x": "hour",
@@ -333,27 +333,27 @@
             "column": "hour"
           },
           {
-            "op": "sort",
             "by": [
               {
                 "column": "hour"
               }
-            ]
+            ],
+            "op": "sort"
           }
         ],
         "options": {
-          "legend": false,
-          "format": "percent",
           "xAxis": {
             "linear": true
           },
           "yAxis": {
             "max": 1
           },
+          "format": "percent",
+          "legend": false,
           "series": {
             "utilization": {
-              "label": "block use",
-              "color": "#34d399"
+              "color": "#34d399",
+              "label": "block use"
             }
           }
         },
@@ -378,24 +378,24 @@
             "column": "hour"
           },
           {
-            "op": "sort",
             "by": [
               {
                 "column": "hour"
               }
-            ]
+            ],
+            "op": "sort"
           }
         ],
         "options": {
-          "legend": false,
-          "format": "compact",
           "xAxis": {
             "linear": true
           },
+          "format": "compact",
+          "legend": false,
           "series": {
             "transactions": {
-              "label": "transactions",
-              "color": "#fb923c"
+              "color": "#fb923c",
+              "label": "transactions"
             }
           }
         },
@@ -403,112 +403,6 @@
           "x": "hour",
           "y": ["transactions"]
         }
-      }
-    },
-    {
-      "key": "gas-market/use-by-hour",
-      "query": "gas-market-hourly",
-      "title": "Block use by hour and weekday",
-      "description": "Average block use by UTC hour and weekday over the window.",
-      "type": "heatmap",
-      "config": {
-        "steps": [
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "hour"
-          },
-          {
-            "op": "bucket",
-            "column": "hour",
-            "unit": "hour_of_day",
-            "as": "hour_of_day"
-          },
-          {
-            "op": "bucket",
-            "column": "hour",
-            "unit": "day_of_week",
-            "as": "weekday"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": ["weekday", "hour_of_day"],
-            "measures": [
-              {
-                "as": "utilization",
-                "fn": "avg",
-                "columns": ["utilization"]
-              }
-            ]
-          }
-        ],
-        "options": {
-          "format": "percent"
-        },
-        "encoding": {
-          "x": "hour_of_day",
-          "row": "weekday",
-          "value": "utilization"
-        }
-      }
-    },
-    {
-      "key": "gas-market/recent-blocks",
-      "query": "gas-market-recent-blocks",
-      "title": "Recent blocks",
-      "description": "The latest 720 stored blocks, newest first.",
-      "type": "table",
-      "config": {
-        "steps": [
-          {
-            "op": "sort",
-            "by": [
-              {
-                "desc": true,
-                "column": "block"
-              }
-            ]
-          }
-        ],
-        "options": {
-          "columns": [
-            "block",
-            "time",
-            "transactions",
-            "utilization",
-            "base_fee_wei",
-            "tip_p50_wei",
-            "tip_p90_wei",
-            "hash"
-          ],
-          "labels": {
-            "base_fee_wei": "base fee",
-            "tip_p50_wei": "tip p50",
-            "tip_p90_wei": "tip p90",
-            "utilization": "block use"
-          },
-          "formats": {
-            "utilization": "percent",
-            "base_fee_wei": "compact",
-            "tip_p50_wei": "compact",
-            "tip_p90_wei": "compact"
-          },
-          "tableColumns": {
-            "block": {
-              "text": true,
-              "monospace": true
-            },
-            "hash": {
-              "text": true,
-              "monospace": true,
-              "condensed": true,
-              "link": "https://gnosisscan.io/block/{{block}}"
-            }
-          },
-          "pageSize": 15
-        },
-        "encoding": {}
       }
     },
     {
@@ -520,6 +414,14 @@
       "config": {
         "steps": [],
         "options": {
+          "labels": {
+            "last_time": "to",
+            "first_time": "from",
+            "last_block": "last block",
+            "first_block": "first block",
+            "lag_seconds": "lag (s)",
+            "missing_blocks": "missing"
+          },
           "columns": [
             "blocks",
             "first_block",
@@ -529,25 +431,17 @@
             "last_time",
             "lag_seconds"
           ],
-          "labels": {
-            "first_block": "first block",
-            "last_block": "last block",
-            "missing_blocks": "missing",
-            "first_time": "from",
-            "last_time": "to",
-            "lag_seconds": "lag (s)"
-          },
+          "pageSize": 5,
           "tableColumns": {
-            "first_block": {
-              "text": true,
-              "monospace": true
-            },
             "last_block": {
               "text": true,
               "monospace": true
+            },
+            "first_block": {
+              "text": true,
+              "monospace": true
             }
-          },
-          "pageSize": 5
+          }
         },
         "encoding": {}
       }
@@ -571,14 +465,14 @@
           "name": "range",
           "type": "range",
           "label": "Window",
-          "default": "7d",
-          "options": ["1d", "7d", "30d", "90d"],
           "labels": {
             "1d": "1 day",
             "7d": "7 days",
             "30d": "30 days",
             "90d": "90 days"
           },
+          "default": "7d",
+          "options": ["1d", "7d", "30d", "90d"],
           "showLabel": false
         }
       ],
@@ -589,52 +483,87 @@
           "width": 12,
           "height": 80,
           "options": {
-            "note": "The last hour, about 720 blocks. A tip is what a transaction pays per gas above the base fee; 1B wei is 1 gwei."
+            "note": "The last hour, about 720 blocks. A tip is what a transaction pays per gas above the base fee; 1B wei is 1 gwei.",
+            "layout": {
+              "row": 0,
+              "unit": "cells",
+              "column": 0
+            }
           }
         },
         {
           "kind": "visualization",
           "chart": "gas-market/tip-now",
           "width": 3,
-          "height": 160,
+          "height": 80,
           "options": {
-            "note": "Median of the blocks' p50 tip."
+            "note": "Median of the blocks' p50 tip.",
+            "layout": {
+              "row": 1,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            }
           }
         },
         {
           "kind": "visualization",
           "chart": "gas-market/base-fee-now",
           "width": 3,
-          "height": 160,
+          "height": 80,
           "options": {
-            "note": "Latest block. Tips make most of the price."
+            "note": "Latest block. Tips make most of the price.",
+            "layout": {
+              "row": 3,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            }
           }
         },
         {
           "kind": "visualization",
           "chart": "gas-market/utilization-now",
           "width": 3,
-          "height": 160,
+          "height": 80,
           "options": {
-            "note": "The base fee rises above 50%."
+            "note": "The base fee rises above 50%.",
+            "layout": {
+              "row": 3,
+              "rows": 2,
+              "unit": "cells",
+              "column": 3
+            }
           }
         },
         {
           "kind": "visualization",
           "chart": "gas-market/transactions-now",
           "width": 3,
-          "height": 160,
+          "height": 80,
           "options": {
-            "note": "Over the same blocks."
+            "note": "Over the same blocks.",
+            "layout": {
+              "row": 1,
+              "rows": 2,
+              "unit": "cells",
+              "column": 3
+            }
           }
         },
         {
           "kind": "visualization",
           "chart": "gas-market/recent-tips",
-          "width": 12,
-          "height": 280,
+          "width": 6,
+          "height": 188,
           "options": {
-            "note": "Log scale. Blocks without transactions have no tips."
+            "note": "Log scale. Blocks without transactions have no tips.",
+            "layout": {
+              "row": 1,
+              "rows": 4,
+              "unit": "cells",
+              "column": 6
+            }
           }
         },
         {
@@ -643,52 +572,72 @@
           "width": 12,
           "height": 80,
           "options": {
-            "note": "Hourly figures over the selected window."
+            "note": "Hourly figures over the selected window.",
+            "layout": {
+              "row": 5,
+              "unit": "cells",
+              "column": 0
+            }
           }
         },
         {
           "kind": "visualization",
           "chart": "gas-market/tips",
-          "width": 12,
-          "height": 320,
+          "width": 6,
+          "height": 136,
           "options": {
-            "note": "Log scale. p50 is the typical transaction, p90 the most eager."
+            "note": "Log scale. p50 is the typical transaction, p90 the most eager.",
+            "layout": {
+              "row": 6,
+              "rows": 4,
+              "unit": "cells",
+              "column": 0
+            }
           }
         },
         {
           "kind": "visualization",
           "chart": "gas-market/base-fee",
           "width": 6,
-          "height": 280,
+          "height": 188,
           "options": {
-            "note": "Log scale, so spikes do not flatten the rest."
+            "note": "Log scale, so spikes do not flatten the rest.",
+            "layout": {
+              "row": 10,
+              "rows": 4,
+              "unit": "cells",
+              "column": 0
+            }
           }
         },
         {
           "kind": "visualization",
           "chart": "gas-market/utilization",
           "width": 6,
-          "height": 280,
+          "height": 188,
           "options": {
-            "note": "Gas used over gas limit. EIP-1559 targets 50%."
+            "note": "Gas used over gas limit. EIP-1559 targets 50%.",
+            "layout": {
+              "row": 6,
+              "rows": 4,
+              "unit": "cells",
+              "column": 6
+            }
           }
         },
         {
           "kind": "visualization",
           "chart": "gas-market/transactions",
           "width": 6,
-          "height": 280,
+          "height": 188,
           "options": {
-            "note": "Transactions per hour."
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "gas-market/use-by-hour",
-          "width": 6,
-          "height": 280,
-          "options": {
-            "note": "Busy hours in UTC."
+            "note": "Transactions per hour.",
+            "layout": {
+              "row": 10,
+              "rows": 4,
+              "unit": "cells",
+              "column": 6
+            }
           }
         },
         {
@@ -697,25 +646,27 @@
           "width": 12,
           "height": 80,
           "options": {
-            "note": "Rows of block_fee. Until the backfill reaches its start block, the oldest hours are missing."
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "gas-market/recent-blocks",
-          "width": 12,
-          "height": 440,
-          "options": {
-            "note": "Newest first. A hash opens the block on Gnosisscan."
+            "note": "Rows of block_fee. Until the backfill reaches its start block, the oldest hours are missing.",
+            "layout": {
+              "row": 14,
+              "unit": "cells",
+              "column": 0
+            }
           }
         },
         {
           "kind": "visualization",
           "chart": "gas-market/coverage",
           "width": 12,
-          "height": 160,
+          "height": 80,
           "options": {
-            "note": "Stored range and how far the table lags the chain."
+            "note": "Stored range and how far the table lags the chain.",
+            "layout": {
+              "row": 15,
+              "rows": 3,
+              "unit": "cells",
+              "column": 0
+            }
           }
         }
       ]
