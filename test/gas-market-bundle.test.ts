@@ -124,7 +124,7 @@ describe('gas market bundle', () => {
             Number(row.base_fee_wei),
             Number(row.base_fee_min_wei),
             Number(row.base_fee_max_wei),
-            Number(row.tip_p50_gwei),
+            Number(row.tip_p50_wei) / gwei,
             Number(row.utilization).toFixed(4),
           ]),
           [
@@ -137,7 +137,7 @@ describe('gas market bundle', () => {
           Number(hourly[1].base_fees_xdai),
           (20 * 50 + 22 * 50) / 1e18,
         );
-        assert.equal(Number(hourly[0].tip_p90_gwei), 20);
+        assert.equal(Number(hourly[0].tip_p90_wei), 20 * gwei);
 
         const recent = await rows('gas-market-recent-blocks');
         assert.deepEqual(
@@ -161,7 +161,8 @@ describe('gas market bundle', () => {
         }
         const one = (key: string, column: string) =>
           Number(charts.get(key)![0][column]);
-        assert.equal(one('gas-market/tip-now', 'tip'), 3);
+        assert.equal(one('gas-market/tip-now', 'tip'), 3 * gwei);
+        assert.equal(charts.get('gas-market/tip-now')![0].gwei, '3 gwei');
         assert.equal(one('gas-market/base-fee-now', 'base_fee_wei'), 24);
         assert.equal(
           one('gas-market/utilization-now', 'utilization'),
@@ -169,7 +170,8 @@ describe('gas market bundle', () => {
         );
         assert.equal(one('gas-market/transactions-now', 'transactions'), 16);
         assert.equal(charts.get('gas-market/tips')!.length, 2);
-        assert.equal(charts.get('gas-market/tip-by-hour')!.length, 2);
+        assert.equal(charts.get('gas-market/use-by-hour')!.length, 2);
+        assert.equal(charts.get('gas-market/recent-tips')!.length, 6);
         assert.equal(one('gas-market/recent-blocks', 'block'), 105);
 
         const coverage = async () =>
