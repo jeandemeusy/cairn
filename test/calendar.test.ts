@@ -10,6 +10,7 @@ import {
   formatDay,
   formatMonth,
   isDisabled,
+  monthBounds,
   partsOf,
   monthCells,
 } from '../lib/viz/calendar';
@@ -126,5 +127,20 @@ describe('bad input', () => {
     assert.equal(addMonths('0001-01-15', -1), '0001-01-15');
     assert.equal(addMonths('9999-12-15', 1), '9999-12-15');
     assert.equal(monthCells(0, 0)[3].day.slice(0, 4), '0001');
+  });
+
+  it('bounds the month a day falls in', () => {
+    assert.deepEqual(monthBounds('2026-02-15'), {
+      first: '2026-02-01',
+      last: '2026-02-28',
+    });
+    assert.deepEqual(monthBounds('2028-02-01'), {
+      first: '2028-02-01',
+      last: '2028-02-29',
+    });
+    assert.deepEqual(monthBounds('2026-12-31'), {
+      first: '2026-12-01',
+      last: '2026-12-31',
+    });
   });
 });

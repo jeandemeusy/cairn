@@ -577,11 +577,10 @@ export function Tile({
   ) : (
     title
   );
-  const menuActions = (
-    <TileMenu label={`More on ${title}`}>
-      {details && <button type="button" onClick={() => detailsDialog.current?.showModal()}>
-        <Search size={14} aria-hidden="true" /> Why this value?
-      </button>}
+  // The query, download and embed actions, shared by the menu and the enlarged
+  // modal; `enlarge` sits before the embed action when given.
+  const sharedActions = (embed: (() => void) | undefined, enlarge?: ReactNode) => (
+    <>
       {source && (
         <Link href={source.href} title={source.label}>
           <Code2 size={14} aria-hidden="true" /> Open the query
@@ -593,14 +592,25 @@ export function Tile({
           {chart ? 'Download image' : 'Download data'}
         </button>
       )}
-      <button type="button" onClick={() => onExpand(id)}>
-        <Maximize size={14} aria-hidden="true" /> Enlarge
-      </button>
-      {onEmbed && (
-        <button type="button" onClick={onEmbed}>
+      {enlarge}
+      {embed && (
+        <button type="button" onClick={embed}>
           <Link2 size={14} aria-hidden="true" /> Embed…
         </button>
       )}
+    </>
+  );
+  const enlarge = (
+    <button type="button" onClick={() => onExpand(id)}>
+      <Maximize size={14} aria-hidden="true" /> Enlarge
+    </button>
+  );
+  const menuActions = (
+    <TileMenu label={`More on ${title}`}>
+      {details && <button type="button" onClick={() => detailsDialog.current?.showModal()}>
+        <Search size={14} aria-hidden="true" /> Why this value?
+      </button>}
+      {sharedActions(onEmbed, enlarge)}
     </TileMenu>
   );
   const statusStrip =
@@ -751,28 +761,13 @@ export function Tile({
         <div className="modal-head">
           <h2 id={`${ids}-title`}>{title}</h2>
           <div className="modal-actions">
-            {source && (
-              <Link href={source.href} title={source.label}>
-                <Code2 size={14} aria-hidden="true" /> Open the query
-              </Link>
-            )}
-            {canDownload && (
-              <button type="button" onClick={download}>
-                <Download size={14} aria-hidden="true" />
-                {chart ? 'Download image' : 'Download data'}
-              </button>
-            )}
-            {onEmbed && (
-              <button
-                type="button"
-                onClick={() => {
+            {sharedActions(
+              onEmbed &&
+                (() => {
                   // One dialog at a time: the embed dialog opens over the page.
                   onExpand(null);
                   onEmbed();
-                }}
-              >
-                <Link2 size={14} aria-hidden="true" /> Embed…
-              </button>
+                }),
             )}
           </div>
           <button

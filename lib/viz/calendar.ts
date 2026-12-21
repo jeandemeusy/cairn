@@ -4,9 +4,8 @@
  * to every viewer.
  */
 
-import { MIN_DAY, isRealDay } from './range';
+import { DAY, MIN_DAY, isRealDay, utcDay } from './range';
 
-const DAY = 86_400_000;
 const MONTHS = [
   'January',
   'February',
@@ -57,9 +56,17 @@ export function addDays(day: string, amount: number): string {
   if (!Number.isFinite(time)) return sound(day);
   const min = toDate(MIN_DAY).getTime();
   const max = toDate(MAX_DAY).getTime();
-  return new Date(Math.min(Math.max(time, min), max))
-    .toISOString()
-    .slice(0, 10);
+  return utcDay(new Date(Math.min(Math.max(time, min), max)));
+}
+
+/** The first and last day of the month a day falls in. */
+export function monthBounds(day: string): { first: string; last: string } {
+  const { year, month } = partsOf(day);
+  const prefix = `${pad(year)}-${String(month + 1).padStart(2, '0')}`;
+  return {
+    first: `${prefix}-01`,
+    last: `${prefix}-${String(daysInMonth(year, month)).padStart(2, '0')}`,
+  };
 }
 
 /** The same day of another month, or that month's last day when it is shorter. */

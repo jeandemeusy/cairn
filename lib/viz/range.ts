@@ -10,7 +10,8 @@ import { asText } from './text';
 
 const RELATIVE = /^(\d{1,4})(h|d|w|m)$/;
 const ABSOLUTE = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})?$/;
-const DAY = 86_400_000;
+/** Milliseconds in a day. */
+export const DAY = 86_400_000;
 
 export type DateRange = {
   /** First day, inclusive, as `YYYY-MM-DD` (UTC). */
@@ -71,6 +72,21 @@ export function parseDateRange(
 }
 
 export type RelativeUnit = 'h' | 'd' | 'w' | 'm';
+
+/**
+ * What each trailing-window unit means: the days it spans per count (a month
+ * counts as 31, the widest) and its PostgreSQL interval unit.
+ */
+export const RELATIVE_UNITS: Record<
+  RelativeUnit,
+  { hours: number; interval: string }
+> = {
+  // In whole hours, so a count of them divides by 24 exactly as before.
+  h: { hours: 1, interval: 'hours' },
+  d: { hours: 24, interval: 'days' },
+  w: { hours: 7 * 24, interval: 'weeks' },
+  m: { hours: 31 * 24, interval: 'months' },
+};
 
 export type Range =
   | { kind: 'all' }
