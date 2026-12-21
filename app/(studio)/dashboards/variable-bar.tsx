@@ -3,7 +3,6 @@
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { isTimeRangeOptions } from '@/lib/viz/range';
 import { api, type DashboardVariable, type Network } from '../api';
 import { VariableSwitch } from './variable-switch';
 
@@ -185,7 +184,7 @@ export function VariableBar({
               key={variable.name}
               variable={variable}
               showLabel={variable.showLabel !== false}
-              allowCustom={isTimeRangeOptions(variable.options)}
+              allowCustom
               value={value}
               onChange={(option) => onChange(variable.name, option)}
             />

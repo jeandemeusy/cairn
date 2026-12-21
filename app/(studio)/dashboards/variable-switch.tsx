@@ -5,6 +5,7 @@ import { useState } from 'react';
 import {
   MIN_DAY,
   isRealDay,
+  isTimeRangeOptions,
   splitAbsoluteRange,
   utcDay,
 } from '@/lib/viz/range';
@@ -29,7 +30,7 @@ export function VariableSwitch({
   value: string | undefined;
   onChange: (value: string) => void;
   showLabel?: boolean;
-  /** Offers a custom date range; only for time ranges on a dashboard. */
+  /** Offers a custom date range, on a time range variable; the editor preview leaves it off. */
   allowCustom?: boolean;
 }) {
   // Anything that is not a real day reads as empty, so a mistyped link shows
@@ -41,9 +42,13 @@ export function VariableSwitch({
   };
   const [open, setOpen] = useState(false);
   const [today] = useState(() => utcDay(new Date()));
-  const editing =
+  const customOk =
     allowCustom &&
     variable.type === 'range' &&
+    isTimeRangeOptions(variable.options);
+  const span = { from: custom?.from || today, to: custom?.to || today };
+  const editing =
+    customOk &&
     (custom !== null ||
       (open && !(variable.options ?? []).includes(value ?? '')));
   return (
@@ -72,7 +77,7 @@ export function VariableSwitch({
           {variable.labels?.[option] ?? (option === 'all' ? 'All' : option)}
         </button>
       ))}
-      {allowCustom && variable.type === 'range' && (
+      {customOk && (
         <button
           type="button"
           aria-pressed={editing}
@@ -94,7 +99,7 @@ export function VariableSwitch({
             today={today}
             min={MIN_DAY}
             max={custom?.to || today}
-            span={{ from: custom?.from || today, to: custom?.to || today }}
+            span={span}
             onChange={(day) => onChange(`${day}..${custom?.to ?? ''}`)}
           />
           <span className="date-range-sep" aria-hidden="true">
@@ -106,7 +111,7 @@ export function VariableSwitch({
             today={today}
             min={custom?.from || MIN_DAY}
             max={today}
-            span={{ from: custom?.from || today, to: custom?.to || today }}
+            span={span}
             emptyLabel="Today"
             clearable
             todayIsEmpty
