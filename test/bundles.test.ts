@@ -616,6 +616,122 @@ describe(
       );
     });
 
+    it('reads the Curvy pool: deposits by path, note batches without padding, and settings', async () => {
+      // A router deposit (Deposit and RouterShield in transaction 0xa1) of a
+      // token other than wxHOPR, a direct deposit of wxHOPR (0xa2), a batch of
+      // created notes padded with a zero slot, a commitment and a nullifier
+      // batch, a fee change and a token.
+      const hex = (n: bigint | number) => n.toString(16).padStart(64, '0');
+      const addr = (id: number) => `'\\x${id.toString(16).padStart(40, '0')}'::bytea`;
+      const word = (id: number) => `'\\x${hex(id)}'::bytea`;
+      const words = (...values: Array<bigint | number>) => `'\\x${values.map(hex).join('')}'::bytea`;
+      const topic = (signature: string) => `event_topic('${signature}')`;
+      const tx = (id: number) => `'\\x${hex(id)}'::bytea`;
+      const wxhopr = `'\\x${'0'.repeat(24)}d4fdec44db9d44b8f2b6d529620f9c0c7066a2c1'::bytea`;
+      const ether = 10n ** 18n;
+      // PendingNotes(noteIds, ephemeralKeys, viewTags, tokens, amounts,
+      // isPlaintext): six offsets, then each array as a length and its items.
+      const arrays: bigint[][] = [
+        [2n, 5n, 0n], // noteIds: one note and a padding slot
+        [64n, 160n, 2n, 1n, 2n, 2n, 3n, 4n], // ephemeralKeys: two arrays
+        [2n, 7n, 0n], // viewTags
+        [2n, 1n, 0n], // tokens
+        [2n, 10n * ether, 0n], // amounts
+        [2n, 1n, 0n], // isPlaintext
+      ];
+      const offsets: bigint[] = [];
+      let at = 6n * 32n;
+      for (const array of arrays) {
+        offsets.push(at);
+        at += BigInt(array.length) * 32n;
+      }
+      const pending = words(...offsets, ...arrays.flat());
+      const row = (block: number, logIndex: number, hash: string, address: string, topics: string, data: string) =>
+        `(${block}, 0, ${logIndex}, ${hash}, ${address}, ${topics}, ${data})`;
+      const app = await lib.app.appDb();
+      const read = async (slug: string, columns: string, where = 'TRUE') => {
+        const response = await routes.run.POST(
+          request('POST', `/api/v1/queries/${slug}/run`, { cookie, body: { network: 'jura' } }),
+          context({ slug }),
+        );
+        const answer = await body<{ runs: Array<{ status: string }> }>(response);
+        assert.equal(answer.runs[0].status, 'succeeded', JSON.stringify(answer));
+        const table = (
+          await app.query<{ table_name: string }>(
+            `SELECT r.table_name FROM query_results r
+               JOIN query_versions v ON v.id = r.query_version_id
+               JOIN queries q ON q.id = v.query_id
+              WHERE q.slug = $1 AND r.network = 'jura'`,
+            [slug],
+          )
+        ).rows[0].table_name;
+        const { rows } = await app.query<Record<string, string | number | null>>(
+          `SELECT ${columns} FROM results.${table} WHERE ${where} ORDER BY 1, 2`,
+        );
+        return rows;
+      };
+      // The router deposit's sender is the Safe of a VPN client.
+      const [{ client: vpnClient }] = await read('client-deployments', 'client, time');
+      const clientWord = `'\\x${'0'.repeat(24)}${String(vpnClient).slice(2)}'::bytea`;
+      const seed = new URL(adminUrl as string);
+      seed.pathname = new URL(writableUrl).pathname;
+      const client = new Client({ connectionString: seed.toString() });
+      await client.connect();
+      try {
+        await client.query(
+          expandEventTopics(`INSERT INTO log (block_number, tx_index, log_index, transaction_hash, address, topics, data) VALUES
+            ${[
+              row(42000100, 1, tx(0xa1), addr(0x699791), `${topic('Deposit(address,address,uint256)')} || ${word(0xd4fd)} || ${word(0x3f2b)}`, words(10n * ether)),
+              row(42000100, 2, tx(0xa1), addr(0x863a65), `${topic('RouterShield(address,address,uint256,uint256)')} || ${word(0xdd)} || ${word(0x3f2b)} || ${word(1)}`, words(10n * ether)),
+              row(42000110, 1, tx(0xa2), addr(0x699791), `${topic('Deposit(address,address,uint256)')} || ${wxhopr} || ${word(0x3f2b)}`, words(3n * ether)),
+              row(42000100, 3, tx(0xa1), addr(0x3f2b), topic('PendingNotes(uint256[],uint256[][2],uint16[],uint256[],uint256[],bool[])'), pending),
+              row(42000120, 1, tx(0xa3), addr(0x3f2b), `${topic('CommittedNotes(uint256,uint256[])')} || ${word(1)}`, words(32, 3, 5, 9, 0)),
+              row(42000130, 1, tx(0xa4), addr(0x3f2b), `${topic('CommittedNullifiers(uint256,uint256[])')} || ${word(1)}`, words(32, 2, 11, 0)),
+              row(42000090, 1, tx(0xa5), addr(0x699791), topic('TokenRegistration(address,uint256)'), `${wxhopr} || ${word(1)}`),
+              row(42000091, 1, tx(0xa6), addr(0x699791), topic('FeeChange((uint96,uint96))'), words(5, 10)),
+              row(42000080, 1, tx(0xa7), addr(0x195a), `${topic('RegisteredNodeSafe(address,address)')} || ${word(0xdd)} || ${clientWord}`, `'\\x'::bytea`),
+            ].join(',\n')}`),
+        );
+      } finally {
+        await client.end();
+      }
+
+      // The router deposit names its sender; the direct one cannot.
+      // It leads to the client registered to that Safe.
+      const deposits = await read('curvy-pool-flows', 'path, label, token, amount::float8 AS amount, signed::float8 AS signed, node', `kind = 'deposit'`);
+      assert.deepEqual(
+        deposits.map((entry) => [entry.path, entry.label, entry.token, entry.amount, entry.signed, entry.node]),
+        [
+          ['direct', 'direct deposit', 'wxHOPR', 3, 3, null],
+          ['router', '0x0000…00dd', '0x000000000000000000000000000000000000d4fd', 10, 10, vpnClient],
+        ],
+      );
+      // A withdrawal counts against what the pool holds.
+      const withdrawals = await read('curvy-pool-flows', 'kind, amount::float8 AS amount, signed::float8 AS signed', `kind = 'withdrawal'`);
+      assert.ok(withdrawals.length > 0);
+      assert.ok(withdrawals.every((entry) => Number(entry.signed) === -Number(entry.amount)));
+
+      // Padding slots are not notes; the plaintext flag follows its note.
+      const notes = await read('curvy-pool-notes', 'kind, notes::int AS notes, plaintext::int AS plaintext');
+      assert.deepEqual(
+        notes.map((entry) => [entry.kind, entry.notes, entry.plaintext]),
+        [
+          ['committed', 2, null],
+          ['created', 1, 1],
+          ['spent', 1, null],
+        ],
+      );
+
+      const changes = await read('curvy-pool-changes', 'change, detail');
+      assert.deepEqual(
+        changes.map((entry) => [entry.change, entry.detail]),
+        [
+          ['fees', 'deposit 5, withdrawal 10'],
+          ['token registered', '0xd4fdec44db9d44b8f2b6d529620f9c0c7066a2c1 as token 1'],
+        ],
+      );
+    });
+
     it('exports a dashboard with what it links to, fragments first', async () => {
       const response = await routes.exported.GET(
         request('GET', '/api/v1/dashboards/gnosis-vpn/bundle', { cookie }),
@@ -633,7 +749,7 @@ describe(
       }>(response);
       assert.deepEqual(
         exported.dashboards.map((dashboard) => dashboard.slug),
-        ['gnosis-vpn', 'curvy-exits', 'gnosis-vpn-client', 'gnosis-vpn-relay'],
+        ['gnosis-vpn', 'curvy-exits', 'gnosis-vpn-client', 'gnosis-vpn-relay', 'curvy-pool'],
       );
       assert.equal(exported.charts.length, (example.charts as unknown[]).length);
       // Headings and notes survive the export, dashboard by dashboard.
