@@ -547,6 +547,42 @@ describe(
         }
       });
 
+      it('cancels only the backend that started the run', async () => {
+        const runKey = 'test-run-key-backend';
+        const running = adhoc('SELECT pg_sleep(10)', {
+          network: 'jura',
+          runKey,
+        });
+        const db = await lib.app.appDb();
+        let recorded: string | null = null;
+        for (let attempt = 0; attempt < 50 && !recorded; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          const { rows } = await db.query<{ backend_start: string | null }>(
+            'SELECT backend_start FROM active_runs WHERE run_key = $1',
+            [runKey],
+          );
+          recorded = rows[0]?.backend_start ?? null;
+        }
+        assert.match(String(recorded), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}$/);
+        const cancel = () =>
+          routes.cancel.POST(
+            request('POST', '/api/v1/runs/cancel', { cookie, body: { runKey } }),
+            undefined,
+          );
+        // A pid taken over by a newer connection starts at another time.
+        await db.query(
+          "UPDATE active_runs SET backend_start = '1999-01-01T00:00:00.000000' WHERE run_key = $1",
+          [runKey],
+        );
+        assert.equal((await body(await cancel())).cancelled, 0);
+        await db.query(
+          'UPDATE active_runs SET backend_start = $2 WHERE run_key = $1',
+          [runKey, recorded],
+        );
+        assert.equal((await body(await cancel())).cancelled, 1);
+        assert.equal((await running).status, 409);
+      });
+
       it('refuses a role that can switch to one that writes', async () => {
         const { Client } = await import('pg');
         const admin = new Client({ connectionString: adminUrl! });

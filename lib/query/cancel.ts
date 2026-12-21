@@ -9,6 +9,7 @@ import {
   fragmentsNetwork,
 } from '../db/fragments';
 import { networks } from './networks';
+import { BACKEND_START } from './runner';
 
 /**
  * Runs in progress, and stopping them.
@@ -81,8 +82,12 @@ export async function cancelRuns(filter: {
 }): Promise<number> {
   if (!filter.id && !filter.runKey && !filter.query) return 0;
   const db = await appDb();
-  const { rows } = await db.query<{ network: string; pid: number }>(
-    `SELECT network, pid FROM active_runs
+  const { rows } = await db.query<{
+    network: string;
+    pid: number;
+    backend_start: string | null;
+  }>(
+    `SELECT network, pid, backend_start FROM active_runs
      WHERE started_at > now() - ${ABANDONED}
        AND ($1::uuid IS NULL OR id = $1)
        AND ($2::text IS NULL OR run_key = $2)
@@ -109,9 +114,13 @@ export async function cancelRuns(filter: {
       });
       try {
         await client.connect();
+        // Only the backend that started the run: a pid is reused once its
+        // connection closes. A row from before the start time was kept has
+        // none to compare.
         const result = await client.query<{ ok: boolean }>(
-          'SELECT pg_cancel_backend($1) AS ok',
-          [row.pid],
+          `SELECT pg_cancel_backend(pid) AS ok FROM pg_stat_activity
+           WHERE pid = $1 AND ($2::text IS NULL OR ${BACKEND_START} = $2)`,
+          [row.pid, row.backend_start],
         );
         if (result.rows[0]?.ok) cancelled += 1;
       } catch (error) {

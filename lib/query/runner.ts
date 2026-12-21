@@ -440,10 +440,18 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
         broken = true;
       });
     }
-    client.release(broken);
+    // The row goes before the connection does: once released, another run may
+    // be handed this backend, and a cancel by its pid would stop that one.
     if (tracked) await stopTracking(tracked);
+    client.release(broken);
   }
 }
+
+/**
+ * A backend's start time as text, to the microsecond and in UTC: what
+ * `active_runs` keeps and cancel.ts matches before cancelling a pid.
+ */
+export const BACKEND_START = `to_char(backend_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US')`;
 
 /** Records a run as in progress; null when the app database is not there. */
 async function startTracking(
@@ -455,11 +463,15 @@ async function startTracking(
   const pid = (client as PoolClient & { processID?: number }).processID;
   if (!pid || !process.env.APP_DATABASE_URL?.trim()) return null;
   try {
+    // When this backend started, to tell it from a later one with the same pid.
+    const started = await client.query<{ at: string | null }>(
+      `SELECT ${BACKEND_START} AS at FROM pg_stat_activity WHERE pid = pg_backend_pid()`,
+    );
     const { appDb } = await import('../db/app');
     const db = await appDb();
     const { rows } = await db.query<{ id: string }>(
-      `INSERT INTO active_runs (network, pid, kind, query_slug, run_key, started_by)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      `INSERT INTO active_runs (network, pid, kind, query_slug, run_key, started_by, backend_start)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
       [
         network,
         pid,
@@ -467,6 +479,7 @@ async function startTracking(
         track.query ?? null,
         track.runKey ?? null,
         track.startedBy ?? null,
+        started.rows[0]?.at ?? null,
       ],
     );
     return rows[0]?.id ?? null;
