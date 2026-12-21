@@ -155,7 +155,12 @@ function expandSql(
   relation: { sql: string; values: unknown[] },
   vars: Record<string, string | undefined>,
 ): { text: string; values: unknown[]; with: string } {
-  const values: unknown[] = [...relation.values];
+  // The relation's parameters only count when its SQL is written out, which
+  // is when the SQL names {{result}}; an unused one would be an error.
+  const usesResult = segments(sql).some(
+    (segment) => segment.code && /\{\{\s*result\s*\}\}/.test(segment.text),
+  );
+  const values: unknown[] = usesResult ? [...relation.values] : [];
   const slots = new Map<string, number>();
   // Random, so SQL cannot already be using it for a CTE of its own.
   const name = `cairn_result_${randomBytes(8).toString('hex')}`;

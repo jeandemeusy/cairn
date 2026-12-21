@@ -572,6 +572,30 @@ describe(
         assert.deepEqual(data.rows, [['9']]);
       });
 
+      it('runs SQL without {{result}} after steps that bind a value', async () => {
+        const steps = [
+          {
+            op: 'filter',
+            column: 'network',
+            operator: '=',
+            value: { literal: 'jura' },
+          },
+        ];
+        const without = await preview(
+          { steps, sql: `SELECT {{client}} AS client` },
+          'all',
+          { client: CLIENT },
+        );
+        assert.equal(without.status, 200, JSON.stringify(without.data));
+        assert.deepEqual(without.data.rows, [[CLIENT]]);
+        const withResult = await preview(
+          { steps, sql: 'SELECT count(*) FROM {{result}}' },
+          'all',
+        );
+        assert.equal(withResult.status, 200, JSON.stringify(withResult.data));
+        assert.deepEqual(withResult.data.rows, [['252']]);
+      });
+
       it('reads {{result}} twice, and from SQL that starts with WITH', async () => {
         const steps = [
           {
