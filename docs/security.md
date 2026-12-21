@@ -208,3 +208,22 @@ PUBLIC`) or the role check will refuse the source.
 `queryDatabaseUrl` on a data source (or `QUERY_DATABASE_URL` for a single one)
 sends saved queries to a different connection — a read replica, say — and
 defaults to `databaseUrl`.
+
+### Upgrading
+
+Role checks are stricter than in earlier releases, and a source or role that
+passed before may now be refused with a `503` that names the reason:
+
+- With `CAIRN_UNSAFE_ALLOW_WRITABLE_ROLE=1`, only plain write grants are
+  waived. A superuser role, `dblink`, a usable foreign server and the
+  server-file or `pg_signal_backend` roles are no longer.
+- A role it could switch to (a `NOINHERIT` membership) that is a superuser,
+  has `CREATEROLE`, or can use `dblink` or a foreign server now counts too.
+- The fragments role (`APP_FRAGMENTS_DATABASE_URL`) must belong to no role,
+  inherited or not.
+- The charts role (`APP_CHARTS_DATABASE_URL`) is refused if it holds a
+  grant on a single column, owns a relation, or can use a foreign server or
+  foreign-data wrapper.
+- Results are capped in bytes (see `CAIRN_RESULT_MAX_BYTES` in
+  [configuration](./configuration.md#run-limits)). A byte limit that is set
+  to something other than a positive integer is an error, not ignored.

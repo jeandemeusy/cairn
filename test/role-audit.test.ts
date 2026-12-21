@@ -133,6 +133,74 @@ describe(
       ]);
     });
 
+    it('refuses a bad byte limit instead of ignoring it', async () => {
+      const { byteLimits } = await import('../lib/query/limits');
+      process.env.CAIRN_RESULT_MAX_BYTES = '256MB';
+      try {
+        assert.throws(() => byteLimits(), /CAIRN_RESULT_MAX_BYTES/);
+        process.env.CAIRN_RESULT_MAX_BYTES = '2048';
+        assert.equal(byteLimits().result, 2048);
+      } finally {
+        delete process.env.CAIRN_RESULT_MAX_BYTES;
+      }
+    });
+
+    it('does not keep the answer of a check cleared while it ran', async () => {
+      let release: (value: string) => void = () => undefined;
+      const first = audit.cachedCheck(
+        'ra:gen',
+        60_000,
+        () => new Promise<string>((resolve) => (release = resolve)),
+      );
+      audit.clearCachedChecks('ra:');
+      release('stale');
+      assert.equal(await first, 'stale');
+      assert.equal(
+        await audit.cachedCheck('ra:gen', 60_000, () =>
+          Promise.resolve('fresh'),
+        ),
+        'fresh',
+      );
+      audit.clearCachedChecks('ra:');
+    });
+
+    it('does not waive a role it can switch to that reaches past the transaction', async () => {
+      const admin = new Client({ connectionString: adminUrl! });
+      await admin.connect();
+      const database = new URL(databases.readOnly.jura).pathname.slice(1);
+      try {
+        await admin.query('DROP ROLE IF EXISTS cairn_ra_switcher');
+        await admin.query('DROP ROLE IF EXISTS cairn_ra_creator');
+        await admin.query('CREATE ROLE cairn_ra_creator NOLOGIN CREATEROLE');
+        await admin.query("CREATE ROLE cairn_ra_switcher LOGIN PASSWORD 'pw'");
+        await admin.query(
+          'GRANT cairn_ra_creator TO cairn_ra_switcher WITH INHERIT FALSE',
+        );
+        await admin.query(
+          `GRANT CONNECT ON DATABASE ${database} TO cairn_ra_switcher`,
+        );
+        const found = await asRole('cairn_ra_switcher', 'pw', (client) =>
+          audit.rolePrivilegeProblems(client, {
+            allowRead: true,
+            confined: false,
+          }),
+        );
+        assert.deepEqual(found, [
+          {
+            text: 'can switch to role cairn_ra_creator, which can reach past the read-only transaction',
+            waivable: false,
+          },
+        ]);
+      } finally {
+        await admin
+          .query('DROP OWNED BY cairn_ra_switcher')
+          .catch(() => undefined);
+        await admin.query('DROP ROLE IF EXISTS cairn_ra_switcher');
+        await admin.query('DROP ROLE IF EXISTS cairn_ra_creator');
+        await admin.end();
+      }
+    });
+
     it('shares one evaluation between callers and forgets a failure', async () => {
       let calls = 0;
       const slow = () =>

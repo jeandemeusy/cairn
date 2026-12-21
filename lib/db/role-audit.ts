@@ -90,16 +90,30 @@ export async function rolePrivilegeProblems(
       LIMIT 3)
     UNION ALL
     -- A role it can SET ROLE to without inheriting from it (NOINHERIT): the
-    -- checks above see only what it inherits, a query can switch.
+    -- checks above see only what it inherits, a query can switch. Judged by
+    -- what that role could do: write or create, or reach past the
+    -- transaction (superuser, CREATEROLE, dblink, a foreign server).
     (SELECT 'can switch to role ' || r.rolname || ', which '
             || CASE WHEN r.rolsuper THEN 'is a superuser'
+                    WHEN x.beyond THEN 'can reach past the read-only transaction'
                     ELSE 'can write or create' END,
-            NOT r.rolsuper
+            NOT x.beyond
        FROM pg_roles r
+       CROSS JOIN LATERAL (
+         SELECT r.rolsuper OR r.rolcreaterole
+           OR EXISTS (
+             SELECT 1 FROM pg_proc p
+              WHERE p.proname IN ('dblink', 'dblink_exec', 'dblink_connect',
+                                  'dblink_connect_u')
+                AND has_function_privilege(r.oid, p.oid, 'EXECUTE'))
+           OR EXISTS (
+             SELECT 1 FROM pg_foreign_server f
+              WHERE has_server_privilege(r.oid, f.oid, 'USAGE')) AS beyond
+       ) x
       WHERE r.rolname <> current_user
         AND r.rolname NOT LIKE 'pg\\_%'
         AND pg_has_role(current_user, r.oid, 'MEMBER')
-        AND (r.rolsuper
+        AND (x.beyond
           OR has_database_privilege(r.oid, current_database(), 'CREATE')
           OR EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -172,6 +186,9 @@ export async function rolePrivilegeProblems(
 type Verdict = { at: number; value: unknown };
 const verdicts = new Map<string, Verdict>();
 const pending = new Map<string, Promise<unknown>>();
+// Bumped by clearCachedChecks: a check that began before it must not write
+// its answer back over what the caller meant to forget.
+let generation = 0;
 
 /**
  * `fn`'s answer for `key`, reused for `ttlMs`. Concurrent callers share one
@@ -186,14 +203,18 @@ export async function cachedCheck<T>(
   if (known && Date.now() - known.at <= ttlMs) return known.value as T;
   let running = pending.get(key) as Promise<T> | undefined;
   if (!running) {
-    running = fn()
+    const began = generation;
+    const created: Promise<T> = fn()
       .then((value) => {
-        verdicts.set(key, { at: Date.now(), value });
+        if (generation === began) {
+          verdicts.set(key, { at: Date.now(), value });
+        }
         return value;
       })
       .finally(() => {
-        pending.delete(key);
+        if (pending.get(key) === created) pending.delete(key);
       });
+    running = created;
     pending.set(key, running);
   }
   return running;
@@ -201,6 +222,7 @@ export async function cachedCheck<T>(
 
 /** Forgets the remembered answers whose key starts with `prefix`. Tests only. */
 export function clearCachedChecks(prefix = ''): void {
+  generation += 1;
   for (const key of verdicts.keys()) {
     if (key.startsWith(prefix)) verdicts.delete(key);
   }
