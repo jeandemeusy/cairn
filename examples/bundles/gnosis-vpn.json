@@ -4,7 +4,7 @@
   "name": "gnosis-vpn",
   "title": "Gnosis VPN",
   "description": "Who uses Gnosis VPN, how much traffic it carries and where, read from the HOPR network’s on-chain ticket redemptions.",
-  "exportedAt": "2026-12-21T10:03:55.076Z",
+  "exportedAt": "2026-12-21T10:42:00.690Z",
   "lists": [],
   "queries": [
     {
@@ -124,45 +124,6 @@
       "parameters": [],
       "refreshSeconds": null,
       "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-deposits",
-      "title": "Curvy deposits",
-      "description": "Every deposit into the Curvy Vault: public tokens entering the shielded pool.",
-      "kind": "fragment",
-      "sql": "-- Every deposit into the Curvy Vault: public tokens entering the shielded pool,\n-- the counterpart of curvy-withdrawals.\n--\n-- CurvyVaultV2 emits Deposit(address indexed tokenAddress, address indexed to,\n-- uint256 amount) when a note is shielded: the token is topic 1, `to` topic 2\n-- and the amount data word 0. The Vault does not log who deposited; a deposit\n-- through the shield router has the depositor in the router's RouterShield of\n-- the same transaction (curvy-router-shields). Amounts are in whole tokens (18\n-- decimals, as wxHOPR has).\nSELECT\n  e.block_number AS block,\n  e.block_time AS time,\n  e.tx_index,\n  e.log_index,\n  e.transaction_hash,\n  SUBSTRING(e.topics FROM 45 FOR 20) AS token,\n  SUBSTRING(e.topics FROM 77 FOR 20) AS recipient,\n  {{> uint256(SUBSTRING(e.data FROM 1 FOR 32))}} / 1e18 AS amount\nFROM {{> event-logs(ARRAY[event_topic('Deposit(address,address,uint256)')])}} AS e\nWHERE OCTET_LENGTH(e.topics) = 96\n  AND OCTET_LENGTH(e.data) >= 32",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "networks": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-router-shields",
-      "title": "Curvy router shields",
-      "description": "Every deposit made through the Curvy shield router, with the address that sent it.",
-      "kind": "fragment",
-      "sql": "-- Every deposit made through the Curvy shield router: a token transfer to the\n-- router, which shields it into the pool in the same transaction. Unlike the\n-- Vault's Deposit, it names who sent the tokens.\n--\n-- CurvyShieldRouter emits RouterShield(address indexed from, address indexed\n-- aggregator, uint256 indexed tokenId, uint256 amount): the sender is topic 1,\n-- the Vault's token id topic 3 and the amount data word 0, in whole tokens.\nSELECT\n  e.block_number AS block,\n  e.block_time AS time,\n  e.tx_index,\n  e.log_index,\n  e.transaction_hash,\n  SUBSTRING(e.topics FROM 45 FOR 20) AS depositor,\n  {{> uint256(SUBSTRING(e.topics FROM 97 FOR 32))}} AS token_id,\n  {{> uint256(SUBSTRING(e.data FROM 1 FOR 32))}} / 1e18 AS amount\nFROM {{> event-logs(ARRAY[event_topic('RouterShield(address,address,uint256,uint256)')])}} AS e\nWHERE OCTET_LENGTH(e.topics) = 128\n  AND OCTET_LENGTH(e.data) >= 32",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "networks": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "curvy-note-batches",
-      "title": "Curvy note batches",
-      "description": "Every batch of notes the Curvy Aggregator logs, with how many notes it holds.",
-      "kind": "fragment",
-      "sql": "-- Every batch of notes the Curvy Aggregator logs, with how many notes it holds:\n-- what moves inside the shielded pool, whose amounts and owners stay private.\n--\n--   kind       'created' (PendingNotes: new notes, from a deposit or a transfer\n--              inside the pool, waiting to enter the notes tree), 'committed'\n--              (CommittedNotes: notes added to the tree) or 'spent'\n--              (CommittedNullifiers: notes used up by a transfer or withdrawal)\n--   notes      the ids in the batch, less the zero slots a fixed-size batch is\n--              padded with\n--   plaintext  of the created notes, those whose amount is public; NULL for the\n--              other kinds\n--\n-- Each event's first data word is the offset of its id array (noteIds or\n-- nullifiers): a length word, then one 32-byte id each. PendingNotes' sixth\n-- word is the offset of isPlaintext, one word per note in the same order.\nWITH e AS (\n  SELECT\n    e.block_number AS block,\n    e.block_time AS time,\n    e.tx_index,\n    e.log_index,\n    e.transaction_hash,\n    e.data,\n    CASE SUBSTRING(e.topics FROM 1 FOR 32)\n      WHEN event_topic('PendingNotes(uint256[],uint256[][2],uint16[],uint256[],uint256[],bool[])') THEN 'created'\n      WHEN event_topic('CommittedNotes(uint256,uint256[])') THEN 'committed'\n      ELSE 'spent'\n    END AS kind\n  FROM {{> event-logs(ARRAY[event_topic('PendingNotes(uint256[],uint256[][2],uint16[],uint256[],uint256[],bool[])'), event_topic('CommittedNotes(uint256,uint256[])'), event_topic('CommittedNullifiers(uint256,uint256[])')])}} AS e\n  WHERE OCTET_LENGTH(e.data) >= 64\n),\nlocated AS (\n  SELECT\n    e.*,\n    ('x' || encode(SUBSTRING(e.data FROM 29 FOR 4), 'hex'))::bit(32)::int AS ids_at,\n    CASE WHEN e.kind = 'created' AND OCTET_LENGTH(e.data) >= 192\n      THEN ('x' || encode(SUBSTRING(e.data FROM 32 * 5 + 29 FOR 4), 'hex'))::bit(32)::int\n    END AS plain_at\n  FROM e\n)\nSELECT\n  l.block,\n  l.time,\n  l.tx_index,\n  l.log_index,\n  l.transaction_hash,\n  l.kind,\n  counted.notes,\n  counted.plaintext\nFROM located AS l\nCROSS JOIN LATERAL (\n  SELECT\n    COUNT(*) FILTER (WHERE item.id <> decode(repeat('00', 32), 'hex')) AS notes,\n    CASE WHEN l.kind = 'created' THEN\n      COUNT(*) FILTER (\n        WHERE item.id <> decode(repeat('00', 32), 'hex')\n          AND CASE WHEN OCTET_LENGTH(item.plain) = 32 THEN get_byte(item.plain, 31) = 1 END\n      )\n    END AS plaintext\n  FROM generate_series(\n    0,\n    LEAST(\n      ('x' || encode(SUBSTRING(l.data FROM l.ids_at + 29 FOR 4), 'hex'))::bit(32)::int,\n      OCTET_LENGTH(l.data) / 32\n    ) - 1\n  ) AS i\n  CROSS JOIN LATERAL (\n    SELECT\n      SUBSTRING(l.data FROM l.ids_at + 33 + 32 * i FOR 32) AS id,\n      SUBSTRING(l.data FROM l.plain_at + 33 + 32 * i FOR 32) AS plain\n  ) AS item\n) AS counted",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "networks": null,
       "combine": "concat",
       "timeoutSeconds": null
     },
@@ -527,33 +488,26 @@
       "timeoutSeconds": null
     },
     {
-      "slug": "curvy-exit-options",
-      "title": "Curvy exit options",
-      "description": "Every registered or listed Curvy exit, by name and node: the choices of the exit variable.",
-      "kind": "query",
-      "sql": "-- The exits to choose from on the Curvy exits dashboard: one row per exit that\n-- is registered or listed, or else has withdrawn from Curvy and has a known\n-- node, with its name (its short address when it has none) and its node.\nWITH known AS (\n  SELECT\n    x.label AS exit,\n    {{> hex(x.node)}} AS node\n  FROM {{> curvy-exits}} AS x\n  WHERE x.status IN ('registered', 'listed')\n)\nSELECT exit, node FROM known\nUNION\nSELECT payout.exit, payout.node\nFROM {{> curvy-exit-payouts}} AS payout\nWHERE payout.status = 'unregistered'\n  AND payout.node IS NOT NULL\n  AND payout.node NOT IN (SELECT node FROM known)\nORDER BY exit",
+      "slug": "curvy-router-shields",
+      "title": "Curvy router shields",
+      "description": "Every deposit made through the Curvy shield router, with the address that sent it.",
+      "kind": "fragment",
+      "sql": "-- Every deposit made through the Curvy shield router: a token transfer to the\n-- router, which shields it into the pool in the same transaction. Unlike the\n-- Vault's Deposit, it names who sent the tokens.\n--\n-- CurvyShieldRouter emits RouterShield(address indexed from, address indexed\n-- aggregator, uint256 indexed tokenId, uint256 amount): the sender is topic 1,\n-- the Vault's token id topic 3 and the amount data word 0, in whole tokens.\nSELECT\n  e.block_number AS block,\n  e.block_time AS time,\n  e.tx_index,\n  e.log_index,\n  e.transaction_hash,\n  SUBSTRING(e.topics FROM 45 FOR 20) AS depositor,\n  {{> uint256(SUBSTRING(e.topics FROM 97 FOR 32))}} AS token_id,\n  {{> uint256(SUBSTRING(e.data FROM 1 FOR 32))}} / 1e18 AS amount\nFROM {{> event-logs(ARRAY[event_topic('RouterShield(address,address,uint256,uint256)')])}} AS e\nWHERE OCTET_LENGTH(e.topics) = 128\n  AND OCTET_LENGTH(e.data) >= 32",
       "parameters": [],
-      "refreshSeconds": 3600,
+      "refreshSeconds": null,
       "rowLimit": null,
-      "networks": [
-        "piz-palu-prod"
-      ],
       "combine": "concat",
       "timeoutSeconds": null
     },
     {
-      "slug": "relay-options",
-      "title": "Relay options",
-      "description": "The announced nodes, exits included: the choices of the relay variable.",
-      "kind": "query",
-      "sql": "-- The relays to choose from on the relay dashboard: every announced node. An\n-- exit is a relay as well, so exits are listed too.\nSELECT {{> hex(n.address)}} AS relay\nFROM {{> vpn-nodes}} AS n\nORDER BY relay",
+      "slug": "curvy-deposits",
+      "title": "Curvy deposits",
+      "description": "Every deposit into the Curvy Vault: public tokens entering the shielded pool.",
+      "kind": "fragment",
+      "sql": "-- Every deposit into the Curvy Vault: public tokens entering the shielded pool,\n-- the counterpart of curvy-withdrawals.\n--\n-- CurvyVaultV2 emits Deposit(address indexed tokenAddress, address indexed to,\n-- uint256 amount) when a note is shielded: the token is topic 1, `to` topic 2\n-- and the amount data word 0. The Vault does not log who deposited; a deposit\n-- through the shield router has the depositor in the router's RouterShield of\n-- the same transaction (curvy-router-shields). Amounts are in whole tokens (18\n-- decimals, as wxHOPR has).\nSELECT\n  e.block_number AS block,\n  e.block_time AS time,\n  e.tx_index,\n  e.log_index,\n  e.transaction_hash,\n  SUBSTRING(e.topics FROM 45 FOR 20) AS token,\n  SUBSTRING(e.topics FROM 77 FOR 20) AS recipient,\n  {{> uint256(SUBSTRING(e.data FROM 1 FOR 32))}} / 1e18 AS amount\nFROM {{> event-logs(ARRAY[event_topic('Deposit(address,address,uint256)')])}} AS e\nWHERE OCTET_LENGTH(e.topics) = 96\n  AND OCTET_LENGTH(e.data) >= 32",
       "parameters": [],
-      "refreshSeconds": 3600,
+      "refreshSeconds": null,
       "rowLimit": null,
-      "networks": [
-        "piz-palu-prod",
-        "jura-prod"
-      ],
       "combine": "concat",
       "timeoutSeconds": null
     },
@@ -569,6 +523,18 @@
       "networks": [
         "piz-palu-prod"
       ],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-note-batches",
+      "title": "Curvy note batches",
+      "description": "Every batch of notes the Curvy Aggregator logs, with how many notes it holds.",
+      "kind": "fragment",
+      "sql": "-- Every batch of notes the Curvy Aggregator logs, with how many notes it holds:\n-- what moves inside the shielded pool, whose amounts and owners stay private.\n--\n--   kind       'created' (PendingNotes: new notes, from a deposit or a transfer\n--              inside the pool, waiting to enter the notes tree), 'committed'\n--              (CommittedNotes: notes added to the tree) or 'spent'\n--              (CommittedNullifiers: notes used up by a transfer or withdrawal)\n--   notes      the ids in the batch, less the zero slots a fixed-size batch is\n--              padded with\n--   plaintext  of the created notes, those whose amount is public; NULL for the\n--              other kinds\n--\n-- Each event's first data word is the offset of its id array (noteIds or\n-- nullifiers): a length word, then one 32-byte id each. PendingNotes' sixth\n-- word is the offset of isPlaintext, one word per note in the same order.\nWITH e AS (\n  SELECT\n    e.block_number AS block,\n    e.block_time AS time,\n    e.tx_index,\n    e.log_index,\n    e.transaction_hash,\n    e.data,\n    CASE SUBSTRING(e.topics FROM 1 FOR 32)\n      WHEN event_topic('PendingNotes(uint256[],uint256[][2],uint16[],uint256[],uint256[],bool[])') THEN 'created'\n      WHEN event_topic('CommittedNotes(uint256,uint256[])') THEN 'committed'\n      ELSE 'spent'\n    END AS kind\n  FROM {{> event-logs(ARRAY[event_topic('PendingNotes(uint256[],uint256[][2],uint16[],uint256[],uint256[],bool[])'), event_topic('CommittedNotes(uint256,uint256[])'), event_topic('CommittedNullifiers(uint256,uint256[])')])}} AS e\n  WHERE OCTET_LENGTH(e.data) >= 64\n),\nlocated AS (\n  SELECT\n    e.*,\n    ('x' || encode(SUBSTRING(e.data FROM 29 FOR 4), 'hex'))::bit(32)::int AS ids_at,\n    CASE WHEN e.kind = 'created' AND OCTET_LENGTH(e.data) >= 192\n      THEN ('x' || encode(SUBSTRING(e.data FROM 32 * 5 + 29 FOR 4), 'hex'))::bit(32)::int\n    END AS plain_at\n  FROM e\n)\nSELECT\n  l.block,\n  l.time,\n  l.tx_index,\n  l.log_index,\n  l.transaction_hash,\n  l.kind,\n  counted.notes,\n  counted.plaintext\nFROM located AS l\nCROSS JOIN LATERAL (\n  SELECT\n    COUNT(*) FILTER (WHERE item.id <> decode(repeat('00', 32), 'hex')) AS notes,\n    CASE WHEN l.kind = 'created' THEN\n      COUNT(*) FILTER (\n        WHERE item.id <> decode(repeat('00', 32), 'hex')\n          AND CASE WHEN OCTET_LENGTH(item.plain) = 32 THEN get_byte(item.plain, 31) = 1 END\n      )\n    END AS plaintext\n  FROM generate_series(\n    0,\n    LEAST(\n      ('x' || encode(SUBSTRING(l.data FROM l.ids_at + 29 FOR 4), 'hex'))::bit(32)::int,\n      OCTET_LENGTH(l.data) / 32\n    ) - 1\n  ) AS i\n  CROSS JOIN LATERAL (\n    SELECT\n      SUBSTRING(l.data FROM l.ids_at + 33 + 32 * i FOR 32) AS id,\n      SUBSTRING(l.data FROM l.plain_at + 33 + 32 * i FOR 32) AS plain\n  ) AS item\n) AS counted",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
     },
@@ -598,6 +564,37 @@
       "rowLimit": null,
       "networks": [
         "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "curvy-exit-options",
+      "title": "Curvy exit options",
+      "description": "Every registered or listed Curvy exit, by name and node: the choices of the exit variable.",
+      "kind": "query",
+      "sql": "-- The exits to choose from on the Curvy exits dashboard: one row per exit that\n-- is registered or listed, or else has withdrawn from Curvy and has a known\n-- node, with its name (its short address when it has none) and its node.\nWITH known AS (\n  SELECT\n    x.label AS exit,\n    {{> hex(x.node)}} AS node\n  FROM {{> curvy-exits}} AS x\n  WHERE x.status IN ('registered', 'listed')\n)\nSELECT exit, node FROM known\nUNION\nSELECT payout.exit, payout.node\nFROM {{> curvy-exit-payouts}} AS payout\nWHERE payout.status = 'unregistered'\n  AND payout.node IS NOT NULL\n  AND payout.node NOT IN (SELECT node FROM known)\nORDER BY exit",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "relay-options",
+      "title": "Relay options",
+      "description": "The announced nodes, exits included: the choices of the relay variable.",
+      "kind": "query",
+      "sql": "-- The relays to choose from on the relay dashboard: every announced node. An\n-- exit is a relay as well, so exits are listed too.\nSELECT {{> hex(n.address)}} AS relay\nFROM {{> vpn-nodes}} AS n\nORDER BY relay",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod",
+        "jura-prod"
       ],
       "combine": "concat",
       "timeoutSeconds": null
@@ -1924,14 +1921,14 @@
               "width": 100,
               "monospace": true
             },
+            "amount": {
+              "link": "/dashboards/curvy-pool"
+            },
             "transaction": {
               "link": "https://gnosisscan.io/tx/{{transaction}}",
               "text": true,
               "condensed": true,
               "monospace": true
-            },
-            "amount": {
-              "link": "/dashboards/curvy-pool"
             }
           }
         },
@@ -2136,31 +2133,6 @@
             },
             "transaction": {
               "link": "https://gnosisscan.io/tx/{{transaction}}",
-              "text": true,
-              "condensed": true,
-              "monospace": true
-            }
-          }
-        },
-        "encoding": {}
-      }
-    },
-    {
-      "key": "curvy-exits/safe-nodes",
-      "query": "safe-nodes",
-      "title": "Nodes on the Safe",
-      "description": "",
-      "type": "table",
-      "config": {
-        "sql": "SELECT node\nFROM {{result}}\nWHERE safe IN (SELECT safe FROM {{result}} WHERE node = lower(trim({{exit}}))) OR safe = lower(trim({{exit}}))\nORDER BY node",
-        "steps": [],
-        "options": {
-          "columns": [
-            "node"
-          ],
-          "pageSize": 20,
-          "tableColumns": {
-            "node": {
               "text": true,
               "condensed": true,
               "monospace": true
@@ -2767,6 +2739,235 @@
           "tableColumns": {
             "relay": {
               "text": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "gnosis-vpn-client/pool-deposited",
+      "query": "curvy-pool-flows",
+      "title": "Paid into Curvy",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "literal": "deposit"
+            },
+            "column": "kind",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "value": {
+              "var": "client"
+            },
+            "column": "node",
+            "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "value",
+                "fn": "sum",
+                "columns": [
+                  "amount"
+                ]
+              }
+            ]
+          }
+        ],
+        "options": {
+          "format": "decimal",
+          "caption": "wxHOPR shielded"
+        },
+        "encoding": {
+          "y": [
+            "value"
+          ]
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn-client/pool-deposits",
+      "query": "curvy-pool-flows",
+      "title": "Deposits",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "literal": "deposit"
+            },
+            "column": "kind",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "value": {
+              "var": "client"
+            },
+            "column": "node",
+            "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "value",
+                "fn": "count"
+              }
+            ]
+          }
+        ],
+        "options": {
+          "format": "number",
+          "caption": "into the Curvy pool"
+        },
+        "encoding": {
+          "y": [
+            "value"
+          ]
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn-client/pool-last-deposit",
+      "query": "curvy-pool-flows",
+      "title": "Last deposit",
+      "description": "",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "literal": "deposit"
+            },
+            "column": "kind",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "value": {
+              "var": "client"
+            },
+            "column": "node",
+            "operator": "="
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [],
+            "measures": [
+              {
+                "as": "time",
+                "fn": "max",
+                "columns": [
+                  "time"
+                ]
+              }
+            ]
+          }
+        ],
+        "options": {},
+        "encoding": {
+          "y": [
+            "time"
+          ]
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn-client/pool-recent",
+      "query": "curvy-pool-flows",
+      "title": "Deposits into Curvy",
+      "description": "",
+      "type": "table",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "literal": "deposit"
+            },
+            "column": "kind",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "value": {
+              "var": "client"
+            },
+            "column": "node",
+            "operator": "="
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
+            "by": [
+              {
+                "desc": true,
+                "column": "time"
+              }
+            ],
+            "op": "sort"
+          },
+          {
+            "n": 500,
+            "op": "limit"
+          }
+        ],
+        "options": {
+          "labels": {
+            "amount": "wxHOPR",
+            "account": "from"
+          },
+          "columns": [
+            "time",
+            "amount",
+            "account",
+            "transaction"
+          ],
+          "formats": {
+            "amount": "decimal"
+          },
+          "pageSize": 100,
+          "tableColumns": {
+            "account": {
+              "link": "https://gnosisscan.io/address/{{account}}",
+              "text": true,
+              "monospace": true
+            },
+            "transaction": {
+              "link": "https://gnosisscan.io/tx/{{transaction}}",
+              "text": true,
+              "condensed": true,
               "monospace": true
             }
           }
@@ -3811,13 +4012,14 @@
           }
         ],
         "options": {
+          "step": true,
           "xAxis": {
             "linear": true
           },
           "format": "number",
           "legend": true,
-          "legendPosition": "below",
-          "seriesOrder": "rows"
+          "seriesOrder": "rows",
+          "legendPosition": "below"
         },
         "encoding": {
           "x": "period",
@@ -3991,6 +4193,52 @@
       }
     },
     {
+      "key": "curvy-pool/changes",
+      "query": "curvy-pool-changes",
+      "title": "Settings changed",
+      "description": "",
+      "type": "table",
+      "config": {
+        "steps": [
+          {
+            "by": [
+              {
+                "desc": true,
+                "column": "time"
+              }
+            ],
+            "op": "sort"
+          }
+        ],
+        "options": {
+          "columns": [
+            "time",
+            "change",
+            "detail",
+            "transaction"
+          ],
+          "tableColumns": {
+            "time": {
+              "text": true,
+              "width": 100,
+              "monospace": true
+            },
+            "detail": {
+              "text": true,
+              "monospace": true
+            },
+            "transaction": {
+              "link": "https://gnosisscan.io/tx/{{transaction}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
       "key": "curvy-pool/recent",
       "query": "curvy-pool-flows",
       "title": "Recent movements",
@@ -4043,280 +4291,6 @@
               "monospace": true
             },
             "label": {
-              "text": true,
-              "monospace": true
-            },
-            "transaction": {
-              "link": "https://gnosisscan.io/tx/{{transaction}}",
-              "text": true,
-              "condensed": true,
-              "monospace": true
-            }
-          }
-        },
-        "encoding": {}
-      }
-    },
-    {
-      "key": "curvy-pool/changes",
-      "query": "curvy-pool-changes",
-      "title": "Settings changed",
-      "description": "",
-      "type": "table",
-      "config": {
-        "steps": [
-          {
-            "by": [
-              {
-                "desc": true,
-                "column": "time"
-              }
-            ],
-            "op": "sort"
-          }
-        ],
-        "options": {
-          "columns": [
-            "time",
-            "change",
-            "detail",
-            "transaction"
-          ],
-          "tableColumns": {
-            "time": {
-              "text": true,
-              "width": 100,
-              "monospace": true
-            },
-            "detail": {
-              "text": true,
-              "monospace": true
-            },
-            "transaction": {
-              "link": "https://gnosisscan.io/tx/{{transaction}}",
-              "text": true,
-              "condensed": true,
-              "monospace": true
-            }
-          }
-        },
-        "encoding": {}
-      }
-    },
-    {
-      "key": "gnosis-vpn-client/pool-deposited",
-      "query": "curvy-pool-flows",
-      "title": "Paid into Curvy",
-      "description": "",
-      "type": "number",
-      "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
-          },
-          {
-            "op": "filter",
-            "value": {
-              "var": "client"
-            },
-            "column": "node",
-            "operator": "="
-          },
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [],
-            "measures": [
-              {
-                "as": "value",
-                "fn": "sum",
-                "columns": [
-                  "amount"
-                ]
-              }
-            ]
-          }
-        ],
-        "options": {
-          "format": "decimal",
-          "caption": "wxHOPR shielded"
-        },
-        "encoding": {
-          "y": [
-            "value"
-          ]
-        }
-      }
-    },
-    {
-      "key": "gnosis-vpn-client/pool-deposits",
-      "query": "curvy-pool-flows",
-      "title": "Deposits",
-      "description": "",
-      "type": "number",
-      "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
-          },
-          {
-            "op": "filter",
-            "value": {
-              "var": "client"
-            },
-            "column": "node",
-            "operator": "="
-          },
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [],
-            "measures": [
-              {
-                "as": "value",
-                "fn": "count"
-              }
-            ]
-          }
-        ],
-        "options": {
-          "format": "number",
-          "caption": "into the Curvy pool"
-        },
-        "encoding": {
-          "y": [
-            "value"
-          ]
-        }
-      }
-    },
-    {
-      "key": "gnosis-vpn-client/pool-last-deposit",
-      "query": "curvy-pool-flows",
-      "title": "Last deposit",
-      "description": "",
-      "type": "number",
-      "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
-          },
-          {
-            "op": "filter",
-            "value": {
-              "var": "client"
-            },
-            "column": "node",
-            "operator": "="
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [],
-            "measures": [
-              {
-                "as": "time",
-                "fn": "max",
-                "columns": [
-                  "time"
-                ]
-              }
-            ]
-          }
-        ],
-        "options": {},
-        "encoding": {
-          "y": [
-            "time"
-          ]
-        }
-      }
-    },
-    {
-      "key": "gnosis-vpn-client/pool-recent",
-      "query": "curvy-pool-flows",
-      "title": "Deposits into Curvy",
-      "description": "",
-      "type": "table",
-      "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
-          },
-          {
-            "op": "filter",
-            "value": {
-              "var": "client"
-            },
-            "column": "node",
-            "operator": "="
-          },
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
-            "by": [
-              {
-                "desc": true,
-                "column": "time"
-              }
-            ],
-            "op": "sort"
-          },
-          {
-            "n": 500,
-            "op": "limit"
-          }
-        ],
-        "options": {
-          "labels": {
-            "account": "from",
-            "amount": "wxHOPR"
-          },
-          "columns": [
-            "time",
-            "amount",
-            "account",
-            "transaction"
-          ],
-          "formats": {
-            "amount": "decimal"
-          },
-          "tableColumns": {
-            "account": {
-              "link": "https://gnosisscan.io/address/{{account}}",
               "text": true,
               "monospace": true
             },
@@ -4919,11 +4893,11 @@
           "kind": "visualization",
           "chart": "curvy-exits/safe-received",
           "width": 2,
-          "height": 314,
+          "height": 82,
           "options": {
             "layout": {
-              "row": 12,
-              "rows": 4,
+              "row": 11,
+              "rows": 2,
               "unit": "cells",
               "column": 0
             },
@@ -4934,11 +4908,11 @@
           "kind": "visualization",
           "chart": "curvy-exits/safe-nodes-count",
           "width": 2,
-          "height": 314,
+          "height": 82,
           "options": {
             "layout": {
-              "row": 16,
-              "rows": 4,
+              "row": 13,
+              "rows": 2,
               "unit": "cells",
               "column": 0
             },
@@ -4953,7 +4927,7 @@
           "options": {
             "note": "In the window, at every payout to the Safe.",
             "layout": {
-              "row": 12,
+              "row": 11,
               "rows": 4,
               "unit": "cells",
               "column": 2
@@ -4969,26 +4943,10 @@
           "options": {
             "note": "Newest first, in the window, up to 500.",
             "layout": {
-              "row": 12,
+              "row": 11,
               "rows": 4,
               "unit": "cells",
               "column": 6
-            },
-            "requires": "exit"
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "curvy-exits/safe-nodes",
-          "width": 4,
-          "height": 196,
-          "options": {
-            "note": "Registered to the Safe now.",
-            "layout": {
-              "row": 16,
-              "rows": 4,
-              "unit": "cells",
-              "column": 2
             },
             "requires": "exit"
           }
@@ -5155,11 +5113,11 @@
         {
           "kind": "visualization",
           "chart": "gnosis-vpn-client/pool-deposited",
-          "width": 4,
+          "width": 2,
           "height": 120,
           "options": {
             "layout": {
-              "row": 6,
+              "row": 7,
               "rows": 2,
               "unit": "cells",
               "column": 0
@@ -5170,14 +5128,14 @@
         {
           "kind": "visualization",
           "chart": "gnosis-vpn-client/pool-deposits",
-          "width": 4,
+          "width": 2,
           "height": 120,
           "options": {
             "layout": {
-              "row": 6,
+              "row": 9,
               "rows": 2,
               "unit": "cells",
-              "column": 4
+              "column": 0
             },
             "requires": "client"
           }
@@ -5185,14 +5143,14 @@
         {
           "kind": "visualization",
           "chart": "gnosis-vpn-client/pool-last-deposit",
-          "width": 4,
+          "width": 2,
           "height": 120,
           "options": {
             "layout": {
-              "row": 6,
+              "row": 11,
               "rows": 2,
               "unit": "cells",
-              "column": 8
+              "column": 0
             },
             "requires": "client"
           }
@@ -5200,17 +5158,30 @@
         {
           "kind": "visualization",
           "chart": "gnosis-vpn-client/pool-recent",
+          "width": 10,
+          "height": 578,
+          "options": {
+            "note": "Deposits through the shield router from the client or the Safe it is registered to.",
+            "layout": {
+              "row": 7,
+              "rows": 6,
+              "unit": "cells",
+              "column": 2
+            },
+            "requires": "client"
+          }
+        },
+        {
+          "kind": "text",
+          "text": "Curvy deposits",
           "width": 12,
-          "height": 346,
+          "height": 80,
           "options": {
             "layout": {
-              "row": 8,
-              "rows": 4,
+              "row": 6,
               "unit": "cells",
               "column": 0
-            },
-            "requires": "client",
-            "note": "Deposits through the shield router from the client or the Safe it is registered to."
+            }
           }
         }
       ]
@@ -5545,13 +5516,13 @@
           "width": 6,
           "height": 346,
           "options": {
+            "note": "Inside the pool only notes are public, not their amounts or owners. Created notes come from deposits and transfers, spent ones from transfers and withdrawals.",
             "layout": {
               "row": 6,
               "rows": 4,
               "unit": "cells",
               "column": 0
-            },
-            "note": "Inside the pool only notes are public, not their amounts or owners. Created notes come from deposits and transfers, spent ones from transfers and withdrawals."
+            }
           }
         },
         {
@@ -5574,13 +5545,13 @@
           "width": 6,
           "height": 346,
           "options": {
+            "note": "The Vault does not log who deposits: only deposits through the shield router name their sender.",
             "layout": {
               "row": 10,
               "rows": 4,
               "unit": "cells",
               "column": 0
-            },
-            "note": "The Vault does not log who deposits: only deposits through the shield router name their sender."
+            }
           }
         },
         {
