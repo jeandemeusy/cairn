@@ -1211,6 +1211,58 @@ describe(
         assert.equal(rowCount, 0);
       });
 
+      it('records a normalised URL source, so a URL preview after a URL install is no conflict', async () => {
+        const { sourceOf } = await import('../lib/bundles/request');
+        const { installBundle, planInstall, bundleDigest } = await import(
+          '../lib/bundles/install'
+        );
+        const { parseBundle } = await import('../lib/bundles/format');
+        const secret = 'https://user:pw@example.com/b.json?token=abc#sha256=' + 'a'.repeat(64);
+        const source = sourceOf({ url: secret });
+        assert.equal(source, 'https://example.com/b.json');
+        assert.equal(sourceOf({ url: ' https://example.com/b.json ' }), source);
+        assert.equal(sourceOf({ bundle: {}, url: secret }), 'inline');
+        const parsed = parseBundle(small('fromurl', 'k'));
+        const { rows } = await (
+          await lib.app.appDb()
+        ).query<{ id: string }>('SELECT id FROM users LIMIT 1');
+        await installBundle(
+          parsed,
+          { userId: rows[0].id, username: 'x', email: null, role: 'admin' },
+          { digest: bundleDigest(parsed), source },
+        );
+        const stored = await (
+          await lib.app.appDb()
+        ).query<{ source: string }>(
+          `SELECT source FROM bundle_sources WHERE name = 'fromurl'`,
+        );
+        assert.equal(stored.rows[0].source, 'https://example.com/b.json');
+        const again = await planInstall(
+          parsed,
+          sourceOf({ url: 'https://example.com/b.json?x=1#sha256=' + 'b'.repeat(64) }),
+        );
+        assert.equal(again.sourceChanged, undefined);
+        assert.equal(again.conflicts, 0);
+      });
+
+      it('refuses a stray use of a transaction after it ended', async () => {
+        let late: Promise<unknown> | undefined;
+        await lib.app.withAppTransaction(async () => {
+          const db = await lib.app.appDb();
+          late = new Promise((resolve) =>
+            setTimeout(() => resolve(db.query('SELECT 1')), 50),
+          );
+        });
+        await assert.rejects(late!, /already ended/);
+        await assert.rejects(
+          (async () => {
+            const stale = await lib.app.withAppTransaction(() => lib.app.appDb());
+            return stale.query('SELECT 1');
+          })(),
+          /already ended/,
+        );
+      });
+
       it('refuses an import without the previewed digest', async () => {
         const response = await post(routes.bundles, '/api/v1/bundles', {
           bundle: small('nodigest', 'k'),

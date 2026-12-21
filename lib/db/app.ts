@@ -115,13 +115,43 @@ export function appDb(): Promise<Pool> {
   return ready;
 }
 
+type Ambient = { client: PoolClient; ended: boolean };
+
 /**
- * The connection of a running `withAppTransaction`. While one is set, every
- * `appDb()` and `transaction()` call in the same async flow uses it, so code
- * written against the pool joins the surrounding transaction.
+ * The transaction of a running `withAppTransaction`. While one is set, every
+ * `appDb()` and `transaction()` call in the same async flow uses its
+ * connection, so code written against the pool joins the surrounding
+ * transaction.
  */
-const ambientClient = new AsyncLocalStorage<PoolClient>();
+const ambientClient = new AsyncLocalStorage<Ambient>();
 let savepoints = 0;
+
+function ended(): Error {
+  return new Error('The transaction has already ended');
+}
+
+/**
+ * The transaction's client as code outside gets it: `release` does nothing
+ * (the transaction releases it), and nothing runs once the transaction has
+ * ended, so a stray continuation cannot use a connection that went back to
+ * the pool.
+ */
+function guarded(ambient: Ambient): PoolClient {
+  return new Proxy(ambient.client, {
+    get: (target, property) => {
+      if (property === 'release') return () => undefined;
+      const value = Reflect.get(target, property, target) as unknown;
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => {
+        if (ambient.ended) {
+          if (property === 'query') return Promise.reject(ended());
+          throw ended();
+        }
+        return (value as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
+}
 
 /**
  * What `appDb()` answers inside a `withAppTransaction`: the two Pool methods
@@ -129,18 +159,13 @@ let savepoints = 0;
  * `connect` hands out that same client, which stays open until the
  * transaction ends.
  */
-function facade(client: PoolClient): Pool {
-  const shared = new Proxy(client, {
-    get: (target, property) => {
-      if (property === 'release') return () => undefined;
-      const value = Reflect.get(target, property, target) as unknown;
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
-  });
+function facade(ambient: Ambient): Pool {
+  const shared = guarded(ambient);
   return {
     query: (...args: unknown[]) =>
-      (client.query as (...a: unknown[]) => unknown)(...args),
-    connect: () => Promise.resolve(shared),
+      (shared.query as (...a: unknown[]) => unknown)(...args),
+    connect: () =>
+      ambient.ended ? Promise.reject(ended()) : Promise.resolve(shared),
   } as unknown as Pool;
 }
 
@@ -151,18 +176,25 @@ function facade(client: PoolClient): Pool {
  * this transaction has written: it would wait for the commit.
  */
 export async function withAppTransaction<T>(work: () => Promise<T>): Promise<T> {
-  if (ambientClient.getStore()) return work();
+  const outer = ambientClient.getStore();
+  if (outer && !outer.ended) return work();
   const client = await (await appDb()).connect();
+  const ambient: Ambient = { client, ended: false };
+  let broken: Error | undefined;
   try {
     await client.query('BEGIN');
-    const result = await ambientClient.run(client, work);
+    const result = await ambientClient.run(ambient, work);
     await client.query('COMMIT');
     return result;
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
+    await client.query('ROLLBACK').catch((failure: unknown) => {
+      broken = failure instanceof Error ? failure : new Error(String(failure));
+    });
     throw error;
   } finally {
-    client.release();
+    ambient.ended = true;
+    // A connection that could not roll back is destroyed, not reused.
+    client.release(broken);
   }
 }
 
@@ -172,28 +204,35 @@ export async function transaction<T>(
 ): Promise<T> {
   const ambient = ambientClient.getStore();
   if (ambient) {
+    if (ambient.ended) throw ended();
+    const shared = guarded(ambient);
     const name = `cairn_sp_${(savepoints += 1)}`;
-    await ambient.query(`SAVEPOINT ${name}`);
+    await shared.query(`SAVEPOINT ${name}`);
     try {
-      const result = await work(ambient);
-      await ambient.query(`RELEASE SAVEPOINT ${name}`);
+      const result = await work(shared);
+      await shared.query(`RELEASE SAVEPOINT ${name}`);
       return result;
     } catch (error) {
-      await ambient.query(`ROLLBACK TO SAVEPOINT ${name}`).catch(() => undefined);
+      await shared
+        .query(`ROLLBACK TO SAVEPOINT ${name}`)
+        .catch(() => undefined);
       throw error;
     }
   }
   const client = await (await appDb()).connect();
+  let broken: Error | undefined;
   try {
     await client.query('BEGIN');
     const result = await work(client);
     await client.query('COMMIT');
     return result;
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
+    await client.query('ROLLBACK').catch((failure: unknown) => {
+      broken = failure instanceof Error ? failure : new Error(String(failure));
+    });
     throw error;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }
 
