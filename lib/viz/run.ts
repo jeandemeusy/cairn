@@ -150,6 +150,9 @@ function ticketedRelation(tables: Located['tables'], marker: string): string {
  * already uses, numbered first. Like saved queries, positional parameters and
  * a second statement are refused.
  */
+/** `{{name}}` in hand-written visualization SQL. */
+const PLACEHOLDER = /\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/g;
+
 function expandSql(
   sql: string,
   relation: { sql: string; values: unknown[] },
@@ -157,8 +160,11 @@ function expandSql(
 ): { text: string; values: unknown[]; with: string } {
   // The relation's parameters only count when its SQL is written out, which
   // is when the SQL names {{result}}; an unused one would be an error.
+  // Same segments and pattern as the expansion below, so the two never disagree.
   const usesResult = segments(sql).some(
-    (segment) => segment.code && /\{\{\s*result\s*\}\}/.test(segment.text),
+    (segment) =>
+      segment.code &&
+      [...segment.text.matchAll(PLACEHOLDER)].some(([, name]) => name === 'result'),
   );
   const values: unknown[] = usesResult ? [...relation.values] : [];
   const slots = new Map<string, number>();
@@ -177,7 +183,7 @@ function expandSql(
       );
     }
     text += segment.text.replace(
-      /\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/g,
+      PLACEHOLDER,
       (_, variable: string) => {
         if (variable === 'result') {
           used = true;

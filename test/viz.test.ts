@@ -588,6 +588,17 @@ describe(
         );
         assert.equal(without.status, 200, JSON.stringify(without.data));
         assert.deepEqual(without.data.rows, [[CLIENT]]);
+        // {{result}} only in a string or a comment is not a read of it.
+        const quoted = await preview(
+          {
+            steps,
+            sql: `SELECT '{{result}}' AS text, {{client}} AS client -- {{result}}`,
+          },
+          'all',
+          { client: CLIENT },
+        );
+        assert.equal(quoted.status, 200, JSON.stringify(quoted.data));
+        assert.deepEqual(quoted.data.rows, [['{{result}}', CLIENT]]);
         const withResult = await preview(
           { steps, sql: 'SELECT count(*) FROM {{result}}' },
           'all',
