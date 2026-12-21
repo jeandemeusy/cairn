@@ -4056,7 +4056,7 @@ a.settings-card {
 [data-style='neubrutal']
   .studio
   main
-  :is(h1, h2, h3, p, small, .studio-muted, .guide-section li):not(
+  :is(h1, h2, h3, p, small, .studio-muted, .guide-section li, table):not(
     :is(
         .studio-card,
         .chart-card,
@@ -4082,37 +4082,25 @@ a.settings-card {
       )
       *
   ) {
-  width: fit-content;
-  max-width: 100%;
-  padding: 1px 6px;
-
-  /* Only the leading edge is pulled back. A trailing margin would cancel an
-     `auto` one, which is what pushes a header's buttons to the far side. */
-  margin-inline-start: -6px;
   border-radius: var(--radius-control);
   background: rgb(255 255 255 / 0.55);
   backdrop-filter: blur(2px);
+
+  /* The text is a box of its own around its words; a table keeps its layout. */
+  &:not(table) {
+    width: fit-content;
+    max-width: 100%;
+    padding: 1px 6px;
+
+    /* Only the leading edge is pulled back. A trailing margin would cancel an
+       `auto` one, which is what pushes a header's buttons to the far side. */
+    margin-inline-start: -6px;
+  }
 }
 
+/* The guide's own table of contents and tables are frosted wherever they sit. */
 [data-style='neubrutal'] .guide-toc,
-[data-style='neubrutal'] .guide-table,
-[data-style='neubrutal']
-  .studio
-  main
-  table:not(
-    :is(
-        .studio-card,
-        .chart-card,
-        .item-card,
-        [class*='card'],
-        .menu,
-        .modal,
-        dialog,
-        .opt-panel,
-        .edit-drawer
-      )
-      *
-  ) {
+[data-style='neubrutal'] .guide-table {
   border-radius: var(--radius-control);
   background: rgb(255 255 255 / 0.55);
   backdrop-filter: blur(2px);
