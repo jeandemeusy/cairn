@@ -404,7 +404,7 @@ export const Cartesian = memo(function Cartesian({
     isAnimationActive: false,
   });
   // A stacked bar's own corners stay square; its stack rounds the top layer.
-  const bar = (entry: DrawnSeries, common = commonOf(entry)) => (
+  const bar = (entry: DrawnSeries, common: ReturnType<typeof commonOf>) => (
     <Bar
       key={entry.key}
       {...common}
@@ -492,7 +492,7 @@ export const Cartesian = memo(function Cartesian({
         )}
         {drawn.map((entry, index) => {
           if (entry.mark === 'bar') {
-            if (!stacked) return bar(entry);
+            if (!stacked) return bar(entry, commonOf(entry));
             // A stack per axis, drawn where its first bar is: it rounds only
             // the top corners of whichever layer ends up on top at each x.
             const layers = barStacks.get(entry.axis) ?? [];
@@ -502,7 +502,7 @@ export const Cartesian = memo(function Cartesian({
                 stackId={`bar-${entry.axis}`}
                 radius={palette.barRadius}
               >
-                {layers.map((layer) => bar(layer))}
+                {layers.map((layer) => bar(layer, commonOf(layer)))}
               </BarStack>
             ) : null;
           }
