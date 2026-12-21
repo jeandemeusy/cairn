@@ -54,7 +54,7 @@ stored and every query runs as it always did.
 | `CAIRN_MATERIALIZE_TIMEOUT_MS` | `120000` | Time limit of a stored run, by hand or scheduled. |
 | `CAIRN_QUERY_TIMEOUT_MAX_MS` | `600000` | Ceiling on any query's own time limit. |
 | `CAIRN_RESULT_ROW_LIMIT` | `5000000` | Most rows a stored result keeps; past it the result is marked cut. |
-| `CAIRN_RESULT_MAX_BYTES` | `268435456` (256 MiB) | Most a run that returns its rows (a preview, an API run) may read from the data source, counted per batch as the rows arrive; past it the run is aborted with `413`. |
+| `CAIRN_RESULT_MAX_BYTES` | `268435456` (256 MiB) | Most a run that returns its rows (a preview, an API run) may read from the data source, counted per batch as the rows arrive; past it the run is aborted with `413`. A value that is not a positive integer is refused. |
 | `CAIRN_STORED_RESULT_MAX_BYTES` | `2147483648` (2 GiB) | The same for a run that is stored; past it the run fails and nothing is kept. |
 | `CAIRN_CHART_MAX_BYTES` | `33554432` (32 MiB) | The same for the rows one chart's SQL returns; past it the chart fails with `413`. |
 | `CAIRN_SCHEDULER_CONCURRENCY` | `2` | Scheduled refreshes running at once, across every data source. |

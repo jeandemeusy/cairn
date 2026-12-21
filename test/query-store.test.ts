@@ -547,7 +547,7 @@ describe(
         }
       });
 
-      it('cancels only the backend that started the run', async () => {
+      it('cancels only the run it was asked about, not a later one on its backend', async () => {
         const runKey = 'test-run-key-backend';
         const running = adhoc('SELECT pg_sleep(10)', {
           network: 'jura',
@@ -557,32 +557,32 @@ describe(
         let recorded: string | null = null;
         for (let attempt = 0; attempt < 50 && !recorded; attempt++) {
           await new Promise((resolve) => setTimeout(resolve, 100));
-          const { rows } = await db.query<{ backend_start: string | null }>(
-            'SELECT backend_start FROM active_runs WHERE run_key = $1',
+          const { rows } = await db.query<{ run_token: string | null }>(
+            'SELECT run_token FROM active_runs WHERE run_key = $1',
             [runKey],
           );
-          recorded = rows[0]?.backend_start ?? null;
+          recorded = rows[0]?.run_token ?? null;
         }
-        assert.match(String(recorded), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}$/);
+        assert.match(String(recorded), /^cairn-run-[0-9a-f-]{36}$/);
         const cancel = () =>
           routes.cancel.POST(
             request('POST', '/api/v1/runs/cancel', { cookie, body: { runKey } }),
             undefined,
           );
-        // A pid taken over by a newer connection starts at another time.
+        // The backend now serves another run, or another connection took its
+        // pid: its name is not this run's token.
         await db.query(
-          "UPDATE active_runs SET backend_start = '1999-01-01T00:00:00.000000' WHERE run_key = $1",
+          "UPDATE active_runs SET run_token = 'cairn-run-other' WHERE run_key = $1",
           [runKey],
         );
         assert.equal((await body(await cancel())).cancelled, 0);
         await db.query(
-          'UPDATE active_runs SET backend_start = $2 WHERE run_key = $1',
+          'UPDATE active_runs SET run_token = $2 WHERE run_key = $1',
           [runKey, recorded],
         );
         assert.equal((await body(await cancel())).cancelled, 1);
         assert.equal((await running).status, 409);
       });
-
       it('refuses a role that can switch to one that writes', async () => {
         const { Client } = await import('pg');
         const admin = new Client({ connectionString: adminUrl! });
@@ -633,7 +633,10 @@ describe(
               { network: 'dev' },
             ),
           );
-          assert.deepEqual(result.rows, [['cairn-query', '0']]);
+          // The name is this run's own token, not what the last run set.
+          const [[name, locks]] = result.rows as [[string, string]];
+          assert.match(name, /^cairn-run-[0-9a-f-]{36}$/);
+          assert.equal(locks, '0');
         } finally {
           delete process.env.CAIRN_QUERY_CONCURRENCY;
         }

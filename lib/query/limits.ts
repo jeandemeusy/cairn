@@ -47,3 +47,31 @@ export function rowLimitFor(queryLimit: number | null | undefined): number {
   const ceiling = limits().resultRowLimit;
   return Math.min(queryLimit ?? ceiling, ceiling);
 }
+
+/**
+ * The byte limits on what a run, a stored run or a chart may return. A value
+ * that is set but not a positive integer is refused, loudly, instead of being
+ * ignored: a typo must not leave a limit off.
+ *
+ *   CAIRN_RESULT_MAX_BYTES         a run that returns its rows   256 MiB
+ *   CAIRN_STORED_RESULT_MAX_BYTES  a run that is stored          2 GiB
+ *   CAIRN_CHART_MAX_BYTES          one chart's SQL               32 MiB
+ */
+function strictInteger(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+    throw new Error(`${name} must be a positive integer, got "${raw}"`);
+  }
+  return Number(raw);
+}
+
+const MIB = 1024 * 1024;
+
+export function byteLimits() {
+  return {
+    result: strictInteger('CAIRN_RESULT_MAX_BYTES', 256 * MIB),
+    stored: strictInteger('CAIRN_STORED_RESULT_MAX_BYTES', 2048 * MIB),
+    chart: strictInteger('CAIRN_CHART_MAX_BYTES', 32 * MIB),
+  };
+}

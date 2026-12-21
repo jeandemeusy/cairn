@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { randomUUID } from 'node:crypto';
+
 import {
   Pool,
   types as pgTypes,
@@ -18,6 +20,7 @@ import {
 } from '../db/role-audit';
 import type { NetworkConfig } from '../networks';
 import { columnType, type Column } from './columns';
+import { byteLimits } from './limits';
 import type { BindValue } from './params';
 
 /**
@@ -44,7 +47,7 @@ import type { BindValue } from './params';
 const BATCH_ROWS = 5_000;
 // The first batch is small, to learn how wide the rows are before fetching
 // thousands of them; later batches are sized to about BATCH_BYTES.
-const FIRST_BATCH_ROWS = 50;
+export const FIRST_BATCH_ROWS = 5;
 const BATCH_BYTES = 8 * 1024 * 1024;
 const ROLE_CHECK_MS = 5 * 60_000;
 
@@ -64,16 +67,22 @@ function settings() {
 const MIB = 1024 * 1024;
 
 /**
- * The most a run may read from the data source: CAIRN_RESULT_MAX_BYTES for a
- * run whose rows are returned (default 256 MiB), CAIRN_STORED_RESULT_MAX_BYTES
- * for one stored batch by batch (default 2 GiB). Past it the run is aborted.
+ * The most a run may read from the data source (see byteLimits in limits.ts):
+ * for a run whose rows are returned, or for one stored batch by batch. Past it
+ * the run is aborted.
  */
 export function resultByteLimit(stored: boolean): number {
-  const [name, fallback] = stored
-    ? (['CAIRN_STORED_RESULT_MAX_BYTES', 2048 * MIB] as const)
-    : (['CAIRN_RESULT_MAX_BYTES', 256 * MIB] as const);
-  const value = Number.parseInt(process.env[name] ?? '', 10);
-  return Number.isFinite(value) && value > 0 ? value : fallback;
+  const limit = byteLimits();
+  return stored ? limit.stored : limit.result;
+}
+
+/** The rows to fetch next, given the size of the batch just fetched. */
+export function nextBatchRows(bytes: number, rows: number): number {
+  if (!rows) return BATCH_ROWS;
+  return Math.max(
+    1,
+    Math.min(BATCH_ROWS, Math.floor(BATCH_BYTES / Math.max(1, bytes / rows))),
+  );
 }
 
 /** An approximate size in bytes of the cells of these rows, once decoded. */
@@ -273,10 +282,9 @@ function explain(error: unknown, timeoutMs: number): unknown {
   // Classes 08 (connection), 53 (resources), 57 (operator intervention) and
   // 58 (system) are the database's trouble, not the query's.
   if (/^(08|53|57|58)/.test(pg.code)) {
-    return new HttpError(
-      503,
-      `Database unavailable: ${String(redact(pg.message))}`,
-    );
+    // The message can name hosts and users: for the log, not the answer.
+    console.error(`Database error ${pg.code}:`, redact(pg.message));
+    return new HttpError(503, 'Database unavailable; try again shortly');
   }
   return new HttpError(400, pg.message, {
     details: {
@@ -304,10 +312,11 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
   try {
     client = await pool.connect();
   } catch (error) {
-    throw new HttpError(
-      503,
-      `Cannot reach the ${network.label} database: ${String(redact((error as Error).message))}`,
+    console.error(
+      `Cannot reach the ${network.id} database:`,
+      redact((error as Error).message),
     );
+    throw new HttpError(503, `Cannot reach the ${network.label} database`);
   }
 
   let broken = false;
@@ -396,15 +405,7 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
           onBatch ? 'CAIRN_STORED_RESULT_MAX_BYTES' : 'CAIRN_RESULT_MAX_BYTES',
         );
       }
-      if (fetched.length) {
-        batchRows = Math.max(
-          1,
-          Math.min(
-            BATCH_ROWS,
-            Math.floor(BATCH_BYTES / Math.max(1, size / fetched.length)),
-          ),
-        );
-      }
+      if (fetched.length) batchRows = nextBatchRows(size, fetched.length);
       if (onBatch) {
         if (fetched.length || rowCount === 0) {
           // Wrapped so a failure writing the batch elsewhere is not mistaken
@@ -447,12 +448,6 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
   }
 }
 
-/**
- * A backend's start time as text, to the microsecond and in UTC: what
- * `active_runs` keeps and cancel.ts matches before cancelling a pid.
- */
-export const BACKEND_START = `to_char(backend_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US')`;
-
 /** Records a run as in progress; null when the app database is not there. */
 async function startTracking(
   network: string,
@@ -463,14 +458,17 @@ async function startTracking(
   const pid = (client as PoolClient & { processID?: number }).processID;
   if (!pid || !process.env.APP_DATABASE_URL?.trim()) return null;
   try {
-    // When this backend started, to tell it from a later one with the same pid.
-    const started = await client.query<{ at: string | null }>(
-      `SELECT ${BACKEND_START} AS at FROM pg_stat_activity WHERE pid = pg_backend_pid()`,
-    );
+    // This run's identity as the backend reports it: a cancel matches it, so
+    // it cannot reach a later run on the same pooled connection. DISCARD ALL
+    // puts the pool's own name back when the run ends.
+    const token = `cairn-run-${randomUUID()}`;
+    await client.query("SELECT set_config('application_name', $1, false)", [
+      token,
+    ]);
     const { appDb } = await import('../db/app');
     const db = await appDb();
     const { rows } = await db.query<{ id: string }>(
-      `INSERT INTO active_runs (network, pid, kind, query_slug, run_key, started_by, backend_start)
+      `INSERT INTO active_runs (network, pid, kind, query_slug, run_key, started_by, run_token)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
       [
         network,
@@ -479,7 +477,7 @@ async function startTracking(
         track.query ?? null,
         track.runKey ?? null,
         track.startedBy ?? null,
-        started.rows[0]?.at ?? null,
+        token,
       ],
     );
     return rows[0]?.id ?? null;
