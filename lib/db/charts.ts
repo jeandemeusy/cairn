@@ -5,6 +5,11 @@ import { Pool } from 'pg';
 import { HttpError } from '../api/errors';
 import { redact } from '../api/redact';
 import { appDb } from './app';
+import {
+  cachedCheck,
+  clearCachedChecks,
+  rolePrivilegeProblems,
+} from './role-audit';
 
 /**
  * The connection hand-written chart SQL runs on.
@@ -27,8 +32,6 @@ import { appDb } from './app';
 const CHECK_MS = 5 * 60_000;
 
 let pool: Pool | undefined;
-let check: { at: number; role: string; problem: string | null } | undefined;
-let pending: Promise<{ role: string; problem: string | null }> | undefined;
 
 let logged: { text: string; at: number } | undefined;
 
@@ -54,14 +57,16 @@ export function chartsConfigured(): boolean {
 }
 
 function poolFor(connectionString: string): Pool {
-  pool ??= new Pool({
-    connectionString,
-    // Chart SQL is light by design and bounded at ten seconds; a few at once
-    // is plenty, and keeps a burst of them from crowding out anything else.
-    max: 4,
-    idleTimeoutMillis: 30_000,
-    application_name: 'cairn-charts',
-  });
+  if (!pool) {
+    pool = new Pool({
+      connectionString,
+      // Chart SQL is light by design and bounded at ten seconds; a few at once
+      // is plenty, and keeps a burst of them from crowding out anything else.
+      max: 4,
+      idleTimeoutMillis: 30_000,
+      application_name: 'cairn-charts',
+    });
+  }
   pool.on('error', (error) => {
     console.error('Charts pool:', error.message);
   });
@@ -111,54 +116,15 @@ async function inspect(
     await app.query(built[0].sql);
   }
 
-  const { rows } = await charts.query<{ problem: string }>(`
-    SELECT 'is a superuser' AS problem
-      FROM pg_roles WHERE rolname = current_user AND rolsuper
-    UNION ALL
-    (SELECT 'belongs to role ' || r.rolname
-       FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
-      WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
-      LIMIT 3)
-    UNION ALL
-    (SELECT 'owns ' || n.nspname || '.' || c.relname
-       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
-      LIMIT 3)
-    UNION ALL
-    SELECT 'can create in database ' || current_database()
-      WHERE has_database_privilege(current_database(), 'CREATE')
-    UNION ALL
-    (SELECT 'can create in schema ' || nspname
-       FROM pg_namespace
-      WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema'
-        AND has_schema_privilege(oid, 'CREATE')
-      LIMIT 3)
-    UNION ALL
-    (SELECT 'can read or write ' || n.nspname || '.' || c.relname
-       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
-        AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
-        AND (has_table_privilege(c.oid, 'SELECT')
-          OR has_table_privilege(c.oid, 'INSERT')
-          OR has_table_privilege(c.oid, 'UPDATE')
-          OR has_table_privilege(c.oid, 'DELETE')
-          OR has_table_privilege(c.oid, 'TRUNCATE'))
-      LIMIT 3)
-    UNION ALL
-    (SELECT 'can call ' || p.proname || ', which opens connections of its own'
-       FROM pg_proc p
-      WHERE p.proname IN ('dblink_connect', 'dblink_connect_u', 'dblink', 'dblink_exec')
-        AND has_function_privilege(p.oid, 'EXECUTE')
-      LIMIT 1)
-    UNION ALL
-    (SELECT 'can use the foreign-data wrapper ' || fdwname
-       FROM pg_foreign_data_wrapper
-      WHERE has_foreign_data_wrapper_privilege(oid, 'USAGE')
-      LIMIT 1)
-  `);
+  const problems = await rolePrivilegeProblems(charts, {
+    allowRead: false,
+    confined: true,
+  });
   return {
     role,
-    problem: rows.length ? rows.map((row) => row.problem).join('; ') : null,
+    problem: problems.length
+      ? problems.map((problem) => problem.text).join('; ')
+      : null,
   };
 }
 
@@ -174,19 +140,13 @@ export async function chartsDb(): Promise<Pool> {
     );
   }
   const charts = poolFor(connectionString);
-  if (!check || Date.now() - check.at > CHECK_MS) {
-    pending ??= inspect(charts).finally(() => {
-      pending = undefined;
-    });
-    let found: { role: string; problem: string | null };
-    try {
-      found = await pending;
-    } catch (error) {
-      throw refused(
-        `Charts are unavailable: cannot reach APP_CHARTS_DATABASE_URL (${(error as Error).message})`,
-      );
-    }
-    check = { at: Date.now(), ...found };
+  let check: { role: string; problem: string | null };
+  try {
+    check = await cachedCheck('charts', CHECK_MS, () => inspect(charts));
+  } catch (error) {
+    throw refused(
+      `Charts are unavailable: cannot reach APP_CHARTS_DATABASE_URL (${(error as Error).message})`,
+    );
   }
   if (check.problem) {
     throw refused(
@@ -200,8 +160,7 @@ export async function chartsDb(): Promise<Pool> {
 export async function closeChartsDb(): Promise<void> {
   const current = pool;
   pool = undefined;
-  check = undefined;
-  pending = undefined;
+  clearCachedChecks('charts');
   logged = undefined;
   await current?.end();
 }

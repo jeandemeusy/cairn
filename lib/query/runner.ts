@@ -9,6 +9,12 @@ import {
 } from 'pg';
 
 import { HttpError } from '../api/errors';
+import {
+  cachedCheck,
+  clearCachedChecks,
+  rolePrivilegeProblems,
+  type RoleProblem,
+} from '../db/role-audit';
 import type { NetworkConfig } from '../networks';
 import { columnType, type Column } from './columns';
 import type { BindValue } from './params';
@@ -86,101 +92,6 @@ function poolFor(network: NetworkConfig): Pool {
   return pool;
 }
 
-const roleChecks = new Map<
-  string,
-  { at: number; problem: string | null; pending?: Promise<string | null> }
->();
-
-/**
- * Describes any way the network's role could write, or null if it cannot.
- *
- * Checks superuser, CREATE on the database and on any schema, and
- * INSERT/UPDATE/DELETE/TRUNCATE on any relation outside the system catalogs;
- * then what reaches further: membership in the predefined roles that write
- * or touch the server (pg_write_all_data, the server-file and -program roles,
- * pg_signal_backend), a role it can SET ROLE to that could write (NOINHERIT
- * memberships, which the privilege functions above do not follow), dblink
- * and the file and large-object functions, and usable foreign servers.
- * Reading everything (pg_read_all_data) is not a problem: it cannot write.
- */
-async function writePrivileges(client: PoolClient): Promise<string | null> {
-  const { rows } = await client.query<{ problem: string }>(`
-    SELECT 'is a superuser' AS problem
-      FROM pg_roles WHERE rolname = current_user AND rolsuper
-    UNION ALL
-    SELECT 'can create in database ' || current_database()
-      WHERE has_database_privilege(current_database(), 'CREATE')
-    UNION ALL
-    (SELECT 'can create in schema ' || nspname
-       FROM pg_namespace
-      WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema'
-        AND has_schema_privilege(oid, 'CREATE')
-      LIMIT 3)
-    UNION ALL
-    (SELECT 'can write to ' || n.nspname || '.' || c.relname
-       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
-        AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
-        AND (has_table_privilege(c.oid, 'INSERT')
-          OR has_table_privilege(c.oid, 'UPDATE')
-          OR has_table_privilege(c.oid, 'DELETE')
-          OR has_table_privilege(c.oid, 'TRUNCATE'))
-      LIMIT 3)
-    UNION ALL
-    -- Roles it belongs to with powers beyond reading: writing anywhere, the
-    -- server's files and programs, other sessions.
-    (SELECT 'belongs to ' || r.rolname
-       FROM pg_roles r
-      WHERE r.rolname IN ('pg_write_all_data', 'pg_read_server_files',
-                          'pg_write_server_files', 'pg_execute_server_program',
-                          'pg_signal_backend', 'pg_database_owner')
-        AND r.rolname <> current_user
-        AND pg_has_role(current_user, r.oid, 'MEMBER')
-      LIMIT 3)
-    UNION ALL
-    -- A role it can SET ROLE to without inheriting from it (NOINHERIT): the
-    -- checks above see only what it inherits, a query can switch.
-    (SELECT 'can switch to role ' || r.rolname || ', which '
-            || CASE WHEN r.rolsuper THEN 'is a superuser'
-                    ELSE 'can write or create' END
-       FROM pg_roles r
-      WHERE r.rolname <> current_user
-        AND r.rolname NOT LIKE 'pg\\_%'
-        AND pg_has_role(current_user, r.oid, 'MEMBER')
-        AND (r.rolsuper
-          OR has_database_privilege(r.oid, current_database(), 'CREATE')
-          OR EXISTS (
-            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
-              AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
-              AND (has_table_privilege(r.oid, c.oid, 'INSERT')
-                OR has_table_privilege(r.oid, c.oid, 'UPDATE')
-                OR has_table_privilege(r.oid, c.oid, 'DELETE')
-                OR has_table_privilege(r.oid, c.oid, 'TRUNCATE'))))
-      LIMIT 3)
-    UNION ALL
-    -- Functions that reach past the transaction or onto the server:
-    -- dblink opens connections of its own, which READ ONLY does not bind;
-    -- the file and large-object functions read or write the server's files.
-    (SELECT 'can call ' || p.proname
-       FROM pg_proc p
-      WHERE p.proname IN ('dblink', 'dblink_exec', 'dblink_connect',
-                          'dblink_connect_u', 'lo_import', 'lo_export',
-                          'pg_read_file', 'pg_read_binary_file', 'pg_ls_dir')
-        AND has_function_privilege(p.oid, 'EXECUTE')
-        AND NOT EXISTS (
-          SELECT 1 FROM pg_roles WHERE rolname = current_user AND rolsuper)
-      LIMIT 3)
-    UNION ALL
-    (SELECT 'can use the foreign server ' || srvname
-            || ', whose connections the read-only transaction does not bind'
-       FROM pg_foreign_server
-      WHERE has_server_privilege(oid, 'USAGE')
-      LIMIT 3)
-  `);
-  return rows.length ? rows.map((row) => row.problem).join('; ') : null;
-}
-
 /**
  * A confined role reads one schema and nothing else. Checked on top of the
  * write privileges: the stored fragments sit in the application database, next
@@ -206,41 +117,36 @@ async function readsOutside(
 async function inspectRole(
   network: NetworkConfig,
   client: PoolClient,
-): Promise<string | null> {
-  const problems = [
-    await writePrivileges(client),
-    network.confine ? await readsOutside(client, network.confine) : null,
-  ].filter((problem): problem is string => Boolean(problem));
-  return problems.length ? problems.join('; ') : null;
+): Promise<RoleProblem[]> {
+  const problems = await rolePrivilegeProblems(client, {
+    allowRead: true,
+    confined: Boolean(network.confine),
+  });
+  const outside = network.confine
+    ? await readsOutside(client, network.confine)
+    : null;
+  if (outside) problems.push({ text: outside, waivable: false });
+  return problems;
 }
 
 async function assertReadOnlyRole(
   network: NetworkConfig,
   client: PoolClient,
 ): Promise<void> {
-  const now = Date.now();
-  let entry = roleChecks.get(network.id);
-  if (!entry || now - entry.at > ROLE_CHECK_MS) {
-    const pending = entry?.pending ?? inspectRole(network, client);
-    entry = { at: entry?.at ?? 0, problem: entry?.problem ?? null, pending };
-    roleChecks.set(network.id, entry);
-    try {
-      const problem = await pending;
-      entry = { at: Date.now(), problem };
-      roleChecks.set(network.id, entry);
-    } catch (error) {
-      roleChecks.delete(network.id);
-      throw error;
-    }
-  }
+  const problems = await cachedCheck(`query:${network.id}`, ROLE_CHECK_MS, () =>
+    inspectRole(network, client),
+  );
   // The unsafe override is for a writable data source, never for a role that
   // could read the application's own tables.
-  if (entry.problem && (network.confine || !settings().allowWritableRole)) {
+  const refused =
+    network.confine || !settings().allowWritableRole ? problems : [];
+  if (refused.length) {
+    const found = refused.map((problem) => problem.text).join('; ');
     throw new HttpError(
       503,
       network.confine
-        ? `Queries on ${network.label} are disabled: its database role can do more than read them (${entry.problem}). It should hold nothing but what the application grants it.`
-        : `Queries on ${network.label} are disabled: its database role is not read-only (${entry.problem}). Connect with a role that can only SELECT.`,
+        ? `Queries on ${network.label} are disabled: its database role can do more than read them (${found}). It should hold nothing but what the application grants it.`
+        : `Queries on ${network.label} are disabled: its database role is not read-only (${found}). Connect with a role that can only SELECT.`,
     );
   }
 }
@@ -510,6 +416,6 @@ async function stopTracking(id: string): Promise<void> {
 export async function closeQueryPools(): Promise<void> {
   const all = [...pools.values()];
   pools.clear();
-  roleChecks.clear();
+  clearCachedChecks('query:');
   await Promise.all(all.map((pool) => pool.end()));
 }
