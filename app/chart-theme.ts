@@ -175,6 +175,9 @@ const EDITORIAL: Palette = {
   ],
 };
 
+const NEUBRUTAL_TOOLTIP_SHADOW =
+  '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)';
+
 /**
  * Neubrutalism: flat saturated fills, everything outlined in black, nothing soft.
  *
@@ -196,7 +199,7 @@ const NEUBRUTAL: Palette = {
     background: '#ffffff',
     border: '2px solid #000',
     borderRadius: 8,
-    boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
+    boxShadow: NEUBRUTAL_TOOLTIP_SHADOW,
     fontSize: 12,
     fontWeight: 500,
     color: '#000',
@@ -205,7 +208,7 @@ const NEUBRUTAL: Palette = {
     background: '#ffffff',
     border: '2px solid #000',
     borderRadius: 8,
-    boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
+    boxShadow: NEUBRUTAL_TOOLTIP_SHADOW,
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
     fontSize: 11,
     fontWeight: 500,
