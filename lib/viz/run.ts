@@ -36,6 +36,7 @@ import { segments } from '../query/scan';
 import type { QueryRecord } from '../query/store';
 import { chartCacheKey, isFresh } from './cache-ttl';
 import type { VisualizationConfig } from './config';
+import { PLACEHOLDER, rangePartSql, type RangePart } from './placeholders';
 import { MAX_ROWS, buildSql, type Column } from './transform';
 
 /**
@@ -151,15 +152,12 @@ function ticketedRelation(tables: Located['tables'], marker: string): string {
 /**
  * Expands hand-written visualization SQL: `{{result}}` becomes a subquery over
  * `relation` (the stored rows, after the chart's steps), `{{name}}` a variable
- * bound as text. The relation is written once, as the `with` clause the caller
+ * bound as text, `{{name.unit}}` a part of a range (placeholders.ts). The relation is written once, as the `with` clause the caller
  * puts before the statement (empty when the SQL never names `{{result}}`),
  * however often the SQL reads it. `relation.values` are the parameters it
  * already uses, numbered first. Like saved queries, positional parameters and
  * a second statement are refused.
  */
-/** `{{name}}` in hand-written visualization SQL. */
-const PLACEHOLDER = /\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/g;
-
 function expandSql(
   sql: string,
   relation: { sql: string; values: unknown[] },
@@ -191,13 +189,19 @@ function expandSql(
     }
     text += segment.text.replace(
       PLACEHOLDER,
-      (_, variable: string) => {
+      (whole, variable: string, part: RangePart | undefined) => {
         if (variable === 'result') {
+          if (part) throw badRequest(`${whole} is not a range variable`);
           used = true;
           // A subquery, as `{{result}}` has always been, so saved SQL that
           // writes `IN {{result}}` or `FROM ({{result}})` still parses.
           return `(SELECT * FROM ${name})`;
         }
+        if (part)
+          return rangePartSql(part, vars[variable], (value) => {
+            values.push(value);
+            return `$${values.length}`;
+          });
         let slot = slots.get(variable);
         if (slot === undefined) {
           values.push(vars[variable] ?? null);

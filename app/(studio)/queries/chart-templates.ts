@@ -1,7 +1,7 @@
 import type { Builder, Unit } from '@/lib/viz/builder';
 import type { Options, VisualizationType } from '@/lib/viz/config';
 
-import { NUMERIC, TEMPORAL, type ScopeColumn } from './step-editor';
+import { NUMERIC, TEMPORAL, type ScopeColumn } from './columns';
 
 /**
  * Starting points for a new chart, read off the result's own columns, and

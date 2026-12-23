@@ -968,46 +968,18 @@ textarea.studio-input {
   color: var(--warn-ink);
 }
 
-/* Workbench layout: the schema on the left, the query in the middle, what
-   it is and what uses it on the right. Either side folds away. */
+/* Workbench layout: the schema on the left, which folds away, and the query.
+   What it is and what uses it opens over the page (.workbench-about). */
 
 .workbench {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) 250px;
+  grid-template-columns: 200px minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
 
 .workbench.no-schema {
-  grid-template-columns: minmax(0, 1fr) 270px;
-}
-
-.workbench.no-about {
-  grid-template-columns: 200px minmax(0, 1fr);
-}
-
-.workbench.no-schema.no-about {
   grid-template-columns: minmax(0, 1fr);
-}
-
-@media (width <= 1320px) {
-  .workbench {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-
-  .workbench.no-schema {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .workbench-about {
-    position: static !important;
-    grid-column: 2;
-    max-height: none !important;
-  }
-
-  .workbench.no-schema .workbench-about {
-    grid-column: 1;
-  }
 }
 
 .workbench-side {
@@ -1594,20 +1566,27 @@ button.chip {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
 }
 
-/* The right-hand panel: what the query is and what depends on it. */
+/* What the query is and what depends on it: a popover, placed by its button. */
 .workbench-about {
-  position: sticky;
-  top: 16px;
-  display: grid;
-  gap: 4px;
-  max-height: calc(100vh - 32px);
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: min(300px, calc(100vw - 24px));
+  max-height: calc(100vh - 140px);
+  margin: 0;
   overflow: auto;
   padding: 16px 18px;
   border: var(--tile-border) solid var(--tile-border-color);
   border-radius: var(--tile-radius);
   background: var(--surface);
-  box-shadow: var(--tile-shadow);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
   font-size: 13px;
+}
+
+.workbench-about:popover-open {
+  display: grid;
+  gap: 4px;
 }
 
 .workbench-about > h2,
@@ -1911,10 +1890,11 @@ button.chip {
 }
 
 .sql-menu {
-  position: absolute;
-  z-index: 5;
+  position: fixed;
+  inset: auto;
   min-width: 240px;
-  max-width: 420px;
+  max-width: min(360px, 100vw - 16px);
+  max-height: calc(100vh - 16px);
   margin: 0;
   padding: 4px 0;
   list-style: none;
@@ -1922,6 +1902,8 @@ button.chip {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.12);
+  font-family: var(--font-mono);
+  font-size: var(--sql-font-size);
 }
 
 .sql-menu button {
@@ -2269,13 +2251,8 @@ button.chip {
 
 @media (width <= 980px) {
   .workbench,
-  .workbench.no-schema,
-  .workbench.no-about {
+  .workbench.no-schema {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .workbench-about {
-    grid-column: 1;
   }
 
   .workbench-side {
@@ -2428,8 +2405,7 @@ button.chip {
   gap: 10px;
 }
 
-.chart-types,
-.viz-mode {
+.chart-types {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -2440,8 +2416,7 @@ button.chip {
   background: var(--surface-alt);
 }
 
-.chart-types button,
-.viz-mode button {
+.chart-types button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2460,13 +2435,11 @@ button.chip {
     color 120ms ease;
 }
 
-.chart-types button:hover,
-.viz-mode button:hover {
+.chart-types button:hover {
   color: var(--ink);
 }
 
-.chart-types button[aria-pressed='true'],
-.viz-mode button[aria-pressed='true'] {
+.chart-types button[aria-pressed='true'] {
   background: var(--surface);
   color: var(--ink);
   box-shadow:
@@ -2474,8 +2447,7 @@ button.chip {
     0 0 0 1px var(--line);
 }
 
-[data-style='neubrutal'] .chart-types button[aria-pressed='true'],
-[data-style='neubrutal'] .viz-mode button[aria-pressed='true'] {
+[data-style='neubrutal'] .chart-types button[aria-pressed='true'] {
   box-shadow: none;
   outline: 2px solid var(--ink);
 }
@@ -2491,7 +2463,7 @@ button.chip {
   font-size: 13px;
 }
 
-/* The chart on top, full width; how it is made and drawn in panels under it. */
+/* The chart on top, full width; how it is made and drawn in a panel under it. */
 .viz-editor-body {
   container-type: inline-size;
   display: grid;
@@ -2505,123 +2477,175 @@ button.chip {
   min-width: 0;
 }
 
-.viz-options {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.opt-col {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-}
-
-.opt-series {
-  grid-column: 1 / -1;
-}
-
+/* The settings under the chart: one panel, a tab for each part of the job. */
 .opt-panel {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--tile-radius);
-  background: var(--surface-alt);
+  background: var(--surface);
   overflow: hidden;
 }
 
-.opt-panel > h4,
-.opt-panel > header {
-  margin: 0;
-  padding: 12px 16px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.opt-panel > header {
+.opt-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-alt);
+}
+
+.opt-bar > .opt-tabs {
+  border-bottom: 0;
+  background: none;
+}
+
+/* The space around it is the tabs' own, wherever it lands. */
+.opt-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.opt-tabs small {
+  color: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.opt-body {
+  padding: 16px;
+}
+
+/* Groups sit side by side while there is room, so a tab stays short. */
+.opt-display:not([hidden]),
+.opt-axes:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 20px 32px;
+  align-items: start;
+}
+
+.opt-data:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
-.opt-panel > header h4 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+.opt-data .builder > .builder-more {
+  padding: 12px 0 0;
+  border-width: 1px 0 0;
+  border-color: var(--line-soft);
+  border-radius: 0;
 }
 
-.opt-panel > header div {
+/* With both values axes there are three groups: x goes across the top. */
+.opt-axes > :first-child:nth-last-child(3) {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px 24px;
+  max-width: none;
 }
 
-.opt-panel > header .studio-link:disabled {
-  color: var(--muted);
-  border-color: transparent;
-  cursor: default;
+.opt-axes > :first-child:nth-last-child(3) h4 {
+  flex-basis: 100%;
 }
 
-.opt-data > :not(h4) {
-  margin: 0 12px 12px;
+.opt-axes > :first-child:nth-last-child(3) .opt-row {
+  flex-basis: 100%;
+  grid-template-columns: 104px minmax(0, 200px);
+}
+
+.opt-group {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.opt-group h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .opt-row {
   display: grid;
-  grid-template-columns: minmax(110px, 38%) minmax(0, 1fr);
+  grid-template-columns: 104px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  min-height: 44px;
-  margin: 0 8px;
-  padding: 6px 12px;
-  border-top: 1px solid var(--line-soft);
-  background: var(--surface);
+  min-height: 32px;
   font-size: 13px;
 }
 
-.opt-panel > h4 + .opt-row,
-.opt-panel > header + .opt-row {
-  border-top: 0;
+.opt-row > span:first-child {
+  color: var(--muted);
 }
 
-.opt-panel > .opt-row:last-child {
-  margin-bottom: 8px;
-}
-
-.opt-row input:not([type='checkbox']),
-.opt-row select {
+.opt-row input,
+.opt-row select,
+.opt-series td input:not([type='checkbox'], [type='color']),
+.opt-series td select {
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: transparent;
+  height: 32px;
+  padding: 0 8px;
+  border: var(--control-border) solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
 }
 
-.opt-row input:not([type='checkbox']):hover,
-.opt-row select:hover {
-  border-color: var(--line);
+.opt-row input:hover:not(:disabled),
+.opt-row select:hover:not(:disabled) {
+  border-color: var(--line-strong);
 }
 
-.opt-row input:not([type='checkbox']):focus,
+.opt-row :disabled {
+  color: var(--muted);
+}
+
+.opt-row input:focus,
 .opt-row select:focus {
   border-color: var(--ink);
-  background: var(--surface);
   outline: 2px solid var(--ink);
   outline-offset: 0;
 }
 
+.opt-row .segmented button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.opt-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
 .opt-check {
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  font-size: 13px;
   cursor: pointer;
 }
 
 .opt-check input,
 .opt-series td input[type='checkbox'] {
-  width: 18px;
-  height: 18px;
+  flex: none;
+  width: 16px;
+  height: 16px;
   margin: 0;
   accent-color: var(--ink);
   cursor: pointer;
@@ -2632,11 +2656,20 @@ button.chip {
   cursor: default;
 }
 
+.opt-empty {
+  margin: 0;
+}
+
+.opt-series-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
 .opt-series-scroll {
-  max-height: 420px;
-  margin: 0 8px 8px;
+  max-height: 360px;
   overflow: auto;
-  background: var(--surface);
 }
 
 .opt-series table {
@@ -2649,8 +2682,7 @@ button.chip {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 8px 8px;
   background: var(--surface);
   color: var(--muted);
   font-size: 12px;
@@ -2659,38 +2691,74 @@ button.chip {
 }
 
 .opt-series td {
-  padding: 4px 10px;
-  border-top: 1px solid var(--line-soft);
+  padding: 4px 8px;
+  font-family: var(--font-sans);
 }
 
-.opt-series td:first-child {
-  width: 28px;
+.opt-series td:nth-child(-n + 2) {
+  width: 1px;
   padding-right: 0;
 }
 
-.opt-series td input:not([type='checkbox']),
 .opt-series td select {
-  width: 100%;
-  min-width: 90px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
+  width: 120px;
 }
 
-.opt-series td input:not([type='checkbox']):hover,
-.opt-series td select:hover {
-  border-color: var(--line);
+.opt-series td input:not([type='checkbox'], [type='color']) {
+  min-width: 140px;
 }
 
-.opt-series td input:not([type='checkbox']) {
-  font-family: var(--font-mono);
+.opt-series .opt-tick {
+  width: 72px;
+  text-align: center;
 }
 
 .opt-series tr.dragging {
   opacity: 0.4;
+}
+
+.opt-columns td code {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.opt-columns td:nth-child(2) {
+  padding-right: 8px;
+}
+
+.opt-columns tr.off code {
+  color: var(--muted);
+}
+
+.opt-columns td select {
+  width: 190px;
+}
+
+.opt-columns .opt-align select {
+  width: 110px;
+}
+
+.opt-columns .opt-width input:not([type='checkbox'], [type='color']) {
+  width: 76px;
+  min-width: 0;
+}
+
+.opt-columns .opt-link {
+  width: 40%;
+}
+
+.opt-columns tr.drop-before td {
+  box-shadow: inset 0 2px var(--accent-2);
+}
+
+.opt-columns tr.drop-after td {
+  box-shadow: inset 0 -2px var(--accent-2);
+}
+
+.opt-columns-hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .drag-handle {
@@ -2703,46 +2771,42 @@ button.chip {
   cursor: grab;
 }
 
-.color-pick {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.color-pick code {
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .color-swatch {
-  width: 22px;
-  height: 22px;
+  display: block;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: max(var(--radius-control) - 2px, 0px);
   cursor: pointer;
 }
 
+/* A popover: over the page, placed by the swatch that opens it. */
 .color-pop {
-  position: absolute;
-  top: 28px;
-  left: 0;
-  z-index: 20;
-  display: grid;
-  gap: 10px;
-  width: 196px;
-  padding: 10px;
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: 220px;
+  margin: 0;
+  padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
+  color: var(--ink);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+
+.color-pop:popover-open {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
 }
 
 .color-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 6px;
+  width: 100%;
 }
 
 .color-grid button {
@@ -2762,8 +2826,14 @@ button.chip {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   font-size: 12px;
   cursor: pointer;
+}
+
+.color-custom code {
+  margin-left: auto;
+  color: var(--muted);
 }
 
 .color-custom input {
@@ -2781,46 +2851,55 @@ button.chip {
   box-shadow: none;
 }
 
-@container (max-width: 600px) {
-  .viz-options {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .builder {
   display: grid;
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 32px;
 }
 
+.builder > * {
+  grid-column: 1 / -1;
+}
+
+/* One part of the sentence a chart is: its name, its fields under it. */
 .builder-section {
   display: grid;
   gap: 8px;
-  padding: 12px 14px;
-  border: var(--control-border) solid var(--line);
-  border-radius: calc(var(--radius-control) + 2px);
-  background: var(--surface);
+  align-content: start;
+  min-width: 0;
+}
+
+.builder-section.half {
+  grid-column: auto;
+}
+
+.builder-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.builder-section > header .studio-link {
+  font-size: 13px;
 }
 
 .builder-section h4 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
   margin: 0;
   font-size: 13px;
-  letter-spacing: 0.02em;
+  font-weight: 600;
 }
 
-.builder-section h4 small,
-.builder-note {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0;
+@container (max-width: 520px) {
+  .builder-section.half {
+    grid-column: 1 / -1;
+  }
 }
 
 .builder-note {
   margin: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .builder-row {
@@ -2843,6 +2922,10 @@ button.chip {
 .builder-row .studio-input.short,
 .builder-more .studio-input.short {
   width: 64px;
+}
+
+.builder-row .builder-inline > select {
+  max-width: 180px;
 }
 
 .measure-row input.mono {
@@ -2943,75 +3026,51 @@ button.chip {
   transform: rotate(180deg);
 }
 
-.builder-more > .studio-check,
-.builder-more > .builder-inline {
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.viz-sql {
-  font-size: 12px;
-  line-height: 1.5;
-  resize: vertical;
-}
-
-.step-list {
+/* Every extra on a line of its own, their fields starting at one edge. */
+.builder-more-fields {
   display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 8px;
+  padding-top: 10px;
 }
 
-.step-list > li:not(.step-add) {
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent-3);
-  border-radius: var(--tile-radius);
-  background: var(--surface);
-}
-
-.step-list > li.broken {
-  border-left-color: var(--danger-ink);
-}
-
-.step-head {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 12px;
-}
-
-.step-fields {
-  display: flex;
+.builder-more-fields > .studio-check {
   flex-wrap: wrap;
-  align-items: center;
   gap: 6px;
-  margin-top: 6px;
-  font-size: 12px;
 }
 
-.step-fields .studio-input,
+.builder-more-fields > .builder-inline,
+.builder-more-fields > .builder-labelled {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.builder-more-fields > .builder-inline > select {
+  justify-self: start;
+}
+
+.builder-more-fields > .builder-add {
+  margin-left: 140px;
+}
+
+@container (max-width: 520px) {
+  .builder-more-fields > .builder-inline,
+  .builder-more-fields > .builder-labelled {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .builder-more-fields > .builder-add {
+    margin-left: 0;
+  }
+}
+
 .encoding select,
-.encoding input {
-  width: auto;
+.encoding input:not([type='checkbox']) {
+  width: 100%;
   min-width: 0;
   padding: 4px 6px;
   font-size: 12px;
-}
-
-.step-fields .short {
-  width: 90px;
-}
-
-.step-error {
-  margin: 6px 0 0;
-  color: var(--danger-ink);
-  font-size: 12px;
-}
-
-.step-add select {
-  width: auto;
 }
 
 .chip-list {
@@ -3046,26 +3105,27 @@ button.chip {
   width: auto;
 }
 
-.measures {
+.encoding {
   display: grid;
-  flex-basis: 100%;
-  gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  align-items: end;
+  gap: 10px;
 }
 
-.measure {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+.encoding .studio-field {
+  width: auto;
 }
 
-.measures > .studio-button {
-  justify-self: start;
-  min-height: 26px;
-  font-size: 12px;
+/* As tall as the fields beside it, so it sits on their middle. */
+.encoding > .studio-check {
+  min-height: 36px;
 }
 
-.encoding,
+.encoding .studio-field > span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .viz-vars {
   display: flex;
   flex-wrap: wrap;
@@ -3073,7 +3133,6 @@ button.chip {
   gap: 10px;
 }
 
-.encoding .studio-field.compact,
 .viz-vars .studio-field.compact {
   width: 150px;
 }
@@ -3098,7 +3157,16 @@ button.chip {
   white-space: nowrap;
 }
 
+/* Here each choice is a box that casts a shadow and moves on hover, which a
+   scrolling row would cut off: they wrap instead. */
+[data-style='neubrutal'] .viz-vars .network-switch {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
 .viz-preview {
+  /* A wide table scrolls inside it rather than widening the page. */
+  min-width: 0;
   padding: 18px;
   border: var(--tile-border) solid var(--tile-border-color);
   border-radius: var(--tile-radius);
@@ -4598,72 +4666,6 @@ a.settings-card {
   justify-self: start;
 }
 
-.table-columns {
-  display: grid;
-  flex-basis: 100%;
-  min-width: 0;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.table-columns-disclosure {
-  flex-basis: 100%;
-  min-width: 0;
-}
-
-.table-columns-disclosure[open] .table-columns {
-  margin-top: 10px;
-}
-
-.table-columns legend {
-  padding: 0 4px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.table-column {
-  position: relative;
-  display: grid;
-  grid-template-columns: 24px repeat(2, minmax(0, 1fr));
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface-alt);
-}
-
-.table-columns-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.table-column > .studio-check {
-  grid-column: 2 / -1;
-  min-width: 0;
-}
-
-.table-column-field {
-  display: grid;
-  grid-column: span 1;
-  gap: 4px;
-  min-width: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.table-column .table-column-link {
-  grid-column: 2 / -1;
-}
-
-.table-column-link small {
-  line-height: 1.4;
-}
-
 .workbench-jump {
   padding: 8px 14px 0;
   font-size: 12px;
@@ -4672,44 +4674,6 @@ a.settings-card {
 .editor-card,
 .results-card {
   scroll-margin-top: 16px;
-}
-
-.table-column-field:nth-of-type(2),
-.table-column-field:nth-of-type(4) {
-  grid-column: 2;
-}
-
-.table-column.dragging {
-  opacity: 0.45;
-}
-
-.table-column.drop-before::before,
-.table-column.drop-after::after {
-  content: '';
-  position: absolute;
-  right: 4px;
-  left: 4px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--accent-2);
-}
-
-.table-column.drop-before::before {
-  top: -7px;
-}
-
-.table-column.drop-after::after {
-  bottom: -7px;
-}
-
-.table-column .drag-handle {
-  justify-self: center;
-}
-
-.table-column code {
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
 }
 
 .bundle {
@@ -4821,7 +4785,6 @@ a.settings-card {
 
 [data-style='neubrutal'] .chip,
 [data-style='neubrutal'] .segmented,
-[data-style='neubrutal'] .segmented button,
 [data-style='neubrutal'] .result-tabs button,
 [data-style='neubrutal'] .card-tools .tool {
   border-radius: var(--radius-control);
@@ -5886,7 +5849,6 @@ a.settings-card {
   background: var(--hover);
   color: var(--muted);
 }
-
 
 /* Stopping a run: the button a run turns into while it goes. */
 .studio-button.cancel-run {
@@ -7808,15 +7770,38 @@ a.settings-card {
 
 /* Segments, tabs and chips: the selected one is inverted, the hovered one yellow. */
 [data-style='neubrutal'] .segmented {
+  --inner: calc(var(--radius-control) - var(--control-border));
+
   padding: 0;
   border: var(--control-border) solid var(--ink);
   background: var(--surface);
 }
 
+/* The segments fill the frame, ruled apart: only its own corners are round.
+   Not by clipping, as a fieldset clips to its outer radius, not its inner one. */
+[data-style='neubrutal'] .segmented button {
+  border-radius: 0;
+}
+
+[data-style='neubrutal'] .segmented button:first-of-type {
+  border-radius: var(--inner) 0 0 var(--inner);
+}
+
+[data-style='neubrutal'] .segmented button:last-of-type {
+  border-radius: 0 var(--inner) var(--inner) 0;
+}
+
+[data-style='neubrutal'] .segmented button + button {
+  border-left: var(--control-border) solid var(--ink);
+}
+
+[data-style='neubrutal'] .segmented button:focus-visible {
+  outline-offset: -4px;
+}
+
 [data-style='neubrutal'] .segmented button,
 [data-style='neubrutal'] .result-tabs button,
-[data-style='neubrutal'] .chart-types button,
-[data-style='neubrutal'] .viz-mode button {
+[data-style='neubrutal'] .chart-types button {
   color: var(--ink);
   font-weight: 700;
 }
@@ -7824,7 +7809,6 @@ a.settings-card {
 [data-style='neubrutal'] .segmented button:hover,
 [data-style='neubrutal'] .result-tabs button:hover,
 [data-style='neubrutal'] .chart-types button:hover,
-[data-style='neubrutal'] .viz-mode button:hover,
 [data-style='neubrutal'] .edit-bar-button:hover,
 [data-style='neubrutal'] .tile-tool:hover,
 [data-style='neubrutal'] .studio-icon-button:hover:not(:disabled),
@@ -7836,7 +7820,6 @@ a.settings-card {
 [data-style='neubrutal'] .segmented button[aria-pressed='true'],
 [data-style='neubrutal'] .result-tabs button[aria-selected='true'],
 [data-style='neubrutal'] .chart-types button[aria-pressed='true'],
-[data-style='neubrutal'] .viz-mode button[aria-pressed='true'],
 [data-style='neubrutal'] .studio-icon-button[aria-pressed='true'],
 [data-style='neubrutal'] .tile-tool[aria-pressed='true'] {
   border-color: var(--ink);

@@ -1,4 +1,4 @@
-import type { Format } from '@/lib/viz/config';
+import { TIME_FORMATS, type Format, type TimeFormat } from '@/lib/viz/config';
 
 import { DECIMAL, INTEGER, formatDay, volume } from '../chart-theme';
 import { asText } from '@/lib/viz/text';
@@ -40,6 +40,85 @@ const DATE_TIME = new Intl.DateTimeFormat('en', {
   timeStyle: 'short',
   timeZone: 'UTC',
 });
+
+const TIME_STYLES: Record<
+  Exclude<TimeFormat, 'iso'>,
+  Intl.DateTimeFormatOptions
+> = {
+  date: { day: 'numeric', month: 'short', year: 'numeric' },
+  datetime: {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  },
+  seconds: {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  },
+  time: { hour: '2-digit', minute: '2-digit' },
+  month: { month: 'short', year: 'numeric' },
+};
+const TIMES = new Map(
+  Object.entries(TIME_STYLES).map(([name, style]) => [
+    name,
+    new Intl.DateTimeFormat('en', {
+      ...style,
+      hourCycle: 'h23',
+      timeZone: 'UTC',
+    }),
+  ]),
+);
+
+export function isTimeType(type: string | undefined): boolean {
+  return type === 'date' || type === 'timestamptz' || type === 'timestamp';
+}
+
+export function isTimeFormat(format: string | undefined): format is TimeFormat {
+  return (TIME_FORMATS as readonly string[]).includes(format ?? '');
+}
+
+/** A date or time in a chosen format, in UTC; null when it is not one. */
+export function formatTime(
+  value: unknown,
+  type: string | undefined,
+  format: TimeFormat,
+): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  // A linear axis positions its points by epoch milliseconds.
+  const time = new Date(typeof value === 'number' ? value : asText(value));
+  if (Number.isNaN(time.getTime())) return null;
+  if (format !== 'iso') return TIMES.get(format)?.format(time) ?? null;
+  const [day, clock] = time.toISOString().split('T');
+  return type === 'date' ? day : `${day} ${clock.slice(0, 8)}`;
+}
+
+/**
+ * A written date cut so its month and short numbers (at odd places) can each be
+ * given a fixed width, and line up from row to row.
+ */
+export function timeParts(text: string): string[] {
+  return text.split(/(\b[A-Z][a-z]{2}\b|\b\d{1,2}\b)/);
+}
+
+/**
+ * A cell by its column's type: a time format only applies to a time, and a
+ * number format never to one, which would leave it as raw text.
+ */
+export function formatCell(
+  value: unknown,
+  type: string | undefined,
+  format: Format | undefined,
+): string {
+  if (isTimeType(type) || isTimeFormat(format) || !format)
+    return formatCategory(value, type, format);
+  return formatValue(value, format);
+}
 
 export function toNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
@@ -111,8 +190,16 @@ export function formatValue(
 }
 
 /** Axis and label text for a category: dates shortened, long hex clipped. */
-export function formatCategory(value: unknown, type?: string): string {
+export function formatCategory(
+  value: unknown,
+  type?: string,
+  format?: Format,
+): string {
   if (value === null || value === undefined) return '—';
+  if (isTimeType(type) && isTimeFormat(format)) {
+    const text = formatTime(value, type, format);
+    if (text !== null) return text;
+  }
   // A linear time axis positions points by epoch milliseconds.
   if (
     typeof value === 'number' &&

@@ -359,7 +359,7 @@ export default function GuidePage() {
               On a query&apos;s page, <strong>New chart</strong> offers starting
               points built from its columns: a trend over time, a single number,
               a top 10, a breakdown, an hour × weekday heatmap or a table. What
-              the chart shows can then be described three ways:
+              the chart shows can then be described two ways:
             </p>
             <ul>
               <li>
@@ -368,13 +368,10 @@ export default function GuidePage() {
                 the dashboard&apos;s range and matching some filters.
               </li>
               <li>
-                <strong>Steps</strong>, a pipeline of filters, buckets,
-                groupings, rolling windows and top-N, for what a sentence cannot
-                say. A simple chart turns into its steps in one click.
-              </li>
-              <li>
-                <strong>SQL</strong> over <code>{'{{result}}'}</code>, the
-                stored rows, for anything else.
+                <strong>Advanced</strong>, as SQL over{' '}
+                <code>{'{{result}}'}</code>, the rows left by the same filters
+                and window, for what a sentence cannot say. A simple chart
+                turns into its SQL in one click.
               </li>
             </ul>
             <p>
@@ -386,14 +383,16 @@ export default function GuidePage() {
               way.
             </p>
             <p>
-              The panels below the chart set the legend, stacking, axes and each
-              series: its name, colour, whether it is a line, area or columns,
-              and which axis it uses. Settings are kept by series name, so they
+              The tabs below the chart set what it shows (<em>Data</em>), its
+              stacking, totals and legend (<em>Display</em>), its{' '}
+              <em>Axes</em>, and each of its <em>Series</em>: name, colour,
+              whether it is a line, area or columns, and which axis it uses. Settings are kept by series name, so they
               follow a series however the data changes.
             </p>
             <p>
-              In a table chart, expand <strong>Columns</strong> to add an optional
-              link to a column. Use row values in the URL, for example{' '}
+              A table chart has a <em>Columns</em> tab instead: one row per column,
+              for its order, header, display, alignment, width and link. Use row
+              values in the link, for example{' '}
               <code>{'/dashboards/client?client={{address}}'}</code> or{' '}
               <code>{'https://example.com/accounts/{{address}}'}</code>. Values
               are URL encoded. A link is omitted when a referenced column is

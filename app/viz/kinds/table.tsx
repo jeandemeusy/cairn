@@ -6,9 +6,25 @@ import { Copy } from 'lucide-react';
 import { tableLink } from '@/lib/viz/links';
 import { asText } from '@/lib/viz/text';
 
-import { formatCategory, formatTableText, formatValue } from '../format';
+import { formatCell, formatTableText, isTimeType, timeParts } from '../format';
 import { sortTableRows } from '../table-sort';
 import { index, type VisualizationProps } from './shared';
+
+/**
+ * A date whose parts line up from row to row: letters and one-digit days are
+ * narrower than others, so the month and each short number get a fixed width.
+ */
+function AlignedTime({ text }: { text: string }) {
+  return timeParts(text).map((part, at) =>
+    at % 2 ? (
+      <span key={at} className={/\d/.test(part) ? 'viz-digits' : 'viz-month'}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
 
 export function Table({
   options,
@@ -186,10 +202,17 @@ export function Table({
                     ? raw
                     : /^0x[0-9a-f]{16,}$/i.test(raw)
                       ? raw
-                      : format || numeric(entry.at)
-                        ? formatValue(value, format ?? options.format)
-                        : formatCategory(value, type);
+                      : formatCell(
+                          value,
+                          type,
+                          format ??
+                            (numeric(entry.at)
+                              ? (options.format ?? 'number')
+                              : undefined),
+                        );
                   const text = formatTableText(full, display);
+                  const time = isTimeType(type) && !display?.text;
+                  const shownText = time ? <AlignedTime text={text} /> : text;
                   const align =
                     display?.align ?? (numeric(entry.at) ? 'right' : 'left');
                   const size = display?.width
@@ -202,6 +225,7 @@ export function Table({
                         `align-${align}`,
                         type === 'bytes' || display?.monospace ? 'mono' : '',
                         display?.width ? 'fixed' : '',
+                        time ? 'time' : '',
                       ].join(' ')}
                       style={size}
                       title={text !== full || display?.width ? full : undefined}
@@ -221,7 +245,7 @@ export function Table({
                           }
                           onClick={(event) => event.stopPropagation()}
                         >
-                          {text}
+                          {shownText}
                         </a>
                       ) : onSelect &&
                         entry ===
@@ -244,10 +268,10 @@ export function Table({
                           }}
                           aria-label={`Open record for ${full}`}
                         >
-                          {text}
+                          {shownText}
                         </button>
                       ) : (
-                        text
+                        shownText
                       )}
                       {/^0x[0-9a-f]{40,}$/i.test(raw) && (
                         <button

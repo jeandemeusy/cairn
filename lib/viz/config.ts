@@ -1,5 +1,6 @@
 import { badRequest } from '../api/errors';
 import { compileBuilder, parseBuilder, type Builder } from './builder';
+import { sqlVariables } from './placeholders';
 import { parseSteps, type Step } from './transform';
 
 /**
@@ -33,7 +34,20 @@ export const FORMATS = [
   'token',
 ] as const;
 
-export type Format = (typeof FORMATS)[number];
+/** How a date or a time reads; everywhere in UTC, like the data. */
+export const TIME_FORMATS = [
+  'date',
+  'datetime',
+  'seconds',
+  'time',
+  'month',
+  'iso',
+] as const;
+
+export type TimeFormat = (typeof TIME_FORMATS)[number];
+export type Format = (typeof FORMATS)[number] | TimeFormat;
+
+const ALL_FORMATS: readonly string[] = [...FORMATS, ...TIME_FORMATS];
 
 export type Encoding = {
   /** The category or time axis; the label of a share; a heatmap's columns. */
@@ -68,7 +82,7 @@ export type Options = {
    * appear in, so a sort step fixes which comes first and takes which colour.
    */
   seriesOrder?: 'total' | 'rows';
-  /** Per-column formats, over `format`: a table's columns, a number's note. */
+  /** Per-column formats, over `format`: a table's columns, a number's note, a time axis. */
   formats?: Record<string, Format>;
   /** Table headers to show instead of column names. */
   labels?: Record<string, string>;
@@ -231,7 +245,7 @@ function parseAxis(input: unknown, where: string): AxisOptions | undefined {
   }
   const format = string(raw.format, `${where}.format`);
   if (format) {
-    if (!FORMATS.includes(format as Format))
+    if (!(FORMATS as readonly string[]).includes(format))
       throw badRequest(`${where}.format must be one of ${FORMATS.join(', ')}`);
     axis.format = format as Format;
   }
@@ -336,8 +350,10 @@ export function parseConfig(input: unknown): VisualizationConfig {
   const options: Options = {};
   const format = string(optionsIn.format, 'options.format');
   if (format) {
-    if (!FORMATS.includes(format as Format)) {
-      throw badRequest(`options.format must be one of ${FORMATS.join(', ')}`);
+    if (!ALL_FORMATS.includes(format)) {
+      throw badRequest(
+        `options.format must be one of ${ALL_FORMATS.join(', ')}`,
+      );
     }
     options.format = format as Format;
   }
@@ -376,9 +392,9 @@ export function parseConfig(input: unknown): VisualizationConfig {
   };
   const formats = record(optionsIn.formats, 'options.formats');
   for (const [column, value] of Object.entries(formats)) {
-    if (!FORMATS.includes(value as Format)) {
+    if (!ALL_FORMATS.includes(value)) {
       throw badRequest(
-        `options.formats.${column} must be one of ${FORMATS.join(', ')}`,
+        `options.formats.${column} must be one of ${ALL_FORMATS.join(', ')}`,
       );
     }
   }
@@ -519,10 +535,7 @@ export function variablesOf(config: VisualizationConfig): Set<string> {
     walk(step);
   }
   if (config.sql) {
-    for (const match of config.sql.matchAll(
-      /\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/gi,
-    ))
-      if (match[1] !== 'result') names.add(match[1]);
+    for (const name of sqlVariables(config.sql)) names.add(name);
   }
   return names;
 }
