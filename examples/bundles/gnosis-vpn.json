@@ -3936,7 +3936,10 @@
             }
           },
           "stacked": true,
-          "legendPosition": "below"
+          "legendPosition": "below",
+          "yAxis": {
+            "title": "wxHOPR"
+          }
         },
         "encoding": {
           "x": "day",
@@ -3976,67 +3979,54 @@
     {
       "key": "curvy-pool/notes",
       "query": "curvy-pool-notes",
-      "title": "Notes per day",
+      "title": "Transactions per day",
       "description": "",
-      "type": "line",
+      "type": "bar",
       "config": {
+        "sql": "-- Counts transactions, not notes: a transfer always creates 10 notes and spends\n-- 2, most of them zero-value padding that looks like any other note.\n--   deposit     creates a note whose amount is public (plaintext)\n--   transfer    creates private notes and spends some, in one transaction\n--   withdrawal  spends notes without creating any\nWITH per_transaction AS (\n  SELECT transaction, MIN(time) AS time,\n    COUNT(*) FILTER (WHERE kind = 'created' AND plaintext > 0) AS deposits,\n    COUNT(*) FILTER (WHERE kind = 'created' AND plaintext = 0) AS transfers,\n    COUNT(*) FILTER (WHERE kind = 'spent') AS spends\n  FROM {{result}}\n  WHERE time IS NOT NULL AND kind IN ('created', 'spent')\n  GROUP BY transaction\n)\nSELECT date_trunc('day', time) AS day,\n  NULLIF(SUM(deposits), 0) AS deposits,\n  NULLIF(SUM(transfers), 0) AS transfers,\n  NULLIF(SUM(GREATEST(spends - transfers, 0)), 0) AS withdrawals\nFROM per_transaction\nGROUP BY 1\nORDER BY 1",
         "steps": [
           {
             "op": "range",
             "var": "range",
             "anchor": "now",
             "column": "time"
-          },
-          {
-            "as": "period",
-            "op": "bucket",
-            "unit": "day",
-            "column": "time"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [
-              "period",
-              "kind"
-            ],
-            "measures": [
-              {
-                "as": "notes",
-                "fn": "sum",
-                "columns": [
-                  "notes"
-                ]
-              }
-            ]
-          },
-          {
-            "by": [
-              {
-                "column": "period"
-              },
-              {
-                "column": "kind"
-              }
-            ],
-            "op": "sort"
           }
         ],
         "options": {
-          "step": true,
+          "order": [
+            "deposits",
+            "transfers",
+            "withdrawals"
+          ],
           "xAxis": {
             "linear": true
           },
+          "yAxis": {
+            "title": "transactions"
+          },
           "format": "number",
           "legend": true,
-          "seriesOrder": "rows",
+          "series": {
+            "deposits": {
+              "color": "#5294ff"
+            },
+            "transfers": {
+              "color": "#80838a"
+            },
+            "withdrawals": {
+              "color": "#ff4d50"
+            }
+          },
+          "stacked": true,
           "legendPosition": "below"
         },
         "encoding": {
-          "x": "period",
+          "x": "day",
           "y": [
-            "notes"
-          ],
-          "series": "kind"
+            "deposits",
+            "transfers",
+            "withdrawals"
+          ]
         }
       }
     },
@@ -5373,7 +5363,7 @@
     {
       "slug": "curvy-pool",
       "title": "Curvy pool",
-      "description": "What enters and leaves the Curvy shielded pool on Gnosis, and how many notes move inside it.",
+      "description": "What enters and leaves the Curvy shielded pool on Gnosis, and how many transfers happen inside it.",
       "visibility": "public",
       "variables": [
         {
@@ -5526,7 +5516,7 @@
           "width": 6,
           "height": 346,
           "options": {
-            "note": "Inside the pool only notes are public, not their amounts or owners. Created notes come from deposits and transfers, spent ones from transfers and withdrawals.",
+            "note": "Deposits into the pool, transfers inside it and withdrawals out of it. The amounts and owners of transfers are private, so only their number is shown.",
             "layout": {
               "row": 6,
               "rows": 4,

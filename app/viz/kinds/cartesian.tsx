@@ -218,7 +218,7 @@ export const Cartesian = memo(function Cartesian({
   onSelect,
 }: VisualizationProps) {
   const palette = usePalette();
-  const gradientPrefix = useId().replace(/:/g, '');
+  const idPrefix = useId().replace(/:/g, '');
   const fallback = (
     type === 'line' || type === 'area' ? type : 'bar'
   ) as SeriesMark;
@@ -483,7 +483,7 @@ export const Cartesian = memo(function Cartesian({
               entry.mark === 'area' ? (
                 <linearGradient
                   key={entry.key}
-                  id={`${gradientPrefix}-${index}`}
+                  id={`${idPrefix}-${index}`}
                   x1="0"
                   y1="0"
                   x2="0"
@@ -505,11 +505,13 @@ export const Cartesian = memo(function Cartesian({
             if (!stacked) return bar(entry, commonOf(entry));
             // A stack per axis, drawn where its first bar is: it rounds only
             // the top corners of whichever layer ends up on top at each x.
+            // The stack's id names its clip paths, which are looked up in the
+            // whole page: two charts sharing one would clip each other's bars.
             const layers = barStacks.get(entry.axis) ?? [];
             return layers[0] === entry ? (
               <BarStack
                 key={`stack-${entry.axis}`}
-                stackId={`bar-${entry.axis}`}
+                stackId={`${idPrefix}-bar-${entry.axis}`}
                 radius={palette.barRadius}
               >
                 {layers.map((layer) => bar(layer, commonOf(layer)))}
@@ -525,9 +527,7 @@ export const Cartesian = memo(function Cartesian({
                 stackId={stacked ? `area-${entry.axis}` : undefined}
                 type={options.step ? 'stepAfter' : 'monotone'}
                 stroke={palette.barStroke ?? entry.color}
-                fill={
-                  gradient ? `url(#${gradientPrefix}-${index})` : entry.color
-                }
+                fill={gradient ? `url(#${idPrefix}-${index})` : entry.color}
                 fillOpacity={gradient ? 1 : palette.areaOpacity}
                 strokeWidth={
                   palette.barStroke ? palette.barStrokeWidth : palette.lineWidth
