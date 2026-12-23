@@ -63,6 +63,7 @@ describe(
       bundles: typeof import('../app/api/v1/bundles/route');
       bundle: typeof import('../app/api/v1/bundles/[name]/route');
       preview: typeof import('../app/api/v1/bundles/preview/route');
+      chart: typeof import('../app/api/v1/visualizations/preview/route');
       exported: typeof import('../app/api/v1/dashboards/[slug]/bundle/route');
       queries: typeof import('../app/api/v1/queries/route');
       versions: typeof import('../app/api/v1/queries/[slug]/versions/route');
@@ -121,6 +122,7 @@ describe(
         bundles: await import('../app/api/v1/bundles/route'),
         bundle: await import('../app/api/v1/bundles/[name]/route'),
         preview: await import('../app/api/v1/bundles/preview/route'),
+        chart: await import('../app/api/v1/visualizations/preview/route'),
         exported: await import('../app/api/v1/dashboards/[slug]/bundle/route'),
         queries: await import('../app/api/v1/queries/route'),
         versions: await import('../app/api/v1/queries/[slug]/versions/route'),
@@ -646,6 +648,7 @@ describe(
         at += BigInt(array.length) * 32n;
       }
       const pending = words(...offsets, ...arrays.flat());
+      const transferred = words(...offsets, ...arrays.slice(0, -1).flat(), 2, 0, 0);
       const row = (block: number, logIndex: number, hash: string, address: string, topics: string, data: string) =>
         `(${block}, 0, ${logIndex}, ${hash}, ${address}, ${topics}, ${data})`;
       const app = await lib.app.appDb();
@@ -692,12 +695,23 @@ describe(
               row(42000130, 1, tx(0xa4), addr(0x3f2b), `${topic('CommittedNullifiers(uint256,uint256[])')} || ${word(1)}`, words(32, 2, 11, 0)),
               row(42000090, 1, tx(0xa5), addr(0x699791), topic('TokenRegistration(address,uint256)'), `${wxhopr} || ${word(1)}`),
               row(42000091, 1, tx(0xa6), addr(0x699791), topic('FeeChange((uint96,uint96))'), words(5, 10)),
+              // A transfer creates private notes and spends one; 0xa1 is a deposit
+              // and 0xa4, which only spends, a withdrawal.
+              row(42000135, 1, tx(0xa9), addr(0x3f2b), topic('PendingNotes(uint256[],uint256[][2],uint16[],uint256[],uint256[],bool[])'), transferred),
+              row(42000135, 2, tx(0xa9), addr(0x3f2b), `${topic('CommittedNullifiers(uint256,uint256[])')} || ${word(2)}`, words(32, 2, 12, 0)),
               registered(42000080, 0xdd, vpnClient),
               registered(42000081, 0xee, sharing),
               registered(42000082, 0xee, sharingToo),
               row(42000140, 1, tx(0xa8), addr(0x699791), `${topic('Deposit(address,address,uint256)')} || ${wxhopr} || ${word(0x3f2b)}`, words(4n * ether)),
               row(42000140, 2, tx(0xa8), addr(0x863a65), `${topic('RouterShield(address,address,uint256,uint256)')} || ${word(0xee)} || ${word(0x3f2b)} || ${word(1)}`, words(4n * ether)),
             ].join(',\n')}`),
+        );
+        // Those three transactions happened on one day.
+        await client.query(
+          `INSERT INTO block (number, hash, timestamp)
+           SELECT n, decode(repeat('00', 32), 'hex'), TIMESTAMPTZ '2026-01-01 12:00Z'
+           FROM unnest(ARRAY[42000100, 42000130, 42000135]) AS n
+           ON CONFLICT (number) DO UPDATE SET timestamp = EXCLUDED.timestamp`,
         );
       } finally {
         await client.end();
@@ -732,15 +746,34 @@ describe(
       assert.ok(withdrawals.every((entry) => Number(entry.signed) === -Number(entry.amount)));
 
       // Padding slots are not notes; the plaintext flag follows its note.
-      const notes = await read('curvy-pool-notes', 'kind, notes::int AS notes, plaintext::int AS plaintext');
+      const notes = await read('curvy-pool-notes', 'kind, plaintext::int AS plaintext, notes::int AS notes');
       assert.deepEqual(
         notes.map((entry) => [entry.kind, entry.notes, entry.plaintext]),
         [
           ['committed', 2, null],
+          ['created', 1, 0],
           ['created', 1, 1],
+          ['spent', 1, null],
           ['spent', 1, null],
         ],
       );
+
+      // The pool's tile counts transactions, telling them apart by those notes.
+      const tile = (example.charts as Array<{ key: string; type: string; config: Json }>).find(
+        (chart) => chart.key === 'curvy-pool/notes',
+      );
+      assert.ok(tile);
+      const drawn = await body<{ columns: Array<{ name: string }>; rows: unknown[][] }>(
+        await post(routes.chart, '/api/v1/visualizations/preview', {
+          query: 'curvy-pool-notes',
+          type: tile.type,
+          config: tile.config,
+          network: 'jura',
+          vars: { range: 'all' },
+        }),
+      );
+      assert.deepEqual(drawn.columns.map((column) => column.name), ['day', 'deposits', 'transfers', 'withdrawals']);
+      assert.deepEqual(drawn.rows.map((entry) => entry.slice(1).map(Number)), [[1, 1, 1]]);
 
       const changes = await read('curvy-pool-changes', 'change, detail');
       assert.deepEqual(

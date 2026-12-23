@@ -715,6 +715,14 @@ BEGIN
 END
 $$;
 
+-- Each withdrawal spends one note, whose nullifier the aggregator logs.
+INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+SELECT block_number, tx_index, log_index + 100, pg_temp.raw_contract('curvy-aggregator'),
+       pg_temp.raw_topic('committed-nullifiers') || pg_temp.word(900000 + id),
+       pg_temp.word(32) || pg_temp.curvy_ids(ARRAY[900000 + id]::numeric[])
+FROM log
+WHERE SUBSTRING(topics FROM 1 FOR 32) = pg_temp.raw_topic('withdraw');
+
 CREATE TEMP TABLE curvy_batch AS
 SELECT 'deposit' AS kind, d, n,
        pg_temp.block_at((SELECT now_s FROM demo) - d * 86400 - floor(80000 * pg_temp.r('cd-at' || d || ':' || n))::int) AS block,
