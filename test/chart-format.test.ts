@@ -57,6 +57,21 @@ describe('tooltipRows', () => {
     );
     assert.equal(sum, (keys.length * (keys.length - 1)) / 2);
   });
+
+  it('always lists a running total, last, and leaves it out of the sum', () => {
+    const keys = Array.from({ length: TOOLTIP_ROWS + 1 }, (_, i) => `s${i}`);
+    const { rows, shown, rest, sum } = tooltipRows(
+      [
+        { dataKey: 'run', value: 1000 },
+        ...keys.map((key) => ({ dataKey: key, value: 1 })),
+      ],
+      [{ ...series('run'), cumulative: true }, ...keys.map(series)],
+    );
+    assert.equal(rows.length, keys.length);
+    assert.equal(shown.at(-1)?.entry.key, 'run');
+    assert.equal(rest.length, 1);
+    assert.equal(sum, keys.length);
+  });
 });
 
 describe('tipValue', () => {

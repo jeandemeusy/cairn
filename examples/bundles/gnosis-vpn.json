@@ -1352,7 +1352,7 @@
             "linear": true
           },
           "format": "decimal",
-          "legend": false
+          "cumulative": true
         },
         "encoding": {
           "x": "period",
@@ -2118,7 +2118,7 @@
       "description": "",
       "type": "line",
       "config": {
-        "sql": "SELECT time, SUM(amount) OVER (ORDER BY time ROWS UNBOUNDED PRECEDING) AS received\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nORDER BY time",
+        "sql": "SELECT time, SUM(amount) AS received\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nGROUP BY time\nORDER BY time",
         "steps": [],
         "options": {
           "step": true,
@@ -2126,7 +2126,18 @@
             "linear": true
           },
           "format": "decimal",
-          "legend": false
+          "legend": false,
+          "cumulative": true,
+          "series": {
+            "received": {
+              "hidden": true
+            },
+            "cumulative:received": {
+              "axis": "left",
+              "color": "#5294ff",
+              "label": "received"
+            }
+          }
         },
         "encoding": {
           "x": "time",
@@ -3957,7 +3968,7 @@
       "description": "",
       "type": "line",
       "config": {
-        "sql": "SELECT time, SUM(signed) OVER (ORDER BY block, log_index ROWS UNBOUNDED PRECEDING) AS held\nFROM {{result}}\nWHERE time IS NOT NULL\nORDER BY block, log_index",
+        "sql": "SELECT time, SUM(signed) AS change\nFROM {{result}}\nWHERE time IS NOT NULL\nGROUP BY time\nORDER BY time",
         "steps": [],
         "options": {
           "step": true,
@@ -3966,12 +3977,24 @@
           },
           "format": "decimal",
           "legend": false,
-          "caption": "wxHOPR, all time"
+          "caption": "wxHOPR, all time",
+          "cumulative": true,
+          "series": {
+            "change": {
+              "hidden": true
+            },
+            "cumulative:change": {
+              "axis": "left",
+              "mark": "area",
+              "color": "#5294ff",
+              "label": "held"
+            }
+          }
         },
         "encoding": {
           "x": "time",
           "y": [
-            "held"
+            "change"
           ]
         }
       }
@@ -5384,15 +5407,13 @@
           "labels": {
             "7d": "7 days",
             "30d": "30 days",
-            "90d": "90 days",
-            "all": "All time"
+            "90d": "90 days"
           },
           "default": "30d",
           "options": [
             "7d",
             "30d",
-            "90d",
-            "all"
+            "90d"
           ],
           "showLabel": false
         }
