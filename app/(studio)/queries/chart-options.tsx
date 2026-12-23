@@ -198,6 +198,15 @@ export function ChartPanel({
             onChange={(normalize) => set({ normalize: normalize || undefined })}
           />
           <Check
+            label="Add cumulative total"
+            checked={Boolean(options.cumulative) && !options.normalize}
+            disabled={Boolean(options.normalize)}
+            hint="A line on the right axis adding up the values from the first point shown, so it starts again with the time range. Style it in the series table."
+            onChange={(cumulative) =>
+              set({ cumulative: cumulative || undefined })
+            }
+          />
+          <Check
             label="Show total in tooltip"
             checked={Boolean(options.tooltipTotal)}
             onChange={(tooltipTotal) =>
@@ -630,7 +639,9 @@ export function SeriesTable({
                           axis:
                             event.target.value === 'right'
                               ? 'right'
-                              : undefined,
+                              : entry.cumulative
+                                ? 'left'
+                                : undefined,
                         })
                       }
                     >

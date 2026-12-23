@@ -11,8 +11,8 @@ as you change things, with the rows behind it a click away; under it, panels
 say what it shows and how it is drawn:
 
 - **Result data** — what the chart shows (below);
-- **Chart options** — legend, stacking, normalize to percentage, total in the
-  tooltip, data labels, lines drawn as steps, and *keep series colours
+- **Chart options** — legend, stacking, normalize to percentage, a cumulative
+  total (below), total in the tooltip, data labels, lines drawn as steps, and *keep series colours
   stable*: colour each series by its name rather than its position, so a category
   keeps its colour across charts and as others come and go;
 - **X-axis options** — a title, reversed order, and a range selector under the
@@ -27,6 +27,14 @@ say what it shows and how it is drawn:
   line), hide it, or drag it to reorder. Lines are told apart by colour only,
   unless dashed. *Restore colours* drops the picked ones. All of it is
   saved by series name, so it follows a series however the data changes.
+
+*Add cumulative total* draws the running total as a line on the right axis,
+without touching the query: one line for a chart split into series, one per
+column otherwise. It adds up the points the chart shows, so it starts from zero
+at the beginning of the dashboard's range, and it includes hidden series: hide
+the bars to keep the total alone. It has its own row in the series table, and
+is off while the chart is normalized. It suits counts and sums; averages and
+distinct counts do not add up.
 
 On a dashboard, clicking a legend entry hides that series for the moment, and
 *All* toggles them together. A share chart's labels are its series: they take

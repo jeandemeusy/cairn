@@ -354,3 +354,122 @@ describe('the variables a chart reads', () => {
     );
   });
 });
+
+describe('cumulative total', () => {
+  const day = { name: 'day', type: 'date' };
+  const columns = [
+    day,
+    { name: 'n', type: 'int8' },
+    { name: 'm', type: 'int8' },
+  ];
+  const long = [
+    day,
+    { name: 'who', type: 'text' },
+    { name: 'n', type: 'int8' },
+  ];
+  const shape = (
+    cols: typeof columns,
+    rows: unknown[][],
+    encoding: Parameters<typeof pivot>[2],
+    options: Parameters<typeof pivot>[3],
+  ) => {
+    const out = pivot(cols, rows, encoding, options, palette, 'bar');
+    assert.ok(typeof out !== 'string');
+    return out;
+  };
+  const values = (out: ReturnType<typeof shape>, key: string) => {
+    const entry = out.series.find((one) => one.key === key);
+    assert.ok(entry, `no series ${key}`);
+    return out.data.map((point) => point[entry.dataKey]);
+  };
+
+  it('is kept by the config, with a left axis chosen for it', () => {
+    const { options } = parseConfig({
+      options: {
+        cumulative: true,
+        series: { 'cumulative:n': { axis: 'left' } },
+      },
+    });
+    assert.deepEqual(options, {
+      cumulative: true,
+      series: { 'cumulative:n': { axis: 'left' } },
+    });
+  });
+
+  it('adds a line on the right axis per y column, in date order', () => {
+    const out = shape(
+      columns,
+      [
+        ['2026-01-03', '4', 1],
+        ['2026-01-02', null, 1],
+        ['2026-01-01', '1', 1],
+      ],
+      { x: 'day', y: ['n', 'm'] },
+      { cumulative: true },
+    );
+    assert.deepEqual(
+      out.series.map((entry) => entry.key),
+      ['n', 'm', 'cumulative:n', 'cumulative:m'],
+    );
+    assert.equal(out.series[2].mark, 'line');
+    assert.equal(out.series[2].axis, 'right');
+    assert.equal(out.series[2].label, 'n (cumulative)');
+    assert.deepEqual(values(out, 'cumulative:n'), [5, 1, 1]);
+    assert.deepEqual(values(out, 'cumulative:m'), [3, 2, 1]);
+  });
+
+  it('adds one line over a whole split, hidden series included', () => {
+    const out = shape(
+      long,
+      [
+        ['2026-01-01', 'a', 1],
+        ['2026-01-01', 'b', 2],
+        ['2026-01-02', 'a', 3],
+      ],
+      { x: 'day', y: ['n'], series: 'who' },
+      { cumulative: true, series: { b: { hidden: true } } },
+    );
+    assert.equal(out.series.length, 3);
+    // The last point only extends the axis to today: the total stops before.
+    assert.deepEqual(values(out, 'cumulative:'), [3, 6, undefined]);
+  });
+
+  it('keeps the drawn order for categories', () => {
+    const out = shape(
+      [{ name: 'day', type: 'text' }, ...columns.slice(1)],
+      [
+        ['z', 5, 0],
+        ['a', 2, 0],
+      ],
+      { x: 'day', y: ['n'] },
+      { cumulative: true },
+    );
+    assert.deepEqual(values(out, 'cumulative:n'), [5, 7]);
+  });
+
+  it('takes its style and place, and leaves the other colours alone', () => {
+    const rows = [['2026-01-01', 1, 1]];
+    const encoding = { x: 'day', y: ['n'] };
+    const plain = shape(columns, rows, encoding, {});
+    const bare = shape(columns, rows, encoding, { cumulative: true });
+    assert.equal(bare.series[1].label, 'Cumulative');
+    const out = shape(columns, rows, encoding, {
+      cumulative: true,
+      order: ['cumulative:n', 'n'],
+      series: { 'cumulative:n': { axis: 'left', label: 'So far' } },
+    });
+    assert.equal(out.series[0].label, 'So far');
+    assert.equal(out.series[0].axis, 'left');
+    assert.equal(out.series[1].color, plain.series[0].color);
+  });
+
+  it('is left out while normalized', () => {
+    const out = shape(
+      columns,
+      [['2026-01-01', 1, 1]],
+      { x: 'day', y: ['n'] },
+      { cumulative: true, normalize: true },
+    );
+    assert.equal(out.series.length, 1);
+  });
+});

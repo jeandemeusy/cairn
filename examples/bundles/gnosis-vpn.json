@@ -1352,7 +1352,7 @@
             "linear": true
           },
           "format": "decimal",
-          "legend": false
+          "cumulative": true
         },
         "encoding": {
           "x": "period",

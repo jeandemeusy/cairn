@@ -84,6 +84,12 @@ export type Options = {
   legendPosition?: 'auto' | 'side' | 'below';
   /** The tooltip ends with the sum of the series at that point. */
   tooltipTotal?: boolean;
+  /**
+   * Adds the running total from the first point drawn, as a line on the right
+   * axis: one for a split chart, one per y column otherwise. Ignored while
+   * normalized.
+   */
+  cumulative?: boolean;
   /** Stacks every point to 100%, so the chart shows shares rather than amounts. */
   normalize?: boolean;
   /** The value written on each bar or point; a pie's slices, their share. */
@@ -242,6 +248,7 @@ function parseDrawing(raw: Record<string, unknown>, options: Options) {
   for (const key of [
     'legend',
     'tooltipTotal',
+    'cumulative',
     'normalize',
     'dataLabels',
     'stableColors',
@@ -279,12 +286,10 @@ function parseDrawing(raw: Record<string, unknown>, options: Options) {
           );
         style.mark = mark as SeriesMark;
       }
-      if (entry.axis === 'right') style.axis = 'right';
-      else if (
-        entry.axis !== undefined &&
-        entry.axis !== null &&
-        entry.axis !== 'left'
-      )
+      // `left` is kept: a running total is on the right unless told otherwise.
+      if (entry.axis === 'right' || entry.axis === 'left')
+        style.axis = entry.axis;
+      else if (entry.axis !== undefined && entry.axis !== null)
         throw badRequest(`options.series.${key}.axis must be left or right`);
       if (entry.dashed) style.dashed = true;
       if (entry.hidden) style.hidden = true;

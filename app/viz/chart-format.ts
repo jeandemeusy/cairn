@@ -19,13 +19,14 @@ export type TipRow = { entry: DrawnSeries; value: number };
 /**
  * The rows a tooltip lists for the series under the cursor: those with a
  * number, largest first once there are more than fit, the overflow apart.
+ * Running totals are always listed, last, and never added to the others.
  */
 export function tooltipRows(
   payload: TipEntry[],
   series: DrawnSeries[],
 ): { rows: TipRow[]; shown: TipRow[]; rest: TipRow[]; sum: number } {
   const byKey = new Map(series.map((entry) => [entry.dataKey, entry]));
-  const rows = payload
+  const all = payload
     .map((item) => ({
       entry: byKey.get(String(item.dataKey)),
       value: toNumber(item.value),
@@ -33,9 +34,11 @@ export function tooltipRows(
     .filter(
       (row): row is TipRow => row.entry !== undefined && row.value !== null,
     );
+  const rows = all.filter((row) => !row.entry.cumulative);
+  const running = all.filter((row) => row.entry.cumulative);
   // With many series the largest matter: list them first.
   if (rows.length > TOOLTIP_ROWS) rows.sort((a, b) => b.value - a.value);
-  const shown = rows.slice(0, TOOLTIP_ROWS);
+  const shown = [...rows.slice(0, TOOLTIP_ROWS), ...running];
   const rest = rows.slice(TOOLTIP_ROWS);
   const sum = rows.reduce((acc, row) => acc + row.value, 0);
   return { rows, shown, rest, sum };
