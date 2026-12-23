@@ -5,9 +5,12 @@ import type {
   VisualizationConfig,
   VisualizationType,
 } from '@/lib/viz/config';
-import { buildSql, type Step } from '@/lib/viz/transform';
+import { toBuilder } from '@/lib/viz/to-builder';
+import { nestSql, splitRows, stepsToSql } from '@/lib/viz/to-sql';
+import { buildSql, type Column, type Step } from '@/lib/viz/transform';
 
-import type { ScopeColumn } from './step-editor';
+import { formatSql } from '../sql-format';
+import type { ScopeColumn } from './columns';
 
 /**
  * The chart editor's draft and the pure functions that turn a saved chart
@@ -23,7 +26,10 @@ export type Saved = {
   updatedAt: string;
 };
 
-export type Mode = 'builder' | 'steps' | 'sql';
+/** The simple form, or SQL (called Advanced). */
+export type Mode = 'builder' | 'sql';
+
+export const START_SQL = 'SELECT *\nFROM {{result}}\nLIMIT 100';
 
 export type Draft = {
   id: string | null;
@@ -31,54 +37,99 @@ export type Draft = {
   type: VisualizationType;
   mode: Mode;
   builder: Builder;
+  /** The filters and the window before the SQL. */
   steps: Step[];
   sql: string;
   encoding: Encoding;
   options: Options;
+  /**
+   * A chart saved as steps, which the editor shows as SQL. It keeps running
+   * and saving as those steps until its SQL or its rows change.
+   */
+  stored?: {
+    config: VisualizationConfig;
+    /** What the editor shows for it, once the result's columns are known. */
+    shown?: { steps: Step[]; sql: string };
+    /** Why no SQL draws the same thing. */
+    problem?: string;
+  };
 };
 
 export const NUMERIC = ['integer', 'bigint', 'float', 'numeric'];
 
 export function draftOf(saved: Saved): Draft {
+  const { config } = saved;
+  const { rows, rest } = splitRows(config.steps);
+  const asSteps = !config.builder && (!config.sql || rest.length > 0);
   return {
     id: saved.id,
     title: saved.title,
     type: saved.type,
-    mode: saved.config.sql ? 'sql' : saved.config.builder ? 'builder' : 'steps',
-    builder: saved.config.builder ?? {
-      measures: [{ fn: 'count', as: 'count' }],
-    },
-    steps: saved.config.steps,
-    sql: saved.config.sql ?? 'SELECT *\nFROM {{result}}\nLIMIT 100',
-    encoding: saved.config.encoding,
-    options: saved.config.options,
+    mode: config.builder ? 'builder' : 'sql',
+    builder: config.builder ?? { measures: [{ fn: 'count', as: 'count' }] },
+    steps: config.builder ? [] : rows,
+    sql: config.sql ?? START_SQL,
+    encoding: config.encoding,
+    options: config.options,
+    ...(asSteps ? { stored: { config } } : {}),
   };
 }
 
-export function configOf(draft: Draft): VisualizationConfig {
-  switch (draft.mode) {
-    case 'builder':
-      return {
-        steps: [],
-        encoding: {},
-        options: draft.options,
-        builder: draft.builder,
-      };
-    case 'sql':
-      // Steps run before the SQL: `{{result}}` is the rows they leave.
-      return {
-        steps: draft.steps,
-        encoding: draft.encoding,
-        options: draft.options,
-        sql: draft.sql,
-      };
-    default:
-      return {
-        steps: draft.steps,
-        encoding: draft.encoding,
-        options: draft.options,
-      };
+/** Steps as the rows and the SQL the advanced form shows. */
+export function advancedOf(
+  config: Pick<VisualizationConfig, 'steps' | 'sql'>,
+  base: ScopeColumn[],
+): { steps: Step[]; sql: string } {
+  const { rows, rest } = splitRows(config.steps);
+  const sql = stepsToSql(base as Column[], rest);
+  return {
+    steps: rows,
+    sql: formatSql(config.sql ? nestSql(config.sql, sql) : sql).trimEnd(),
+  };
+}
+
+/**
+ * A chart saved as steps, once the columns of the stored result are known: in
+ * the simple form if that says exactly the same, else as SQL.
+ */
+export function openStored(draft: Draft, base: ScopeColumn[]): Draft {
+  const { stored } = draft;
+  if (!stored || stored.shown || !base.length) return draft;
+  const { config } = stored;
+  const simple = toBuilder(draft.type, config, base as Column[]);
+  if (simple?.builder)
+    return {
+      ...draft,
+      mode: 'builder',
+      builder: simple.builder,
+      steps: [],
+      stored: undefined,
+    };
+  try {
+    const shown = advancedOf(config, base);
+    return { ...draft, ...shown, stored: { config, shown } };
+  } catch (error) {
+    return { ...draft, stored: { config, problem: (error as Error).message } };
   }
+}
+
+export function configOf(draft: Draft): VisualizationConfig {
+  const { encoding, options, stored } = draft;
+  if (draft.mode === 'builder')
+    return { steps: [], encoding: {}, options, builder: draft.builder };
+  if (
+    stored &&
+    (!stored.shown ||
+      (stored.shown.sql === draft.sql && stored.shown.steps === draft.steps))
+  )
+    return {
+      steps: stored.config.steps,
+      encoding,
+      options,
+      ...(stored.config.sql ? { sql: stored.config.sql } : {}),
+    };
+  // The rows are narrowed before the SQL: `{{result}}` is what they leave.
+  return { steps: draft.steps, encoding, options, sql: draft.sql };
 }
 
 /**

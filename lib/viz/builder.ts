@@ -15,7 +15,7 @@ import type { Measure, Step, ValueRef } from './transform';
  * It compiles to the transform steps every chart runs on (transform.ts), and
  * to the axes: which column is x, which is y, what splits the series. So the
  * builder never maps axes by hand and never names an intermediate column it
- * then has to pick again; a chart that outgrows it turns into its steps.
+ * then has to pick again; a chart that outgrows it turns into its SQL (to-sql.ts).
  *
  * Shared by the browser, which compiles as the form changes, and the server,
  * which compiles again on save so a stored chart always matches its builder.
@@ -41,6 +41,8 @@ export type Dimension = {
   size?: number;
   /** The output column's name; defaults from the unit (`day`, `weekday`…). */
   as?: string;
+  /** How a table shows it, when it is a time. */
+  format?: Format;
 };
 
 export type BuilderFilter = {
@@ -357,6 +359,10 @@ export function compileBuilder(
     if (measure.format) formats[measure.as] = measure.format;
     if (measure.label) labels[measure.as] = measure.label;
   }
+  if (type === 'table')
+    dims.forEach((dimension, at) => {
+      if (dimension.format) formats[names[at]] = dimension.format;
+    });
   if (shareName) formats[shareName] = 'percent';
   const options: Partial<Options> = {
     format:
@@ -415,6 +421,7 @@ function dimension(input: unknown, where: string): Dimension {
     throw badRequest(`${where}.unit must be one of ${UNITS.join(', ')}`);
   }
   const as = text(raw.as, `${where}.as`, false);
+  const format = text(raw.format, `${where}.format`, false);
   let size: number | undefined;
   if (raw.size !== undefined && raw.size !== null && raw.size !== '') {
     size = Number(raw.size);
@@ -426,6 +433,7 @@ function dimension(input: unknown, where: string): Dimension {
     ...(unit ? { unit } : {}),
     ...(size !== undefined ? { size } : {}),
     ...(as ? { as } : {}),
+    ...(format ? { format: format as Format } : {}),
   };
 }
 

@@ -7,9 +7,7 @@ import {
   ChartLine,
   ChartBarDecreasing,
   ChartPie,
-  ChevronDown,
   Grid3x3,
-  GripVertical,
   Hash,
   Rows3,
   Save,
@@ -20,16 +18,16 @@ import {
 } from 'lucide-react';
 
 import {
-  FORMATS,
   VISUALIZATION_TYPES,
   finalizeConfig,
+  variablesOf,
   type Encoding,
   type Format,
   type Options,
-  type TableColumnOptions,
   type VisualizationConfig,
   type VisualizationType,
 } from '@/lib/viz/config';
+import { sqlRanges } from '@/lib/viz/placeholders';
 import type { Step } from '@/lib/viz/transform';
 
 import { seriesOf } from '../../viz/series';
@@ -38,17 +36,20 @@ import { usePalette } from '../../style';
 import { api, ApiError, type ChartHost, type DashboardVariable } from '../api';
 import { VariableSwitch } from '../dashboards/variable-switch';
 import { ResultsTable } from '../results-table';
-import { BuilderForm, topValues } from './chart-builder';
-import {
-  OptionTabs,
-} from './chart-options';
+import { AdvancedForm } from './advanced-form';
+import { BuilderForm, Section, topValues } from './chart-builder';
+import { OptionTabs } from './chart-options';
 import { adaptBuilder, templates, type Template } from './chart-templates';
-import { StepList, type ScopeColumn } from './step-editor';
+import { FormatOptions, type ScopeColumn } from './columns';
+import { TableColumns } from './table-columns';
 import {
   NUMERIC,
+  START_SQL,
+  advancedOf,
   configOf,
   draftOf,
   guessEncoding,
+  openStored,
   scopesOf,
   type Draft,
   type Mode,
@@ -101,8 +102,7 @@ export const TYPE_ICONS: Record<VisualizationType, LucideIcon> = {
 
 const MODE_LABELS: Record<Mode, string> = {
   builder: 'Simple',
-  steps: 'Steps',
-  sql: 'SQL',
+  sql: 'Advanced',
 };
 
 /**
@@ -120,7 +120,7 @@ function draftFromTemplate(template: Template): Draft {
     mode: 'builder',
     builder: template.builder,
     steps: [],
-    sql: 'SELECT *\nFROM {{result}}\nLIMIT 100',
+    sql: START_SQL,
     encoding: {},
     options: template.options ?? {},
   };
@@ -134,25 +134,6 @@ function filteredBy(steps: Step[]): Map<string, string> {
       out.set(step.value.var, step.column);
   }
   return out;
-}
-
-/** Variables a chart reads, so the preview can offer an input for each. */
-function variablesOf(mode: Mode, steps: Step[], sql: string): string[] {
-  const names = new Set<string>();
-  if (mode === 'sql') {
-    for (const match of sql.matchAll(/\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/g)) {
-      if (match[1] !== 'result') names.add(match[1]);
-    }
-  }
-  for (const step of steps) {
-    if (step.op === 'range' && step.window === undefined)
-      names.add(step.var ?? 'range');
-    if (step.op === 'bucket' && step.unit === 'auto')
-      names.add(step.var ?? 'range');
-    if (step.op === 'filter' && step.value && 'var' in step.value)
-      names.add(step.value.var);
-  }
-  return [...names];
 }
 
 function Field({
@@ -215,346 +196,138 @@ function EncodingFields({
     onChange(encoding, { ...options, ...patch });
   const y = encoding.y ?? [];
   return (
-    <div className="encoding">
-      {(type === 'line' ||
-        type === 'area' ||
-        type === 'bar' ||
-        type === 'share' ||
-        type === 'pie') && (
-        <Field label={type === 'share' || type === 'pie' ? 'Label' : 'X axis'}>
-          <Pick
-            value={encoding.x}
-            columns={columns}
-            onChange={(x) => set({ x })}
-          />
-        </Field>
-      )}
-      {(type === 'heatmap' || type === 'cohort') && (
-        <>
-          <Field label={type === 'cohort' ? 'Cohort (rows)' : 'Rows'}>
-            <Pick
-              value={encoding.row}
-              columns={columns}
-              onChange={(row) => set({ row })}
-            />
-          </Field>
-          <Field label={type === 'cohort' ? 'Offset (columns)' : 'Columns'}>
+    <Section title={type === 'table' ? 'Table' : 'Columns to plot'}>
+      <div className="encoding">
+        {(type === 'line' ||
+          type === 'area' ||
+          type === 'bar' ||
+          type === 'share' ||
+          type === 'pie') && (
+          <Field
+            label={type === 'share' || type === 'pie' ? 'Label' : 'X axis'}
+          >
             <Pick
               value={encoding.x}
               columns={columns}
               onChange={(x) => set({ x })}
             />
           </Field>
-          <Field label={type === 'cohort' ? 'Share (0–1)' : 'Value'}>
-            <Pick
-              value={encoding.value}
-              columns={columns}
-              onChange={(value) => set({ value })}
-            />
-          </Field>
-        </>
-      )}
-      {(type === 'line' || type === 'area' || type === 'bar') && (
-        <>
-          {[...y, ''].map((name, at) =>
-            at < 6 && (at === 0 || !encoding.series) ? (
-              <Field key={at} label={at === 0 ? 'Y axis' : `Y ${at + 1}`}>
-                <Pick
-                  value={name || undefined}
-                  columns={columns}
-                  onChange={(value) => {
-                    const next = [...y];
-                    if (value) next[at] = value;
-                    else next.splice(at, 1);
-                    set({ y: next.filter(Boolean) });
-                  }}
-                />
-              </Field>
-            ) : null,
-          )}
-          <Field label="Split by">
-            <Pick
-              value={encoding.series}
-              columns={columns}
-              onChange={(series) => set({ series })}
-            />
-          </Field>
-        </>
-      )}
-      {(type === 'number' || type === 'share' || type === 'pie') && (
-        <Field label="Value">
-          <Pick
-            value={y[0]}
-            columns={columns}
-            onChange={(value) => set({ y: value ? [value] : [] })}
-          />
-        </Field>
-      )}
-      {type === 'number' && (
-        <Field label="Note column">
-          <Pick
-            value={encoding.note}
-            columns={columns}
-            onChange={(note) => set({ note })}
-          />
-        </Field>
-      )}
-      <Field label="Format">
-        <select
-          value={options.format ?? 'number'}
-          onChange={(event) =>
-            setOption({ format: event.target.value as Format })
-          }
-        >
-          {FORMATS.map((format) => (
-            <option key={format} value={format}>
-              {format}
-            </option>
-          ))}
-        </select>
-      </Field>
-      {(type === 'line' || type === 'area' || type === 'bar') &&
-        encoding.series && (
-          <label
-            className="studio-check"
-            title="Otherwise the largest series comes first"
-          >
-            <input
-              type="checkbox"
-              checked={options.seriesOrder === 'rows'}
-              onChange={(event) =>
-                setOption({
-                  seriesOrder: event.target.checked ? 'rows' : undefined,
-                })
-              }
-            />
-            series in row order
-          </label>
         )}
-      {type === 'table' && (
-        <TableColumns
-          options={options}
-          columns={columns}
-          onChange={setOption}
-        />
-      )}
-    </div>
-  );
-}
-
-/**
- * Which columns a table shows, and how each reads: a header and a format.
- * Every column is shown until one is unticked.
- */
-function TableColumns({
-  options,
-  columns,
-  onChange,
-}: {
-  options: Options;
-  columns: ScopeColumn[];
-  onChange: (patch: Partial<Options>) => void;
-}) {
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [drop, setDrop] = useState<{ name: string; after: boolean } | null>(null);
-  const configured = options.columns;
-  const shown = configured?.length
-    ? configured
-    : columns.map((column) => column.name);
-  const ordered = [
-    ...shown,
-    ...columns.map((column) => column.name).filter((name) => !shown.includes(name)),
-  ];
-  const storeColumns = (next: string[]) => {
-    const original = columns.map((column) => column.name);
-    onChange({
-      columns:
-        next.length === original.length &&
-        next.every((name, index) => name === original[index])
-          ? undefined
-          : next,
-    });
-  };
-  const toggle = (name: string, on: boolean) => {
-    storeColumns(ordered.filter((entry) => entry === name ? on : shown.includes(entry)));
-  };
-  const move = (name: string, to: number) => {
-    const next = ordered.filter((entry) => entry !== name);
-    next.splice(Math.max(0, Math.min(to, next.length)), 0, name);
-    storeColumns(next.filter((entry) => shown.includes(entry)));
-  };
-  const setRecord = (
-    key: 'labels' | 'formats',
-    name: string,
-    value: string,
-  ) => {
-    const next: Record<string, string> = { ...options[key] };
-    if (value) next[name] = value;
-    else delete next[name];
-    onChange({ [key]: Object.keys(next).length ? next : undefined });
-  };
-  const setDisplay = (
-    name: string,
-    patch: Partial<TableColumnOptions>,
-  ) => {
-    const current = { ...options.tableColumns?.[name], ...patch };
-    for (const key of Object.keys(current) as Array<keyof TableColumnOptions>) {
-      if (current[key] === undefined || current[key] === false)
-        delete current[key];
-    }
-    const next = { ...options.tableColumns };
-    if (Object.keys(current).length) next[name] = current;
-    else delete next[name];
-    onChange({ tableColumns: Object.keys(next).length ? next : undefined });
-  };
-  return (
-    <details className="builder-more table-columns-disclosure">
-      <summary>
-        <ChevronDown size={14} aria-hidden="true" /> Columns
-      </summary>
-    <fieldset className="table-columns">
-      <legend className="sr-only">Columns</legend>
-      <p className="table-columns-hint">Choose and arrange the columns shown in the table.</p>
-      {ordered.map((name, index) => {
-        const column = columns.find((entry) => entry.name === name);
-        if (!column) return null;
-        const display = options.tableColumns?.[column.name];
-        const displayType = display?.text
-          ? `text${display.monospace ? '-mono' : ''}${display.condensed ? '-short' : ''}`
-          : (options.formats?.[column.name] ?? '');
-        return (
-        <div
-          key={column.name}
-          className={`table-column${dragging === name ? ' dragging' : ''}${drop?.name === name ? (drop.after ? ' drop-after' : ' drop-before') : ''}`}
-          onDragOver={(event) => {
-            if (!dragging || dragging === name) return;
-            event.preventDefault();
-            const rect = event.currentTarget.getBoundingClientRect();
-            setDrop({ name, after: event.clientY >= rect.top + rect.height / 2 });
-          }}
-          onDrop={(event) => {
-            event.preventDefault();
-            const dragged = event.dataTransfer.getData('text/plain');
-            if (dragged && dragged !== column.name) {
-              const target = index + (drop?.name === name && drop.after ? 1 : 0);
-              move(dragged, target - (ordered.indexOf(dragged) < target ? 1 : 0));
-            }
-            setDragging(null);
-            setDrop(null);
-          }}
-        >
-          <button
-            type="button"
-            className="drag-handle"
-            draggable
-            aria-label={`Move ${column.name}; arrow keys move it`}
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'move';
-              event.dataTransfer.setData('text/plain', column.name);
-              setDragging(column.name);
-            }}
-            onDragEnd={() => { setDragging(null); setDrop(null); }}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowUp' && index > 0) {
-                event.preventDefault();
-                move(column.name, index - 1);
-              } else if (event.key === 'ArrowDown' && index < ordered.length - 1) {
-                event.preventDefault();
-                move(column.name, index + 1);
-              }
-            }}
-          >
-            <GripVertical size={14} aria-hidden="true" />
-          </button>
-          <label className="studio-check">
-            <input
-              type="checkbox"
-              checked={shown.includes(column.name)}
-              onChange={(event) => toggle(column.name, event.target.checked)}
+        {(type === 'heatmap' || type === 'cohort') && (
+          <>
+            <Field label={type === 'cohort' ? 'Cohort (rows)' : 'Rows'}>
+              <Pick
+                value={encoding.row}
+                columns={columns}
+                onChange={(row) => set({ row })}
+              />
+            </Field>
+            <Field label={type === 'cohort' ? 'Offset (columns)' : 'Columns'}>
+              <Pick
+                value={encoding.x}
+                columns={columns}
+                onChange={(x) => set({ x })}
+              />
+            </Field>
+            <Field label={type === 'cohort' ? 'Share (0–1)' : 'Value'}>
+              <Pick
+                value={encoding.value}
+                columns={columns}
+                onChange={(value) => set({ value })}
+              />
+            </Field>
+          </>
+        )}
+        {(type === 'line' || type === 'area' || type === 'bar') && (
+          <>
+            {[...y, ''].map((name, at) =>
+              at < 6 && (at === 0 || !encoding.series) ? (
+                <Field
+                  key={at}
+                  label={
+                    at === 0 ? 'Y axis' : name ? `Y ${at + 1}` : 'Add another Y'
+                  }
+                >
+                  <Pick
+                    value={name || undefined}
+                    columns={columns}
+                    onChange={(value) => {
+                      const next = [...y];
+                      if (value) next[at] = value;
+                      else next.splice(at, 1);
+                      set({ y: next.filter(Boolean) });
+                    }}
+                  />
+                </Field>
+              ) : null,
+            )}
+            <Field label="Split by">
+              <Pick
+                value={encoding.series}
+                columns={columns}
+                onChange={(series) => set({ series })}
+              />
+            </Field>
+          </>
+        )}
+        {(type === 'number' || type === 'share' || type === 'pie') && (
+          <Field label="Value">
+            <Pick
+              value={y[0]}
+              columns={columns}
+              onChange={(value) => set({ y: value ? [value] : [] })}
             />
-            <code>{column.name}</code>
-          </label>
-          <label className="table-column-field"><span>Header</span><input
-            className="studio-input"
-            aria-label={`Header for ${column.name}`}
-            placeholder="header"
-            value={options.labels?.[column.name] ?? ''}
+          </Field>
+        )}
+        {type === 'number' && (
+          <Field label="Note column">
+            <Pick
+              value={encoding.note}
+              columns={columns}
+              onChange={(note) => set({ note })}
+            />
+          </Field>
+        )}
+        <Field label="Format">
+          <select
+            value={options.format ?? ''}
             onChange={(event) =>
-              setRecord('labels', column.name, event.target.value)
-            }
-          /></label>
-          <label className="table-column-field"><span>Display</span><select
-            className="studio-input"
-            aria-label={`Format for ${column.name}`}
-            value={displayType}
-            onChange={(event) => {
-              const value = event.target.value;
-              const text = value.startsWith('text');
-              const formats = { ...options.formats };
-              if (text || !value) delete formats[column.name];
-              else formats[column.name] = value as Format;
-              const tableColumns = { ...options.tableColumns };
-              const next = { ...display, text: text || undefined, monospace: value.includes('-mono') || undefined, condensed: value.includes('-short') || undefined };
-              if (Object.values(next).some((entry) => entry !== undefined)) tableColumns[column.name] = next;
-              else delete tableColumns[column.name];
-              onChange({ formats: Object.keys(formats).length ? formats : undefined, tableColumns: Object.keys(tableColumns).length ? tableColumns : undefined });
-            }}
-          >
-            <option value="">default</option>
-            <option value="text">text</option>
-            <option value="text-mono">text · monospace</option>
-            <option value="text-short">text · condensed</option>
-            <option value="text-mono-short">text · monospace, condensed</option>
-            {FORMATS.map((format) => (
-              <option key={format} value={format}>
-                {format}
-              </option>
-            ))}
-          </select></label>
-          <label className="table-column-field"><span>Align</span><select
-            className="studio-input"
-            aria-label={`Alignment for ${column.name}`}
-            value={options.tableColumns?.[column.name]?.align ?? ''}
-            onChange={(event) =>
-              setDisplay(column.name, {
-                align: (event.target.value || undefined) as
-                  | TableColumnOptions['align']
-                  | undefined,
+              setOption({
+                format: (event.target.value || undefined) as Format | undefined,
               })
             }
           >
             <option value="">automatic</option>
-            <option value="left">left</option>
-            <option value="center">center</option>
-            <option value="right">right</option>
-          </select></label>
-          <label className="table-column-field"><span>Width (px)</span><input
-            className="studio-input"
-            type="number"
-            min={40}
-            max={1000}
-            aria-label={`Width for ${column.name}`}
-            placeholder="width"
-            value={options.tableColumns?.[column.name]?.width ?? ''}
-            onChange={(event) =>
-              setDisplay(column.name, {
-                width: event.target.value ? Number(event.target.value) : undefined,
-              })
-            }
-          /></label>
-          <label className="table-column-field table-column-link"><span>Link URL (optional)</span><input
-            className="studio-input"
-            aria-label={`Link URL for ${column.name}`}
-            placeholder={`/dashboards/details?id={{${column.name}}}`}
-            value={display?.link ?? ''}
-            maxLength={2048}
-            onChange={(event) => setDisplay(column.name, { link: event.target.value || undefined })}
-          /><small>Use {'{{column}}'} for a row value. Links can be dashboard paths or http(s) URLs.</small></label>
-        </div>
-        );
-      })}
-    </fieldset>
-    </details>
+            <FormatOptions
+              type={
+                type === 'number'
+                  ? columns.find((column) => column.name === y[0])?.type
+                  : undefined
+              }
+              value={options.format}
+            />
+          </select>
+        </Field>
+        {(type === 'line' || type === 'area' || type === 'bar') &&
+          encoding.series && (
+            <label
+              className="studio-check"
+              title="Otherwise the largest series comes first"
+            >
+              <input
+                type="checkbox"
+                checked={options.seriesOrder === 'rows'}
+                onChange={(event) =>
+                  setOption({
+                    seriesOrder: event.target.checked ? 'rows' : undefined,
+                  })
+                }
+              />
+              series in row order
+            </label>
+          )}
+      </div>
+    </Section>
   );
 }
 
@@ -664,6 +437,7 @@ export function VisualizationsPanel({
       .then((data) => {
         if (!live) return;
         setBase(data.columns);
+        setDraft((current) => current && openStored(current, data.columns));
         setBaseError(
           data.pending
             ? 'Nothing is stored for this query yet. Run and store it first.'
@@ -693,15 +467,11 @@ export function VisualizationsPanel({
   }, [draft]);
   const config = compiled.config;
 
+  // The columns the simple form's steps leave; SQL tells its own by running.
   const { scopes, errors } = useMemo(
     () =>
-      scopesOf(
-        base,
-        draft?.mode === 'builder'
-          ? (config?.steps ?? [])
-          : (draft?.steps ?? []),
-      ),
-    [base, draft?.mode, draft?.steps, config?.steps],
+      scopesOf(base, draft?.mode === 'builder' ? (config?.steps ?? []) : []),
+    [base, draft?.mode, config?.steps],
   );
   const output =
     draft?.mode === 'sql'
@@ -719,8 +489,7 @@ export function VisualizationsPanel({
   // A filter on a dashboard variable matches nothing while the variable is
   // unset, so the preview fills it with the column's most common value —
   // shown as the field's placeholder — until one is typed.
-  const activeSteps =
-    draft?.mode === 'builder' ? (config?.steps ?? []) : (draft?.steps ?? []);
+  const activeSteps = config?.steps ?? [];
   const filterKey = JSON.stringify(
     [...filteredBy(activeSteps)].filter(([, column]) =>
       base.some((entry) => entry.name === column && entry.type === 'text'),
@@ -756,9 +525,10 @@ export function VisualizationsPanel({
       if (step.op === 'range' && step.window === undefined)
         units[step.var ?? 'range'] = unit;
     }
+    for (const name of sqlRanges(config?.sql ?? '')) units[name] = 'time';
     return units;
   })();
-  const names = draft ? variablesOf(draft.mode, activeSteps, draft.sql) : [];
+  const names = config ? [...variablesOf(config)] : [];
   // Each window the chart reads is offered as a dashboard offers it: from the
   // variable that a dashboard showing this chart defines (one showing this very
   // chart first), else from the kind of column it limits.
@@ -896,39 +666,42 @@ export function VisualizationsPanel({
     }
   };
 
+  // What the simple form's chart is as SQL, when asked to switch to it.
+  const written = useMemo(() => {
+    if (switching !== 'sql' || !config || !base.length) return null;
+    try {
+      return { ...advancedOf(config, base), problem: null };
+    } catch (error) {
+      return { problem: (error as Error).message };
+    }
+  }, [switching, config, base]);
+
   const changeMode = (mode: Mode) => {
     if (!draft || mode === draft.mode) return;
-    // Steps are only ever carried into a mode that shows them. The builder
-    // compiles its own, so what is left in `draft.steps` while it is in use
-    // would run before the SQL unseen; a mode without the builder keeps the
-    // steps the user can see.
-    const steps =
-      draft.mode === 'builder' && mode === 'steps' && config
-        ? config.steps
-        : mode === 'builder' || draft.mode === 'builder'
-          ? []
-          : draft.steps;
-    if (draft.mode === 'builder' && mode === 'steps' && config) {
-      // One way: the builder's steps become the chart's own.
+    if (mode === 'sql') {
+      // One way: the SQL draws what the form drew, axes included.
+      const carried = config && written && written.problem === null;
       update({
         mode,
-        steps,
-        encoding: config.encoding,
-        options: config.options,
+        stored: undefined,
+        steps: carried ? written.steps : [],
+        sql: carried ? written.sql : START_SQL,
+        ...(carried
+          ? { encoding: config.encoding, options: config.options }
+          : {}),
       });
-    } else if (mode === 'builder') {
+    } else {
       const start = templates(base).find((entry) => entry.type === draft.type);
       update({
         mode,
-        steps,
+        stored: undefined,
+        steps: [],
         builder: adaptBuilder(
           draft.type,
           start?.builder ?? { measures: [{ fn: 'count', as: 'count' }] },
           base,
         ),
       });
-    } else {
-      update({ mode, steps });
     }
     setSwitching(null);
   };
@@ -948,7 +721,7 @@ export function VisualizationsPanel({
             `/api/v1/queries/${slug}/visualizations`,
             { method: 'POST', body: payload },
           );
-      setDraft(draftOf(visualization));
+      setDraft(openStored(draftOf(visualization), base));
       setDirty(false);
       onSaved(visualization);
     } catch (error) {
@@ -968,9 +741,6 @@ export function VisualizationsPanel({
     }
   };
 
-  const variables = draft
-    ? variablesOf(draft.mode, activeSteps, draft.sql)
-    : [];
   const shown = config ?? (draft ? configOf(draft) : null);
   const series = useMemo(
     () =>
@@ -1095,9 +865,9 @@ export function VisualizationsPanel({
           )}
           <div className={`viz-editor-body ${editor ? '' : 'reader'}`}>
             <div className="viz-stage">
-              {variables.length > 0 && (
+              {names.length > 0 && (
                 <div className="viz-vars">
-                  {variables.map((name) => (
+                  {names.map((name) => (
                     <label key={name} className="studio-field compact">
                       <span>
                         {definitions[name]?.label ?? name}
@@ -1197,54 +967,67 @@ export function VisualizationsPanel({
                 options={draft.options}
                 series={series}
                 set={setOptions}
+                x={preview?.columns.find(
+                  (column) => column.name === shown?.encoding.x,
+                )}
+                columns={
+                  // A grouped table's columns are its groups and measures.
+                  draft.type === 'table' &&
+                  !(
+                    draft.mode === 'builder' && draft.builder.measures?.length
+                  ) ? (
+                    <TableColumns
+                      options={draft.options}
+                      columns={output}
+                      onChange={setOptions}
+                    />
+                  ) : undefined
+                }
+                editor={
+                  <div className="opt-mode">
+                    <span aria-hidden="true">Editor</span>
+                    <fieldset className="segmented">
+                      <legend className="sr-only">Editor</legend>
+                      {(['builder', 'sql'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={draft.mode === mode}
+                          onClick={() => setSwitching(mode)}
+                        >
+                          {MODE_LABELS[mode]}
+                        </button>
+                      ))}
+                    </fieldset>
+                    <HelpTip topic="charts" />
+                  </div>
+                }
                 data={
                   <>
-                    <div className="opt-row opt-mode">
-                      <span>Describe with</span>
-              <fieldset className="segmented">
-                <legend className="sr-only">How the chart is described</legend>
-                {(['builder', 'steps', 'sql'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={draft.mode === mode}
-                    onClick={() =>
-                      draft.mode === 'builder' || mode === 'builder'
-                        ? setSwitching(mode)
-                        : changeMode(mode)
-                    }
-                  >
-                    {MODE_LABELS[mode]}
-                  </button>
-                ))}
-              </fieldset>
-                      <HelpTip topic="charts" />
-                    </div>
-          {switching && switching !== draft.mode && (
-            <output className="viz-switch">
-              {switching === 'steps'
-                ? 'This turns the chart into its steps, for what the simple form cannot do. The simple form cannot read steps back.'
-                : switching === 'sql'
-                  ? 'This starts the chart over as SQL on the stored result.'
-                  : 'This starts the chart over in the simple form.'}
-              <button
-                type="button"
-                className="studio-button primary"
-                onClick={() => changeMode(switching)}
-              >
-                Switch to {MODE_LABELS[switching].toLowerCase()}
-              </button>
-              <button
-                type="button"
-                className="studio-button"
-                onClick={() => setSwitching(null)}
-              >
-                Cancel
-              </button>
-            </output>
-          )}
-                  {draft.mode === 'builder' && (
-                    <>
+                    {switching && switching !== draft.mode && (
+                      <output className="viz-switch">
+                        {switching === 'builder'
+                          ? 'This starts the chart over in the simple form.'
+                          : written?.problem
+                            ? `This starts the chart over from the stored rows: no SQL draws the same thing (${written.problem}).`
+                            : 'This writes the chart as SQL for you to change. The simple form cannot read SQL back.'}
+                        <button
+                          type="button"
+                          className="studio-button primary"
+                          onClick={() => changeMode(switching)}
+                        >
+                          Switch to {MODE_LABELS[switching].toLowerCase()}
+                        </button>
+                        <button
+                          type="button"
+                          className="studio-button"
+                          onClick={() => setSwitching(null)}
+                        >
+                          Cancel
+                        </button>
+                      </output>
+                    )}
+                    {draft.mode === 'builder' && (
                       <BuilderForm
                         type={draft.type}
                         builder={draft.builder}
@@ -1254,66 +1037,33 @@ export function VisualizationsPanel({
                         network={network}
                         onChange={(builder) => update({ builder })}
                       />
-                      {draft.type === 'table' &&
-                        !draft.builder.measures?.length && (
-                          <TableColumns
-                            options={draft.options}
+                    )}
+                    {draft.mode === 'sql' && (
+                      <>
+                        <AdvancedForm
+                          draft={draft}
+                          columns={base}
+                          variables={[
+                            ...names,
+                            ...hosts.flatMap((host) =>
+                              host.variables.map((entry) => entry.name),
+                            ),
+                          ]}
+                          slug={slug}
+                          network={network}
+                          onChange={update}
+                          onSave={() => void save()}
+                        >
+                          <EncodingFields
+                            draft={draft}
                             columns={output}
-                            onChange={setOptions}
+                            onChange={(encoding, options) =>
+                              update({ encoding, options })
+                            }
                           />
-                        )}
-                    </>
-                  )}
-                  {draft.mode === 'steps' && (
-                    <>
-                      <StepList
-                        steps={draft.steps}
-                        scopes={scopes}
-                        errors={errors}
-                        onChange={(steps) => update({ steps })}
-                      />
-                      <EncodingFields
-                        draft={draft}
-                        columns={output}
-                        onChange={(encoding, options) =>
-                          update({ encoding, options })
-                        }
-                      />
-                    </>
-                  )}
-                  {draft.mode === 'sql' && (
-                    <>
-                      <StepList
-                        steps={draft.steps}
-                        scopes={scopes}
-                        errors={errors}
-                        onChange={(steps) => update({ steps })}
-                      />
-                      <label className="studio-field">
-                        <span>
-                          SQL over <code>{'{{result}}'}</code>, the rows the
-                          steps above leave; <code>{'{{name}}'}</code> reads a
-                          dashboard variable
-                        </span>
-                        <textarea
-                          className="studio-input mono viz-sql"
-                          rows={10}
-                          spellCheck={false}
-                          value={draft.sql}
-                          onChange={(event) =>
-                            update({ sql: event.target.value })
-                          }
-                        />
-                      </label>
-                      <EncodingFields
-                        draft={draft}
-                        columns={output}
-                        onChange={(encoding, options) =>
-                          update({ encoding, options })
-                        }
-                      />
-                    </>
-                  )}
+                        </AdvancedForm>
+                      </>
+                    )}
                   </>
                 }
               />

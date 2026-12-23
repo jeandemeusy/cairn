@@ -71,28 +71,15 @@
       "description": "Base fee of the latest stored block.",
       "type": "number",
       "config": {
-        "steps": [
-          {
-            "by": [
-              {
-                "desc": true,
-                "column": "block"
-              }
-            ],
-            "op": "sort"
-          },
-          {
-            "n": 1,
-            "op": "limit"
-          }
-        ],
+        "steps": [],
         "options": {
           "format": "compact",
           "caption": "wei per gas"
         },
         "encoding": {
           "y": ["base_fee_wei"]
-        }
+        },
+        "sql": "SELECT *\nFROM {{result}}\nORDER BY block DESC NULLS LAST\nLIMIT 1"
       }
     },
     {
@@ -102,38 +89,15 @@
       "description": "Gas used over gas limit across the latest 720 blocks.",
       "type": "number",
       "config": {
-        "steps": [
-          {
-            "op": "aggregate",
-            "groupBy": [],
-            "measures": [
-              {
-                "as": "gas_used",
-                "fn": "sum",
-                "columns": ["gas_used"]
-              },
-              {
-                "as": "gas_limit",
-                "fn": "sum",
-                "columns": ["gas_limit"]
-              }
-            ]
-          },
-          {
-            "as": "utilization",
-            "op": "compute",
-            "left": "gas_used",
-            "right": "gas_limit",
-            "operator": "/"
-          }
-        ],
+        "steps": [],
         "options": {
           "format": "percent",
           "caption": "of the gas limit"
         },
         "encoding": {
           "y": ["utilization"]
-        }
+        },
+        "sql": "WITH grouped AS (\n  SELECT\n    sum(gas_used) AS gas_used,\n    sum(gas_limit) AS gas_limit\n  FROM {{result}}\n)\nSELECT\n  *,\n  gas_used::numeric / NULLIF(gas_limit::numeric, 0) AS utilization\nFROM grouped"
       }
     },
     {
@@ -149,19 +113,33 @@
             "groupBy": [],
             "measures": [
               {
-                "as": "transactions",
                 "fn": "sum",
-                "columns": ["transactions"]
+                "columns": ["transactions"],
+                "as": "transactions"
               }
             ]
           }
         ],
-        "options": {
-          "format": "compact",
-          "caption": "in the last hour"
-        },
         "encoding": {
           "y": ["transactions"]
+        },
+        "options": {
+          "format": "compact",
+          "caption": "in the last hour",
+          "formats": {
+            "transactions": "compact"
+          }
+        },
+        "builder": {
+          "groups": [],
+          "measures": [
+            {
+              "as": "transactions",
+              "fn": "sum",
+              "columns": ["transactions"],
+              "format": "compact"
+            }
+          ]
         }
       }
     },
@@ -221,14 +199,6 @@
             "var": "range",
             "anchor": "now",
             "column": "hour"
-          },
-          {
-            "by": [
-              {
-                "column": "hour"
-              }
-            ],
-            "op": "sort"
           }
         ],
         "options": {
@@ -262,7 +232,8 @@
         "encoding": {
           "x": "hour",
           "y": ["tip_p50_wei", "tip_p75_wei", "tip_p90_wei"]
-        }
+        },
+        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour"
       }
     },
     {
@@ -278,14 +249,6 @@
             "var": "range",
             "anchor": "now",
             "column": "hour"
-          },
-          {
-            "by": [
-              {
-                "column": "hour"
-              }
-            ],
-            "op": "sort"
           }
         ],
         "options": {
@@ -315,7 +278,8 @@
         "encoding": {
           "x": "hour",
           "y": ["base_fee_wei", "base_fee_max_wei"]
-        }
+        },
+        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour"
       }
     },
     {
@@ -331,14 +295,6 @@
             "var": "range",
             "anchor": "now",
             "column": "hour"
-          },
-          {
-            "by": [
-              {
-                "column": "hour"
-              }
-            ],
-            "op": "sort"
           }
         ],
         "options": {
@@ -360,7 +316,8 @@
         "encoding": {
           "x": "hour",
           "y": ["utilization"]
-        }
+        },
+        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour"
       }
     },
     {
@@ -376,14 +333,6 @@
             "var": "range",
             "anchor": "now",
             "column": "hour"
-          },
-          {
-            "by": [
-              {
-                "column": "hour"
-              }
-            ],
-            "op": "sort"
           }
         ],
         "options": {
@@ -402,7 +351,8 @@
         "encoding": {
           "x": "hour",
           "y": ["transactions"]
-        }
+        },
+        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour"
       }
     },
     {
@@ -413,6 +363,7 @@
       "type": "table",
       "config": {
         "steps": [],
+        "encoding": {},
         "options": {
           "labels": {
             "last_time": "to",
@@ -443,7 +394,7 @@
             }
           }
         },
-        "encoding": {}
+        "builder": {}
       }
     }
   ],

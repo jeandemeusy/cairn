@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -92,8 +93,9 @@ type Menu = {
   index: number;
   from: number;
   to: number;
-  top: number;
-  left: number;
+  /** The caret's cell, which the menu opens at. */
+  row: number;
+  column: number;
 };
 
 const KIND_ORDER: Record<Completion['kind'], number> = {
@@ -124,6 +126,7 @@ export function SqlEditor({
   height = 320,
   wrap = false,
 }: Props) {
+  const status = useId();
   const textarea = useRef<HTMLTextAreaElement>(null);
   const painted = useRef<HTMLPreElement>(null);
   const gutter = useRef<HTMLDivElement>(null);
@@ -308,17 +311,41 @@ export function SqlEditor({
         .slice(0, MAX_ITEMS);
       if (!items.length) return setMenu(null);
       const { row, column } = caretCell(text, caret, perRowRef.current);
-      setMenu({
-        items,
-        index: 0,
-        from,
-        to: caret,
-        top: PADDING + (row + 1) * LINE_HEIGHT - field.scrollTop + 2,
-        left: Math.max(0, PADDING + column * charWidth - field.scrollLeft - 8),
-      });
+      setMenu({ items, index: 0, from, to: caret, row, column });
     },
-    [charWidth, columns, completions, readOnly],
+    [columns, completions, readOnly],
   );
+
+  // In the top layer, since the editor clips what it holds: under the caret's
+  // line, or over it where the window has no room below. It follows the caret
+  // when the page moves, as it does when a chart above redraws while typing.
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (!menu) return;
+    const place = () => {
+      const field = textarea.current;
+      const shown = list.current;
+      if (!field || !shown) return;
+      if (!shown.matches(':popover-open')) shown.showPopover();
+      const box = field.getBoundingClientRect();
+      const line = box.top + PADDING + menu.row * LINE_HEIGHT - field.scrollTop;
+      const caret =
+        box.left + PADDING + menu.column * charWidth - field.scrollLeft;
+      const below = line + LINE_HEIGHT + 2;
+      const fits = below + shown.offsetHeight <= window.innerHeight;
+      const top = fits ? below : Math.max(8, line - shown.offsetHeight - 2);
+      const room = document.documentElement.clientWidth - shown.offsetWidth - 8;
+      shown.style.top = `${top}px`;
+      shown.style.left = `${Math.max(8, Math.min(caret - 8, room))}px`;
+    };
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [menu, charWidth]);
 
   const accept = useCallback(
     (item: Completion) => {
@@ -584,12 +611,12 @@ export function SqlEditor({
           autoCorrect="off"
           wrap={wrap ? 'soft' : 'off'}
           aria-autocomplete="list"
-          aria-describedby="sql-completion-status"
+          aria-describedby={status}
         />
         {/* The menu is drawn for the eye; the highlighted suggestion is
             announced here, and chosen with Enter or Tab from the textarea. */}
         <output
-          id="sql-completion-status"
+          id={status}
           className="sr-only"
           aria-live="polite"
         >
@@ -598,7 +625,7 @@ export function SqlEditor({
             : ''}
         </output>
         {menu && (
-          <ul className="sql-menu" style={{ top: menu.top, left: menu.left }}>
+          <ul ref={list} popover="manual" className="sql-menu">
             {menu.items.map((item, index) => (
               <li key={`${item.kind}:${item.label}`}>
                 <button

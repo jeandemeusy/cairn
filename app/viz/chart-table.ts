@@ -47,6 +47,7 @@ export function cartesianTable({
   data,
   series,
   xType,
+  xFormat,
   corner,
   formatOf,
   percent,
@@ -55,13 +56,14 @@ export function cartesianTable({
   data: Array<Record<string, unknown>>;
   series: DrawnSeries[];
   xType: string | undefined;
+  xFormat?: Options['format'];
   corner: string;
   formatOf: (entry: DrawnSeries) => Options['format'];
   percent: boolean;
   limit?: number;
 }): ChartTable {
   const rows = data.slice(0, limit).map((point) => ({
-    head: formatCategory(point.x, xType),
+    head: formatCategory(point.x, xType, xFormat),
     cells: series.map((entry) => {
       const value = point[entry.dataKey];
       const number = typeof value === 'number' ? value : Number(value);

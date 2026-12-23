@@ -16,7 +16,7 @@ import {
   YAxis,
 } from 'recharts';
 
-import type { Options, SeriesMark } from '@/lib/viz/config';
+import type { Format, Options, SeriesMark } from '@/lib/viz/config';
 
 import { usePalette } from '../../style';
 import { formatCategory, formatValue, toNumber } from '../format';
@@ -46,6 +46,7 @@ function ChartTooltip({
   label,
   series,
   xType,
+  xFormat,
   formatOf,
   total,
   percent,
@@ -55,6 +56,7 @@ function ChartTooltip({
   label?: unknown;
   series: DrawnSeries[];
   xType?: string;
+  xFormat?: Format;
   formatOf: (entry: DrawnSeries) => Options['format'];
   total: boolean;
   percent: boolean;
@@ -66,7 +68,7 @@ function ChartTooltip({
     tipValue(value, entry, formatOf, percent);
   return (
     <div className="viz-tip" style={palette.tooltip}>
-      <p className="viz-tip-label">{formatCategory(label, xType)}</p>
+      <p className="viz-tip-label">{formatCategory(label, xType, xFormat)}</p>
       <ul>
         {shown.map(({ entry, value }) => (
           <li key={entry.dataKey}>
@@ -330,6 +332,7 @@ export const Cartesian = memo(function Cartesian({
   if (typeof shaped === 'string')
     return <Missing message={shaped} height={height} />;
   const { xType } = shaped;
+  const xFormat = options.formats?.[encoding.x ?? ''];
   // A stacked area keeps a flat fill: a fade would show the layers through each other.
   const gradient = palette.areaGradient && !stacked;
 
@@ -461,7 +464,7 @@ export const Cartesian = memo(function Cartesian({
           minTickGap={32}
           reversed={Boolean(options.xAxis?.reverse)}
           label={axisLabel(options.xAxis?.title, 'bottom', palette)}
-          tickFormatter={(value: unknown) => formatCategory(value, xType)}
+          tickFormatter={(value: unknown) => formatCategory(value, xType, xFormat)}
         />
         {yAxis('left')}
         {rightUsed && yAxis('right')}
@@ -471,6 +474,7 @@ export const Cartesian = memo(function Cartesian({
             <ChartTooltip
               series={drawn}
               xType={xType}
+              xFormat={xFormat}
               formatOf={formatOf}
               total={Boolean(options.tooltipTotal)}
               percent={percent}
@@ -561,7 +565,7 @@ export const Cartesian = memo(function Cartesian({
             travellerWidth={8}
             stroke={palette.muted}
             fill={palette.surface}
-            tickFormatter={(value: unknown) => formatCategory(value, xType)}
+            tickFormatter={(value: unknown) => formatCategory(value, xType, xFormat)}
           />
         )}
       </ComposedChart>
@@ -621,6 +625,7 @@ export const Cartesian = memo(function Cartesian({
           data,
           series: drawn,
           xType,
+          xFormat,
           corner: options.xAxis?.title || encoding.x || 'x',
           formatOf,
           percent,

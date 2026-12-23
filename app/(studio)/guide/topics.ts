@@ -70,7 +70,7 @@ export const GUIDE_TOPICS = [
     id: 'charts',
     title: 'Charts',
     summary:
-      'A chart describes how to shape a stored result: as a sentence, as steps, or as SQL over {{result}}. Its options set the axes, series and colours.',
+      'A chart describes how to shape a stored result: as a sentence, or as SQL over {{result}}. Its options set the axes, series and colours.',
   },
   {
     id: 'dashboards',

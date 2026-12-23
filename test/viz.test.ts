@@ -552,6 +552,38 @@ describe(
         assert.deepEqual(data.rows, [['jura', '252']]);
       });
 
+      it('reads the parts of a range, beside bound values', async () => {
+        const read = async (range: string) => {
+          const { status, data } = await preview(
+            {
+              steps: [
+                {
+                  op: 'filter',
+                  column: 'network',
+                  operator: '=',
+                  value: { literal: 'jura' },
+                },
+              ],
+              sql: `SELECT {{range.unit}} AS unit, current_date - {{range.first_day}} AS since,
+                      isfinite({{range.last_day}}) AS ends, {{client}} AS client, count(*) AS n FROM {{result}}`,
+            },
+            'all',
+            { range, client: 'c' },
+          );
+          assert.equal(status, 200, JSON.stringify(data));
+          return data.rows[0];
+        };
+        assert.deepEqual(await read('7d'), ['day', 6, false, 'c', '252']);
+        const [unit, , ends] = await read('2026-01-01..2026-03-31');
+        assert.deepEqual([unit, ends], ['week', true]);
+        const bad = await preview({ sql: 'SELECT {{result.unit}}' });
+        assert.equal(bad.status, 400);
+        const unread = await preview({ sql: 'SELECT {{range.unit}}' }, 'jura', {
+          range: 'soon',
+        });
+        assert.equal(unread.status, 400);
+      });
+
       it('numbers its variables after the parameters of the steps', async () => {
         const { status, data } = await preview(
           {

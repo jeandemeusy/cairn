@@ -7,12 +7,13 @@ import type { Options, VisualizationType } from '@/lib/viz/config';
 
 export const CARTESIAN: VisualizationType[] = ['line', 'area', 'bar'];
 
-export type Tab = 'data' | 'display' | 'axes' | 'series';
+export type Tab = 'data' | 'columns' | 'display' | 'axes' | 'series';
 
 /** The tabs a chart type has a use for. */
 export function tabsOf(type: VisualizationType): Tab[] {
   if (CARTESIAN.includes(type)) return ['data', 'display', 'axes', 'series'];
   if (type === 'share' || type === 'pie') return ['data', 'display', 'series'];
+  if (type === 'table') return ['data', 'columns', 'display'];
   if (type === 'heatmap' || type === 'cohort') return ['data'];
   return ['data', 'display'];
 }

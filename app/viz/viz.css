@@ -223,6 +223,30 @@
   font-variant-numeric: tabular-nums;
 }
 
+.viz-table td.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.viz-month,
+.viz-digits {
+  display: inline-block;
+}
+
+.viz-month {
+  min-width: 2em;
+}
+
+/* Every letter is as wide as the next already. */
+[data-style='neubrutal'] .viz-month,
+.viz-table td.mono .viz-month {
+  min-width: 0;
+}
+
+.viz-digits {
+  min-width: 2ch;
+  text-align: right;
+}
+
 .viz-table .align-center {
   text-align: center;
 }

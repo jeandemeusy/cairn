@@ -21,6 +21,8 @@ of settings, in tabs (a chart type shows the ones it has a use for):
   range, the number format, whether to start at zero, and a logarithmic scale.
   The right axis shows once a series is on it, and can align its zero with the
   left one (each axis keeps its own scale, and their grid lines meet);
+- **Columns** (a table) — one row per column: drag it to reorder, give it a
+  header, a display format, an alignment, a width or a link, or hide it;
 - **Series** — one row per series as drawn: pick its colour (the style's
   swatches or any colour), rename it, draw it as columns, a line or an area
   whatever the chart type (a line over bars), put it on the right axis, dash it
@@ -44,7 +46,7 @@ the same names, colours and hiding.
 trend over time, single number, top 10, breakdown over time, hour × weekday,
 table of rows, a donut of a category, and *columns and a line* (a count as
 columns, a sum or distinct count as a line on the right axis). What a chart
-shows is described in one of three ways:
+shows is described in one of two ways:
 
 - **Simple**, as a sentence: *show* a count, sum, average or distinct count,
   *over* a column (a time column by hour, day, week, month, or day or week
@@ -55,12 +57,28 @@ shows is described in one of three ways:
   days, every day), top N, share of the total, a rank, filters on the results,
   order and a limit. The axes follow from what you chose
   ([`lib/viz/builder.ts`](../lib/viz/builder.ts) compiles it to steps).
-- **Steps**, the pipeline below, for what the simple form cannot say; a simple
-  chart turns into its steps in one click.
-- **SQL** over the stored result, below.
+- **Advanced**, SQL over the stored result, for what the simple form cannot
+  say. It keeps the simple form's filters and window, which narrow the rows
+  first, and a simple chart turns into its SQL in one click (one way: the
+  simple form cannot read SQL back).
 
 While editing, a filter on an unset dashboard variable is previewed with the
 column's most common value, so the chart draws at once.
+
+A date or a time can be shown as a day, a day and time (with seconds or not), a
+time, a month or ISO (`2026-12-08 14:57:38`), always in UTC on a 24-hour clock.
+Choose it per column of a table, for a number tile that shows a time, or under
+*Axes* for the X axis, where it also sets the tooltip. In a config these are
+`date`, `datetime`, `seconds`, `time`, `month` and `iso`, in `options.formats`
+by column name (`options.format` for a number tile).
+
+The simple form compiles to **steps**, which is also what the API and bundles
+accept in `config.steps`. A chart saved as steps opens in the simple form when
+that says exactly the same, else as SQL that returns the same rows
+([`lib/viz/to-sql.ts`](../lib/viz/to-sql.ts)); it keeps running as its steps
+until its SQL or its rows are changed. The few steps with no equal in SQL (a
+dashboard range on a time column after a limit, say) are left as saved, and the
+editor says why.
 
 | Step | Does |
 |---|---|
@@ -97,10 +115,13 @@ alone, and only charts whose data changed are redrawn. The page also asks
 runs) which of its queries are running: their charts say *Running…*, and
 redraw on their own when the run finishes.
 
-For anything the steps do not cover, a chart can be **SQL** over `{{result}}`
-(and `{{name}}` for a dashboard variable, bound as text). Steps set on a SQL
-chart run first, so `{{result}}` is the rows they leave: a range step on a
-time column makes the SQL follow the dashboard's range. It runs read-only, in
+Advanced charts are SQL over `{{result}}`, the rows the filters and the window
+leave, so the SQL follows the dashboard's range without spelling it out.
+`{{name}}` is a dashboard variable, bound as text. A time range variable also
+has parts: `{{range.unit}}` is `'day'` up to 31 days and `'week'` beyond, as in
+`date_trunc({{range.unit}}, time)`; `{{range.first_day}}` and
+`{{range.last_day}}` are its first and last days, as dates, infinite where the
+range is open. It runs read-only, in
 ten seconds at most, on a connection of its own: `APP_CHARTS_DATABASE_URL`,
 which logs in to the app database as a role that holds **nothing**. For each
 run the app issues a ticket for the stored tables behind `{{result}}`, and the

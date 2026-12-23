@@ -1890,10 +1890,11 @@ button.chip {
 }
 
 .sql-menu {
-  position: absolute;
-  z-index: 5;
+  position: fixed;
+  inset: auto;
   min-width: 240px;
-  max-width: 420px;
+  max-width: min(360px, 100vw - 16px);
+  max-height: calc(100vh - 16px);
   margin: 0;
   padding: 4px 0;
   list-style: none;
@@ -1901,6 +1902,8 @@ button.chip {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.12);
+  font-family: var(--font-mono);
+  font-size: var(--sql-font-size);
 }
 
 .sql-menu button {
@@ -2483,9 +2486,29 @@ button.chip {
   overflow: hidden;
 }
 
-.opt-tabs {
-  border-bottom-color: var(--line);
+.opt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  border-bottom: 1px solid var(--line);
   background: var(--surface-alt);
+}
+
+.opt-bar > .opt-tabs {
+  border-bottom: 0;
+  background: none;
+}
+
+/* The space around it is the tabs' own, wherever it lands. */
+.opt-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .opt-tabs small {
@@ -2512,10 +2535,6 @@ button.chip {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-}
-
-.opt-row.opt-mode {
-  grid-template-columns: 104px auto 1fr;
 }
 
 .opt-data .builder > .builder-more {
@@ -2698,6 +2717,50 @@ button.chip {
   opacity: 0.4;
 }
 
+.opt-columns td code {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.opt-columns td:nth-child(2) {
+  padding-right: 8px;
+}
+
+.opt-columns tr.off code {
+  color: var(--muted);
+}
+
+.opt-columns td select {
+  width: 190px;
+}
+
+.opt-columns .opt-align select {
+  width: 110px;
+}
+
+.opt-columns .opt-width input:not([type='checkbox'], [type='color']) {
+  width: 76px;
+  min-width: 0;
+}
+
+.opt-columns .opt-link {
+  width: 40%;
+}
+
+.opt-columns tr.drop-before td {
+  box-shadow: inset 0 2px var(--accent-2);
+}
+
+.opt-columns tr.drop-after td {
+  box-shadow: inset 0 -2px var(--accent-2);
+}
+
+.opt-columns-hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .drag-handle {
   display: grid;
   place-items: center;
@@ -2790,37 +2853,46 @@ button.chip {
 
 .builder {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 32px;
+}
+
+.builder > * {
+  grid-column: 1 / -1;
+}
+
+/* One part of the sentence a chart is: its name, its fields under it. */
+.builder-section {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+}
+
+.builder-section.half {
+  grid-column: auto;
+}
+
+.builder-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
 }
 
-/* One line of the sentence a chart is: its name on the left, its fields beside. */
-.builder-section {
-  display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
-  gap: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line-soft);
+.builder-section > header .studio-link {
+  font-size: 13px;
 }
 
 .builder-section h4 {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
-  line-height: 32px;
 }
-
-.builder-fields {
-  display: grid;
-  gap: 8px;
-  align-content: center;
-  min-width: 0;
-}
-
 
 @container (max-width: 520px) {
-  .builder-section {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+  .builder-section.half {
+    grid-column: 1 / -1;
   }
 }
 
@@ -2850,6 +2922,10 @@ button.chip {
 .builder-row .studio-input.short,
 .builder-more .studio-input.short {
   width: 64px;
+}
+
+.builder-row .builder-inline > select {
+  max-width: 180px;
 }
 
 .measure-row input.mono {
@@ -2950,75 +3026,51 @@ button.chip {
   transform: rotate(180deg);
 }
 
-.builder-more > .studio-check,
-.builder-more > .builder-inline {
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.viz-sql {
-  font-size: 12px;
-  line-height: 1.5;
-  resize: vertical;
-}
-
-.step-list {
+/* Every extra on a line of its own, their fields starting at one edge. */
+.builder-more-fields {
   display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 8px;
+  padding-top: 10px;
 }
 
-.step-list > li:not(.step-add) {
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent-3);
-  border-radius: var(--tile-radius);
-  background: var(--surface);
-}
-
-.step-list > li.broken {
-  border-left-color: var(--danger-ink);
-}
-
-.step-head {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 12px;
-}
-
-.step-fields {
-  display: flex;
+.builder-more-fields > .studio-check {
   flex-wrap: wrap;
-  align-items: center;
   gap: 6px;
-  margin-top: 6px;
-  font-size: 12px;
 }
 
-.step-fields .studio-input,
+.builder-more-fields > .builder-inline,
+.builder-more-fields > .builder-labelled {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.builder-more-fields > .builder-inline > select {
+  justify-self: start;
+}
+
+.builder-more-fields > .builder-add {
+  margin-left: 140px;
+}
+
+@container (max-width: 520px) {
+  .builder-more-fields > .builder-inline,
+  .builder-more-fields > .builder-labelled {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .builder-more-fields > .builder-add {
+    margin-left: 0;
+  }
+}
+
 .encoding select,
-.encoding input {
-  width: auto;
+.encoding input:not([type='checkbox']) {
+  width: 100%;
   min-width: 0;
   padding: 4px 6px;
   font-size: 12px;
-}
-
-.step-fields .short {
-  width: 90px;
-}
-
-.step-error {
-  margin: 6px 0 0;
-  color: var(--danger-ink);
-  font-size: 12px;
-}
-
-.step-add select {
-  width: auto;
 }
 
 .chip-list {
@@ -3053,26 +3105,27 @@ button.chip {
   width: auto;
 }
 
-.measures {
+.encoding {
   display: grid;
-  flex-basis: 100%;
-  gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  align-items: end;
+  gap: 10px;
 }
 
-.measure {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+.encoding .studio-field {
+  width: auto;
 }
 
-.measures > .studio-button {
-  justify-self: start;
-  min-height: 26px;
-  font-size: 12px;
+/* As tall as the fields beside it, so it sits on their middle. */
+.encoding > .studio-check {
+  min-height: 36px;
 }
 
-.encoding,
+.encoding .studio-field > span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .viz-vars {
   display: flex;
   flex-wrap: wrap;
@@ -3080,7 +3133,6 @@ button.chip {
   gap: 10px;
 }
 
-.encoding .studio-field.compact,
 .viz-vars .studio-field.compact {
   width: 150px;
 }
@@ -3113,6 +3165,8 @@ button.chip {
 }
 
 .viz-preview {
+  /* A wide table scrolls inside it rather than widening the page. */
+  min-width: 0;
   padding: 18px;
   border: var(--tile-border) solid var(--tile-border-color);
   border-radius: var(--tile-radius);
@@ -4612,72 +4666,6 @@ a.settings-card {
   justify-self: start;
 }
 
-.table-columns {
-  display: grid;
-  flex-basis: 100%;
-  min-width: 0;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.table-columns-disclosure {
-  flex-basis: 100%;
-  min-width: 0;
-}
-
-.table-columns-disclosure[open] .table-columns {
-  margin-top: 10px;
-}
-
-.table-columns legend {
-  padding: 0 4px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.table-column {
-  position: relative;
-  display: grid;
-  grid-template-columns: 24px repeat(2, minmax(0, 1fr));
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface-alt);
-}
-
-.table-columns-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.table-column > .studio-check {
-  grid-column: 2 / -1;
-  min-width: 0;
-}
-
-.table-column-field {
-  display: grid;
-  grid-column: span 1;
-  gap: 4px;
-  min-width: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.table-column .table-column-link {
-  grid-column: 2 / -1;
-}
-
-.table-column-link small {
-  line-height: 1.4;
-}
-
 .workbench-jump {
   padding: 8px 14px 0;
   font-size: 12px;
@@ -4686,44 +4674,6 @@ a.settings-card {
 .editor-card,
 .results-card {
   scroll-margin-top: 16px;
-}
-
-.table-column-field:nth-of-type(2),
-.table-column-field:nth-of-type(4) {
-  grid-column: 2;
-}
-
-.table-column.dragging {
-  opacity: 0.45;
-}
-
-.table-column.drop-before::before,
-.table-column.drop-after::after {
-  content: '';
-  position: absolute;
-  right: 4px;
-  left: 4px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--accent-2);
-}
-
-.table-column.drop-before::before {
-  top: -7px;
-}
-
-.table-column.drop-after::after {
-  bottom: -7px;
-}
-
-.table-column .drag-handle {
-  justify-self: center;
-}
-
-.table-column code {
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
 }
 
 .bundle {
@@ -5899,7 +5849,6 @@ a.settings-card {
   background: var(--hover);
   color: var(--muted);
 }
-
 
 /* Stopping a run: the button a run turns into while it goes. */
 .studio-button.cancel-run {

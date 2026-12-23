@@ -5,6 +5,7 @@ import {
   configOf,
   draftOf,
   guessEncoding,
+  openStored,
   scopesOf,
   type Draft,
   type Saved,
@@ -37,9 +38,9 @@ describe('draftOf', () => {
     assert.deepEqual(draft.builder, builder);
   });
 
-  it('opens any other chart in steps mode with defaults for the unused modes', () => {
+  it('opens any other chart as SQL, with defaults until its columns are known', () => {
     const draft = draftOf(saved({ steps: [], encoding: { x: 'day' }, options: {} }));
-    assert.equal(draft.mode, 'steps');
+    assert.equal(draft.mode, 'sql');
     assert.deepEqual(draft.builder, { measures: [{ fn: 'count', as: 'count' }] });
     assert.match(draft.sql, /^SELECT \*\nFROM \{\{result\}\}/);
     assert.deepEqual(draft.encoding, { x: 'day' });
@@ -51,7 +52,7 @@ describe('configOf', () => {
     id: null,
     title: 'T',
     type: 'bar',
-    mode: 'steps',
+    mode: 'sql',
     builder: { measures: [{ fn: 'count', as: 'count' }] },
     steps: [{ op: 'limit', n: 5 }],
     sql: 'SELECT 1',
@@ -75,13 +76,6 @@ describe('configOf', () => {
     assert.equal(config.builder, undefined);
   });
 
-  it('keeps the steps and the encoding in steps mode', () => {
-    const config = configOf(draft);
-    assert.deepEqual(config.steps, draft.steps);
-    assert.deepEqual(config.encoding, draft.encoding);
-    assert.equal(config.sql, undefined);
-    assert.equal(config.builder, undefined);
-  });
 });
 
 describe('scopesOf', () => {
@@ -151,5 +145,87 @@ describe('guessEncoding', () => {
       x: undefined,
       value: undefined,
     });
+  });
+});
+
+describe('a chart saved as steps', () => {
+  const columns = [
+    { name: 'day', type: 'date' },
+    { name: 'client', type: 'text' },
+    { name: 'amount', type: 'numeric' },
+  ];
+  const newest: Saved['config'] = {
+    steps: [
+      { op: 'range', column: 'day', var: 'range', anchor: 'now' },
+      { op: 'sort', by: [{ column: 'day', desc: true }] },
+      { op: 'limit', n: 1 },
+    ],
+    encoding: { y: ['amount'] },
+    options: {},
+  };
+
+  it('is shown as SQL and keeps its steps until that changes', () => {
+    const draft = openStored(draftOf(saved(newest)), columns);
+    assert.equal(draft.mode, 'sql');
+    assert.deepEqual(draft.steps, newest.steps.slice(0, 1));
+    assert.match(draft.sql, /ORDER BY day DESC NULLS LAST\nLIMIT 1$/);
+    assert.deepEqual(configOf(draft), newest);
+    assert.deepEqual(configOf({ ...draft, options: { legend: true } }), {
+      ...newest,
+      options: { legend: true },
+    });
+    assert.deepEqual(configOf({ ...draft, sql: 'SELECT 1' }), {
+      ...newest,
+      steps: draft.steps,
+      sql: 'SELECT 1',
+    });
+    const cleared = configOf({ ...draft, steps: [] });
+    assert.deepEqual(cleared.steps, []);
+    assert.equal(cleared.sql, draft.sql);
+  });
+
+  it('is not converted again over an edit', () => {
+    const draft = openStored(draftOf(saved(newest)), columns);
+    const edited = { ...draft, sql: 'SELECT 1' };
+    assert.equal(openStored(edited, columns), edited);
+    const early = draftOf(saved(newest));
+    assert.equal(openStored(early, []), early);
+  });
+
+  it('opens in the simple form when that says the same', () => {
+    const draft = openStored(
+      draftOf({
+        ...saved({
+          steps: [{ op: 'aggregate', groupBy: [], measures: [{ fn: 'sum', columns: ['amount'], as: 'total' }] }],
+          encoding: { y: ['total'] },
+          options: {},
+        }),
+        type: 'number',
+      }),
+      columns,
+    );
+    assert.equal(draft.mode, 'builder');
+    assert.equal(draft.stored, undefined);
+    assert.equal(draft.builder.measures?.[0].as, 'total');
+  });
+
+  it('brings steps before saved SQL into that SQL', () => {
+    const config = { ...newest, sql: 'SELECT max(amount) AS m FROM {{result}}' };
+    const draft = openStored(draftOf(saved(config)), columns);
+    assert.match(draft.sql, /FROM \(\s+SELECT/);
+    assert.deepEqual(configOf(draft), config);
+  });
+
+  it('keeps drawing as saved when no SQL says the same', () => {
+    const config: Saved['config'] = {
+      ...newest,
+      steps: [
+        { op: 'limit', n: 5 },
+        { op: 'range', column: 'day', var: 'range' },
+      ],
+    };
+    const draft = openStored(draftOf(saved(config)), columns);
+    assert.ok(draft.stored?.problem);
+    assert.deepEqual(configOf(draft), config);
   });
 });

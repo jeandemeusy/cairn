@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { GripVertical } from 'lucide-react';
 
 import {
-  FORMATS,
   type AxisOptions,
   type Format,
   type Options,
@@ -14,6 +13,7 @@ import {
 
 import type { DrawnSeries } from '../../viz/series';
 import { usePalette } from '../../style';
+import { FormatOptions, TEMPORAL } from './columns';
 import {
   CARTESIAN,
   stackingOf,
@@ -28,15 +28,6 @@ import {
  * how it is displayed, its axes and its series. A tab a chart type has no use
  * for is left out. Everything but the data form edits `options` only.
  */
-
-const FORMAT_LABELS: Record<Format, string> = {
-  number: '1,234',
-  compact: '1.2K',
-  decimal: '1,234.56',
-  percent: '12.3%',
-  gigabytes: '1.2 GB',
-  token: '÷ 10¹⁸ (token)',
-};
 
 type Set = (patch: Partial<Options>) => void;
 
@@ -138,10 +129,13 @@ function Text({
 
 function FormatSelect({
   value,
+  type,
   fallback,
   onChange,
 }: {
   value: Format | undefined;
+  /** The column's type; numbers when left out. */
+  type?: string;
   fallback: string;
   onChange: (value: Format | undefined) => void;
 }) {
@@ -153,11 +147,7 @@ function FormatSelect({
       }
     >
       <option value="">{fallback}</option>
-      {FORMATS.map((format) => (
-        <option key={format} value={format}>
-          {FORMAT_LABELS[format]}
-        </option>
-      ))}
+      <FormatOptions type={type} value={value} />
     </select>
   );
 }
@@ -391,7 +381,15 @@ const number = (text: string) =>
     : Number(text);
 
 /** The category axis. */
-function XAxisGroup({ options, set }: { options: Options; set: Set }) {
+function XAxisGroup({
+  x,
+  options,
+  set,
+}: {
+  x: { name: string; type: string } | undefined;
+  options: Options;
+  set: Set;
+}) {
   const axis = options.xAxis;
   const patch = (value: Partial<AxisOptions>) =>
     set({ xAxis: axisPatch(axis, value) });
@@ -404,6 +402,23 @@ function XAxisGroup({ options, set }: { options: Options; set: Set }) {
           onCommit={(title) => patch({ title: title || undefined })}
         />
       </Row>
+      {x && TEMPORAL.includes(x.type) && (
+        <Row label="Time format">
+          <FormatSelect
+            type={x.type}
+            value={options.formats?.[x.name]}
+            fallback="Automatic"
+            onChange={(format) => {
+              const formats = { ...options.formats };
+              if (format) formats[x.name] = format;
+              else delete formats[x.name];
+              set({
+                formats: Object.keys(formats).length ? formats : undefined,
+              });
+            }}
+          />
+        </Row>
+      )}
       <Check
         label="Space points to scale"
         checked={Boolean(axis?.linear)}
@@ -831,6 +846,7 @@ function SeriesTable({
 
 const TAB_LABELS: Record<Tab, string> = {
   data: 'Data',
+  columns: 'Columns',
   display: 'Display',
   axes: 'Axes',
   series: 'Series',
@@ -843,17 +859,26 @@ export function OptionTabs({
   series,
   set,
   data,
+  columns,
+  editor,
+  x,
 }: {
   type: VisualizationType;
   options: Options;
   series: DrawnSeries[];
   set: Set;
   data: React.ReactNode;
+  /** A table's columns; without them the tab is left out. */
+  columns?: React.ReactNode;
+  /** The choice of editor for the data, beside the tabs while it is open. */
+  editor: React.ReactNode;
+  /** The column across, when the chart has one. */
+  x: { name: string; type: string } | undefined;
 }) {
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<Tab>('data');
-  const tabs = tabsOf(type);
+  const tabs = tabsOf(type).filter((name) => name !== 'columns' || columns);
   // Another chart type may not have the tab: the choice is kept for when one does.
   const tab = tabs.includes(picked) ? picked : 'data';
   const go = (to: number) => {
@@ -863,35 +888,38 @@ export function OptionTabs({
   };
   return (
     <section className="opt-panel" aria-label="Chart settings">
-      <div
-        ref={list}
-        className="result-tabs opt-tabs"
-        role="tablist"
-        aria-label="Chart settings"
-      >
-        {tabs.map((name, at) => (
-          <button
-            key={name}
-            type="button"
-            role="tab"
-            id={`${id}-${name}`}
-            aria-selected={tab === name}
-            aria-controls={`${id}-panel-${name}`}
-            tabIndex={tab === name ? 0 : -1}
-            onClick={() => setPicked(name)}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowRight') go(at + 1);
-              else if (event.key === 'ArrowLeft') go(at - 1);
-              else return;
-              event.preventDefault();
-            }}
-          >
-            {TAB_LABELS[name]}
-            {name === 'series' && series.length > 0 && (
-              <small>{series.length}</small>
-            )}
-          </button>
-        ))}
+      <div className="opt-bar">
+        <div
+          ref={list}
+          className="result-tabs opt-tabs"
+          role="tablist"
+          aria-label="Chart settings"
+        >
+          {tabs.map((name, at) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              id={`${id}-${name}`}
+              aria-selected={tab === name}
+              aria-controls={`${id}-panel-${name}`}
+              tabIndex={tab === name ? 0 : -1}
+              onClick={() => setPicked(name)}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowRight') go(at + 1);
+                else if (event.key === 'ArrowLeft') go(at - 1);
+                else return;
+                event.preventDefault();
+              }}
+            >
+              {TAB_LABELS[name]}
+              {name === 'series' && series.length > 0 && (
+                <small>{series.length}</small>
+              )}
+            </button>
+          ))}
+        </div>
+        {tab === 'data' && editor}
       </div>
       {tabs.map((name) => (
         <div
@@ -905,7 +933,9 @@ export function OptionTabs({
           {/* The data form stays in place: it holds what is open in it. */}
           {name === 'data' ? (
             data
-          ) : tab !== name ? null : name === 'display' ? (
+          ) : tab !== name ? null : name === 'columns' ? (
+            columns
+          ) : name === 'display' ? (
             <DisplayPanel
               type={type}
               options={options}
@@ -914,7 +944,7 @@ export function OptionTabs({
             />
           ) : name === 'axes' ? (
             <>
-              <XAxisGroup options={options} set={set} />
+              <XAxisGroup x={x} options={options} set={set} />
               <YAxisGroup side="left" options={options} set={set} />
               {series.some((entry) => entry.axis === 'right') && (
                 <YAxisGroup side="right" options={options} set={set} />

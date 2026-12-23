@@ -1,6 +1,7 @@
+import type { Column } from './columns';
 import type { Encoding, Options, VisualizationType } from '@/lib/viz/config';
 
-export type Column = { name: string; type: string };
+export { index, type Column } from './columns';
 
 export type VisualizationProps = {
   type: VisualizationType;
@@ -16,10 +17,6 @@ export type VisualizationProps = {
   /** Clicked row, for click-through; undefined when the chart is not linked. */
   onSelect?: (row: Record<string, unknown>) => void;
 };
-
-export function index(columns: Column[], name: string | undefined): number {
-  return name ? columns.findIndex((column) => column.name === name) : -1;
-}
 
 export function Missing({
   message,

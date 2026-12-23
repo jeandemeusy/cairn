@@ -12,7 +12,7 @@ describe('chart settings tabs', () => {
   it('offers only the tabs a chart type has a use for', () => {
     assert.deepEqual(tabsOf('bar'), ['data', 'display', 'axes', 'series']);
     assert.deepEqual(tabsOf('pie'), ['data', 'display', 'series']);
-    assert.deepEqual(tabsOf('table'), ['data', 'display']);
+    assert.deepEqual(tabsOf('table'), ['data', 'columns', 'display']);
     assert.deepEqual(tabsOf('heatmap'), ['data']);
     for (const type of VISUALIZATION_TYPES)
       assert.equal(tabsOf(type)[0], 'data');

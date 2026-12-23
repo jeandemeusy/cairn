@@ -13,7 +13,7 @@ import {
   type Dimension,
   type Unit,
 } from '@/lib/viz/builder';
-import { FORMATS, type Format, type VisualizationType } from '@/lib/viz/config';
+import type { Format, VisualizationType } from '@/lib/viz/config';
 import type { ValueRef } from '@/lib/viz/transform';
 import { asText } from '@/lib/viz/text';
 
@@ -22,10 +22,11 @@ import { measureName } from './chart-templates';
 import {
   ColumnList,
   ColumnSelect,
+  FormatOptions,
   NUMERIC,
   TEMPORAL,
   type ScopeColumn,
-} from './step-editor';
+} from './columns';
 
 /**
  * The simple chart editor: a chart as a sentence — show this, over that,
@@ -67,37 +68,36 @@ const OPERATORS: Array<{ value: BuilderFilter['operator']; label: string }> = [
   { value: 'not_null', label: 'is not empty' },
 ];
 
-const FORMAT_LABELS: Record<Format, string> = {
-  number: '1,234',
-  compact: '1.2K',
-  decimal: '1.23',
-  percent: '12%',
-  gigabytes: 'GB / MB',
-  token: '÷ 10¹⁸ (token)',
-};
-
 const isTime = (column: ScopeColumn | undefined) =>
   Boolean(column && TEMPORAL.includes(column.type));
 
 const isNumber = (column: ScopeColumn | undefined) =>
   Boolean(column && NUMERIC.includes(column.type));
 
-function Section({
+/** One part of the form: its name, then its fields under it. */
+export function Section({
   title,
   hint,
+  action,
+  half,
   children,
 }: {
   title: string;
   hint?: string;
+  /** A button at the end of the title's line. */
+  action?: React.ReactNode;
+  /** Short enough to sit beside another. */
+  half?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <section className="builder-section">
-      <h4>{title}</h4>
-      <div className="builder-fields">
-        {children}
-        {hint && <p className="builder-note">{hint}</p>}
-      </div>
+    <section className={`builder-section${half ? ' half' : ''}`}>
+      <header>
+        <h4>{title}</h4>
+        {action}
+      </header>
+      {children}
+      {hint && <p className="builder-note">{hint}</p>}
     </section>
   );
 }
@@ -158,6 +158,11 @@ function MeasureRow({
     onChange(next);
   };
   const numbers = (column: ScopeColumn) => NUMERIC.includes(column.type);
+  // The smallest or largest of a time is a time; any other measure, a number.
+  const measured =
+    measure.fn === 'min' || measure.fn === 'max'
+      ? columns.find((column) => column.name === measure.columns?.[0])?.type
+      : undefined;
   return (
     <div className="builder-row measure-row">
       <select
@@ -241,11 +246,7 @@ function MeasureRow({
           }
         >
           <option value="">as is</option>
-          {FORMATS.map((format) => (
-            <option key={format} value={format}>
-              {FORMAT_LABELS[format]}
-            </option>
-          ))}
+          <FormatOptions type={measured} value={measure.format} />
         </select>
       </label>
       {onRemove && (
@@ -260,15 +261,26 @@ function DimensionRow({
   columns,
   label,
   allowNone,
+  formats,
   onChange,
 }: {
   dimension: Dimension | undefined;
   columns: ScopeColumn[];
   label: string;
   allowNone?: boolean;
+  /** Whether a time's format is chosen here, as for a table. */
+  formats?: boolean;
   onChange: (dimension: Dimension | undefined) => void;
 }) {
   const column = columns.find((entry) => entry.name === dimension?.column);
+  // Hours of the day and days of the week are numbers, not times.
+  const shownType = !isTime(column)
+    ? undefined
+    : !dimension?.unit || dimension.unit === 'hour'
+      ? column?.type
+      : dimension.unit === 'hour_of_day' || dimension.unit === 'day_of_week'
+        ? undefined
+        : 'date';
   const units: Array<Unit | ''> =
     column?.type === 'date'
       ? ['', 'auto', 'week', 'month', 'day_of_week']
@@ -309,6 +321,26 @@ function DimensionRow({
                 {unit ? UNIT_LABELS[unit] : 'Day (as stored)'}
               </option>
             ))}
+          </select>
+        </label>
+      )}
+      {formats && dimension && shownType && (
+        <label className="builder-inline">
+          <span>shown</span>
+          <select
+            className="studio-input"
+            aria-label={`${label} format`}
+            value={dimension.format ?? ''}
+            onChange={(event) => {
+              const next = { ...dimension };
+              if (event.target.value)
+                next.format = event.target.value as Format;
+              else delete next.format;
+              onChange(next);
+            }}
+          >
+            <option value="">as is</option>
+            <FormatOptions type={shownType} value={dimension.format} />
           </select>
         </label>
       )}
@@ -541,10 +573,12 @@ function FilterRow({
 function WindowField({
   window,
   columns,
+  since,
   onChange,
 }: {
   window: Builder['window'];
   columns: ScopeColumn[];
+  since: boolean;
   onChange: (window: Builder['window']) => void;
 }) {
   const source = !window ? 'all' : window.fixed ? 'fixed' : 'range';
@@ -584,7 +618,7 @@ function WindowField({
       >
         <option value="range">The dashboard&rsquo;s range</option>
         <option value="fixed">A fixed window</option>
-        <option value="all">Everything</option>
+        <option value="all">All rows</option>
       </select>
       {window && window.fixed !== undefined && (
         <input
@@ -638,7 +672,7 @@ function WindowField({
                 }
               />
             </span>
-          ) : (
+          ) : since ? (
             <label className="builder-inline">
               <span>from</span>
               <input
@@ -651,10 +685,80 @@ function WindowField({
                 }
               />
             </label>
-          )}
+          ) : null}
         </>
       )}
     </div>
+  );
+}
+
+/** Which stored rows a chart reads: a window and filters. */
+export function RowsFields({
+  filters,
+  window,
+  columns,
+  slug,
+  network,
+  since = true,
+  onChange,
+}: {
+  filters: BuilderFilter[];
+  window: Builder['window'];
+  columns: ScopeColumn[];
+  slug: string;
+  network: string;
+  /** Whether the window can also start no earlier than a date. */
+  since?: boolean;
+  onChange: (patch: Pick<Builder, 'filters' | 'window'>) => void;
+}) {
+  return (
+    <Section title="Rows">
+      <WindowField
+        window={window}
+        columns={columns}
+        since={since}
+        onChange={(next) => onChange({ window: next })}
+      />
+      {filters.map((filter, at) => (
+        <FilterRow
+          key={at}
+          filter={filter}
+          columns={columns}
+          slug={slug}
+          network={network}
+          onChange={(next) =>
+            onChange({
+              filters: filters.map((entry, i) => (i === at ? next : entry)),
+            })
+          }
+          onRemove={() =>
+            onChange({ filters: filters.filter((_, i) => i !== at) })
+          }
+        />
+      ))}
+      <AddButton
+        onClick={() =>
+          onChange({
+            filters: [
+              ...filters,
+              {
+                column:
+                  columns.find(
+                    (column) =>
+                      column.type === 'text' && column.name !== 'network',
+                  )?.name ??
+                  columns[0]?.name ??
+                  '',
+                operator: '=',
+                value: { literal: '' },
+              },
+            ],
+          })
+        }
+      >
+        {filters.length ? 'And where…' : 'Only rows where…'}
+      </AddButton>
+    </Section>
   );
 }
 
@@ -763,6 +867,7 @@ export function BuilderForm({
 
       {type !== 'number' && type !== 'table' && type !== 'cohort' && (
         <Section
+          half={shape.split}
           title={type === 'share' || type === 'pie' ? 'Split into' : 'Over'}
         >
           {(GROUP_TITLES[type] ?? ['Group']).map((label, at) =>
@@ -800,6 +905,7 @@ export function BuilderForm({
                 dimension={dimension}
                 columns={columns}
                 label={`Group ${at + 1}`}
+                formats
                 onChange={(next) => setGroup(at, next)}
               />
               <RemoveButton
@@ -827,6 +933,7 @@ export function BuilderForm({
 
       {shape.split && (
         <Section
+          half
           title="Split into series"
           hint="Optional: one line or colour per value."
         >
@@ -899,252 +1006,220 @@ export function BuilderForm({
         </Section>
       )}
 
-      <Section title="Rows">
-        <div className="builder-labelled">
-          <span>Within</span>
-          <WindowField
-            window={builder.window}
-            columns={columns}
-            onChange={(window) => set({ window })}
-          />
-        </div>
-        {filters.map((filter, at) => (
-          <div className="builder-labelled" key={at}>
-            <span>{at === 0 ? 'Where' : 'and'}</span>
-            <FilterRow
-              filter={filter}
-              columns={columns}
-              slug={slug}
-              network={network}
-              onChange={(next) =>
-                set({
-                  filters: filters.map((entry, i) => (i === at ? next : entry)),
-                })
-              }
-              onRemove={() =>
-                set({ filters: filters.filter((_, i) => i !== at) })
-              }
-            />
-          </div>
-        ))}
-        <AddButton
-          onClick={() =>
-            set({
-              filters: [
-                ...filters,
-                {
-                  column:
-                    columns.find(
-                      (column) =>
-                        column.type === 'text' && column.name !== 'network',
-                    )?.name ??
-                    columns[0]?.name ??
-                    '',
-                  operator: '=',
-                  value: { literal: '' },
-                },
-              ],
-            })
-          }
-        >
-          Only rows where…
-        </AddButton>
-      </Section>
+      <RowsFields
+        filters={filters}
+        window={builder.window}
+        columns={columns}
+        slug={slug}
+        network={network}
+        onChange={set}
+      />
 
       <details className="builder-more" open={moreOpen}>
         <summary>
           <ChevronDown size={13} aria-hidden="true" /> More
         </summary>
-        {plotsTime && !raw && (
-          <label className="studio-check">
-            <input
-              type="checkbox"
-              checked={Boolean(builder.rolling)}
-              onChange={(event) =>
-                set({ rolling: event.target.checked ? 30 : undefined })
-              }
-            />
-            Each point counts its trailing
-            <input
-              className="studio-input short"
-              type="number"
-              min={1}
-              max={3650}
-              aria-label="Trailing days"
-              disabled={!builder.rolling}
-              value={builder.rolling ?? 30}
-              onChange={(event) =>
-                set({ rolling: Number(event.target.value) || undefined })
-              }
-            />
-            days
-          </label>
-        )}
-        {!raw && groups.length > 0 && type !== 'heatmap' && (
-          <label className="studio-check">
-            <input
-              type="checkbox"
-              checked={Boolean(builder.top)}
-              onChange={(event) =>
-                set({ top: event.target.checked ? { n: 10 } : undefined })
-              }
-            />
-            Only the top
-            <input
-              className="studio-input short"
-              type="number"
-              min={1}
-              max={500}
-              aria-label="How many to keep"
-              disabled={!builder.top}
-              value={builder.top?.n ?? 10}
-              onChange={(event) =>
-                set({
-                  top: { ...builder.top, n: Number(event.target.value) || 10 },
-                })
-              }
-            />
-            {dimensionName(groups[0])}, the rest as &ldquo;Others&rdquo;
-          </label>
-        )}
-        {!raw && measures.length > 0 && type !== 'number' && (
-          <label className="builder-inline">
-            <span>As a share of the total</span>
-            <select
-              className="studio-input"
-              aria-label="Show as a share"
-              value={builder.share?.of ?? ''}
-              onChange={(event) =>
-                set({
-                  share: event.target.value
-                    ? { of: event.target.value }
-                    : undefined,
-                })
-              }
-            >
-              <option value="">no</option>
-              {names.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {type === 'table' && !raw && (
-          <label className="builder-inline">
-            <span>Number the rows by</span>
-            <select
-              className="studio-input"
-              aria-label="Rank by"
-              value={builder.rank?.by ?? ''}
-              onChange={(event) =>
-                set({
-                  rank: event.target.value
-                    ? { by: event.target.value }
-                    : undefined,
-                })
-              }
-            >
-              <option value="">no ranking</option>
-              {names.map((name) => (
-                <option key={name} value={name}>
-                  {name}, largest first
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!raw &&
-          having.map((filter, at) => (
-            <div className="builder-labelled" key={at}>
-              <span>Keep groups where</span>
-              <FilterRow
-                filter={filter}
-                columns={measureColumns.length ? measureColumns : output}
-                slug={slug}
-                network={network}
-                onChange={(next) =>
-                  set({
-                    having: having.map((entry, i) => (i === at ? next : entry)),
-                  })
-                }
-                onRemove={() =>
-                  set({ having: having.filter((_, i) => i !== at) })
+        <div className="builder-more-fields">
+          {plotsTime && !raw && (
+            <label className="studio-check">
+              <input
+                type="checkbox"
+                checked={Boolean(builder.rolling)}
+                onChange={(event) =>
+                  set({ rolling: event.target.checked ? 30 : undefined })
                 }
               />
-            </div>
-          ))}
-        {!raw && measures.length > 0 && (
-          <AddButton
-            onClick={() =>
-              set({
-                having: [
-                  ...having,
-                  { column: names[0], operator: '>', value: { literal: '0' } },
-                ],
-              })
-            }
-          >
-            Only groups where a measure…
-          </AddButton>
-        )}
-        <div className="builder-labelled">
-          <span>Order</span>
-          <div className="builder-row">
-            <ColumnSelect
-              label="Sort by"
-              value={builder.sort?.[0]?.column}
-              scope={output.length ? output : columns}
-              allowNone
-              onChange={(column) =>
-                set({
-                  sort: column
-                    ? [{ column, desc: builder.sort?.[0]?.desc ?? true }]
-                    : undefined,
-                })
-              }
-            />
-            {builder.sort?.[0] ? (
-              <select
-                className="studio-input"
-                aria-label="Direction"
-                value={builder.sort[0].desc ? 'desc' : 'asc'}
-                onChange={(event) =>
-                  builder.sort &&
-                  set({
-                    sort: [
-                      {
-                        ...builder.sort[0],
-                        desc: event.target.value === 'desc',
-                      },
-                      ...builder.sort.slice(1),
-                    ],
-                  })
-                }
-              >
-                <option value="desc">largest / newest first</option>
-                <option value="asc">smallest / oldest first</option>
-              </select>
-            ) : (
-              <span className="studio-muted">automatic</span>
-            )}
-            <label className="builder-inline">
-              <span>at most</span>
+              Each point counts its trailing
               <input
                 className="studio-input short"
                 type="number"
                 min={1}
-                max={50000}
-                placeholder="all"
-                aria-label="Row limit"
-                value={builder.limit ?? ''}
+                max={3650}
+                aria-label="Trailing days"
+                disabled={!builder.rolling}
+                value={builder.rolling ?? 30}
                 onChange={(event) =>
-                  set({ limit: Number(event.target.value) || undefined })
+                  set({ rolling: Number(event.target.value) || undefined })
                 }
               />
-              <span>rows</span>
+              days
             </label>
+          )}
+          {!raw && groups.length > 0 && type !== 'heatmap' && (
+            <label className="studio-check">
+              <input
+                type="checkbox"
+                checked={Boolean(builder.top)}
+                onChange={(event) =>
+                  set({ top: event.target.checked ? { n: 10 } : undefined })
+                }
+              />
+              Only the top
+              <input
+                className="studio-input short"
+                type="number"
+                min={1}
+                max={500}
+                aria-label="How many to keep"
+                disabled={!builder.top}
+                value={builder.top?.n ?? 10}
+                onChange={(event) =>
+                  set({
+                    top: {
+                      ...builder.top,
+                      n: Number(event.target.value) || 10,
+                    },
+                  })
+                }
+              />
+              {dimensionName(groups[0])}, the rest as &ldquo;Others&rdquo;
+            </label>
+          )}
+          {!raw && measures.length > 0 && type !== 'number' && (
+            <label className="builder-inline">
+              <span>As a share of the total</span>
+              <select
+                className="studio-input"
+                aria-label="Show as a share"
+                value={builder.share?.of ?? ''}
+                onChange={(event) =>
+                  set({
+                    share: event.target.value
+                      ? { of: event.target.value }
+                      : undefined,
+                  })
+                }
+              >
+                <option value="">no</option>
+                {names.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {type === 'table' && !raw && (
+            <label className="builder-inline">
+              <span>Number the rows by</span>
+              <select
+                className="studio-input"
+                aria-label="Rank by"
+                value={builder.rank?.by ?? ''}
+                onChange={(event) =>
+                  set({
+                    rank: event.target.value
+                      ? { by: event.target.value }
+                      : undefined,
+                  })
+                }
+              >
+                <option value="">no ranking</option>
+                {names.map((name) => (
+                  <option key={name} value={name}>
+                    {name}, largest first
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!raw &&
+            having.map((filter, at) => (
+              <div className="builder-labelled" key={at}>
+                <span>Keep groups where</span>
+                <FilterRow
+                  filter={filter}
+                  columns={measureColumns.length ? measureColumns : output}
+                  slug={slug}
+                  network={network}
+                  onChange={(next) =>
+                    set({
+                      having: having.map((entry, i) =>
+                        i === at ? next : entry,
+                      ),
+                    })
+                  }
+                  onRemove={() =>
+                    set({ having: having.filter((_, i) => i !== at) })
+                  }
+                />
+              </div>
+            ))}
+          {!raw && measures.length > 0 && (
+            <AddButton
+              onClick={() =>
+                set({
+                  having: [
+                    ...having,
+                    {
+                      column: names[0],
+                      operator: '>',
+                      value: { literal: '0' },
+                    },
+                  ],
+                })
+              }
+            >
+              Only groups where a measure…
+            </AddButton>
+          )}
+          <div className="builder-labelled">
+            <span>Order</span>
+            <div className="builder-row">
+              <ColumnSelect
+                label="Sort by"
+                value={builder.sort?.[0]?.column}
+                scope={output.length ? output : columns}
+                allowNone
+                onChange={(column) =>
+                  set({
+                    sort: column
+                      ? [{ column, desc: builder.sort?.[0]?.desc ?? true }]
+                      : undefined,
+                  })
+                }
+              />
+              {builder.sort?.[0] ? (
+                <select
+                  className="studio-input"
+                  aria-label="Direction"
+                  value={builder.sort[0].desc ? 'desc' : 'asc'}
+                  onChange={(event) =>
+                    builder.sort &&
+                    set({
+                      sort: [
+                        {
+                          ...builder.sort[0],
+                          desc: event.target.value === 'desc',
+                        },
+                        ...builder.sort.slice(1),
+                      ],
+                    })
+                  }
+                >
+                  <option value="desc">largest / newest first</option>
+                  <option value="asc">smallest / oldest first</option>
+                </select>
+              ) : (
+                <span className="studio-muted">automatic</span>
+              )}
+              <label className="builder-inline">
+                <span>at most</span>
+                <input
+                  className="studio-input short"
+                  type="number"
+                  min={1}
+                  max={50000}
+                  placeholder="all"
+                  aria-label="Row limit"
+                  value={builder.limit ?? ''}
+                  onChange={(event) =>
+                    set({ limit: Number(event.target.value) || undefined })
+                  }
+                />
+                <span>rows</span>
+              </label>
+            </div>
           </div>
         </div>
       </details>
