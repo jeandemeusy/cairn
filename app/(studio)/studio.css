@@ -968,46 +968,18 @@ textarea.studio-input {
   color: var(--warn-ink);
 }
 
-/* Workbench layout: the schema on the left, the query in the middle, what
-   it is and what uses it on the right. Either side folds away. */
+/* Workbench layout: the schema on the left, which folds away, and the query.
+   What it is and what uses it opens over the page (.workbench-about). */
 
 .workbench {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) 250px;
+  grid-template-columns: 200px minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
 
 .workbench.no-schema {
-  grid-template-columns: minmax(0, 1fr) 270px;
-}
-
-.workbench.no-about {
-  grid-template-columns: 200px minmax(0, 1fr);
-}
-
-.workbench.no-schema.no-about {
   grid-template-columns: minmax(0, 1fr);
-}
-
-@media (width <= 1320px) {
-  .workbench {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-
-  .workbench.no-schema {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .workbench-about {
-    position: static !important;
-    grid-column: 2;
-    max-height: none !important;
-  }
-
-  .workbench.no-schema .workbench-about {
-    grid-column: 1;
-  }
 }
 
 .workbench-side {
@@ -1594,20 +1566,27 @@ button.chip {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
 }
 
-/* The right-hand panel: what the query is and what depends on it. */
+/* What the query is and what depends on it: a popover, placed by its button. */
 .workbench-about {
-  position: sticky;
-  top: 16px;
-  display: grid;
-  gap: 4px;
-  max-height: calc(100vh - 32px);
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: min(300px, calc(100vw - 24px));
+  max-height: calc(100vh - 140px);
+  margin: 0;
   overflow: auto;
   padding: 16px 18px;
   border: var(--tile-border) solid var(--tile-border-color);
   border-radius: var(--tile-radius);
   background: var(--surface);
-  box-shadow: var(--tile-shadow);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
   font-size: 13px;
+}
+
+.workbench-about:popover-open {
+  display: grid;
+  gap: 4px;
 }
 
 .workbench-about > h2,
@@ -2269,13 +2248,8 @@ button.chip {
 
 @media (width <= 980px) {
   .workbench,
-  .workbench.no-schema,
-  .workbench.no-about {
+  .workbench.no-schema {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .workbench-about {
-    grid-column: 1;
   }
 
   .workbench-side {
@@ -3129,6 +3103,13 @@ button.chip {
 .viz-vars .network-switch button {
   flex: none;
   white-space: nowrap;
+}
+
+/* Here each choice is a box that casts a shadow and moves on hover, which a
+   scrolling row would cut off: they wrap instead. */
+[data-style='neubrutal'] .viz-vars .network-switch {
+  flex-wrap: wrap;
+  overflow: visible;
 }
 
 .viz-preview {
@@ -4854,7 +4835,6 @@ a.settings-card {
 
 [data-style='neubrutal'] .chip,
 [data-style='neubrutal'] .segmented,
-[data-style='neubrutal'] .segmented button,
 [data-style='neubrutal'] .result-tabs button,
 [data-style='neubrutal'] .card-tools .tool {
   border-radius: var(--radius-control);
@@ -7841,9 +7821,33 @@ a.settings-card {
 
 /* Segments, tabs and chips: the selected one is inverted, the hovered one yellow. */
 [data-style='neubrutal'] .segmented {
+  --inner: calc(var(--radius-control) - var(--control-border));
+
   padding: 0;
   border: var(--control-border) solid var(--ink);
   background: var(--surface);
+}
+
+/* The segments fill the frame, ruled apart: only its own corners are round.
+   Not by clipping, as a fieldset clips to its outer radius, not its inner one. */
+[data-style='neubrutal'] .segmented button {
+  border-radius: 0;
+}
+
+[data-style='neubrutal'] .segmented button:first-of-type {
+  border-radius: var(--inner) 0 0 var(--inner);
+}
+
+[data-style='neubrutal'] .segmented button:last-of-type {
+  border-radius: 0 var(--inner) var(--inner) 0;
+}
+
+[data-style='neubrutal'] .segmented button + button {
+  border-left: var(--control-border) solid var(--ink);
+}
+
+[data-style='neubrutal'] .segmented button:focus-visible {
+  outline-offset: -4px;
 }
 
 [data-style='neubrutal'] .segmented button,

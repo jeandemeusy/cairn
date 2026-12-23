@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanelRight, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import {
   api,
   ApiError,
@@ -19,7 +19,7 @@ import {
 } from '../api';
 import { SlowAdvice } from './slow-advice';
 import { useSession } from '../session';
-import { setPreference, usePreference } from '../preference';
+import { usePreference } from '../preference';
 import { VisualizationsPanel, type Saved } from './visualizations-panel';
 import {
   SqlEditor,
@@ -137,7 +137,6 @@ export function Workbench({
   const [dashboards, setDashboards] = useState<ChartHost[]>([]);
   const schemaOpen = usePreference('cairn.workbench.schema', false);
   const wrapLines = usePreference('cairn.workbench.wrap', false);
-  const aboutOpen = usePreference('cairn.workbench.about', true);
   const [schemaResult, setSchemaResult] = useState<{
     network: string;
     tables: SchemaTable[];
@@ -790,7 +789,6 @@ export function Workbench({
         'studio-page workbench',
         editor ? '' : 'reader',
         editor && schemaOpen ? '' : 'no-schema',
-        aboutOpen && !creating ? '' : 'no-about',
       ].join(' ')}
     >
       {editor && schemaOpen && (
@@ -900,18 +898,22 @@ export function Workbench({
               </>
             )}
             {!creating && (
-              <button
-                type="button"
-                className="studio-icon-button"
-                aria-pressed={aboutOpen}
-                title={aboutOpen ? 'Hide the details' : 'Show the details'}
-                aria-label="About this query"
-                onClick={() =>
-                  setPreference('cairn.workbench.about', !aboutOpen)
-                }
-              >
-                <PanelRight size={15} aria-hidden="true" />
-              </button>
+              <AboutPanel
+                draft={draft}
+                readOnly={readOnly}
+                editor={editor}
+                onUpdate={updateAbout}
+                sources={networks}
+                tables={tables}
+                usedFragments={usedFragments}
+                dependents={isFragment ? dependents : null}
+                dashboards={hasStored ? dashboards : null}
+                versions={versions}
+                onOpenVersion={(version) => {
+                  setTab('versions');
+                  setSelectedVersion(version);
+                }}
+              />
             )}
             {editor && !creating && !query?.archivedAt && (
               <MoreMenu
@@ -1218,25 +1220,6 @@ export function Workbench({
           />
         )}
       </section>
-
-      {aboutOpen && !creating && (
-        <AboutPanel
-          draft={draft}
-          readOnly={readOnly}
-          editor={editor}
-          onUpdate={updateAbout}
-          sources={networks}
-          tables={tables}
-          usedFragments={usedFragments}
-          dependents={isFragment ? dependents : null}
-          dashboards={hasStored ? dashboards : null}
-          versions={versions}
-          onOpenVersion={(version) => {
-            setTab('versions');
-            setSelectedVersion(version);
-          }}
-        />
-      )}
     </main>
   );
 }
