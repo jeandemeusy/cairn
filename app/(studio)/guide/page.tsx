@@ -386,9 +386,10 @@ export default function GuidePage() {
               way.
             </p>
             <p>
-              The panels below the chart set the legend, stacking, axes and each
-              series: its name, colour, whether it is a line, area or columns,
-              and which axis it uses. Settings are kept by series name, so they
+              The tabs below the chart set what it shows (<em>Data</em>), its
+              stacking, totals and legend (<em>Display</em>), its{' '}
+              <em>Axes</em>, and each of its <em>Series</em>: name, colour,
+              whether it is a line, area or columns, and which axis it uses. Settings are kept by series name, so they
               follow a series however the data changes.
             </p>
             <p>

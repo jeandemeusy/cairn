@@ -2428,8 +2428,7 @@ button.chip {
   gap: 10px;
 }
 
-.chart-types,
-.viz-mode {
+.chart-types {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -2440,8 +2439,7 @@ button.chip {
   background: var(--surface-alt);
 }
 
-.chart-types button,
-.viz-mode button {
+.chart-types button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2460,13 +2458,11 @@ button.chip {
     color 120ms ease;
 }
 
-.chart-types button:hover,
-.viz-mode button:hover {
+.chart-types button:hover {
   color: var(--ink);
 }
 
-.chart-types button[aria-pressed='true'],
-.viz-mode button[aria-pressed='true'] {
+.chart-types button[aria-pressed='true'] {
   background: var(--surface);
   color: var(--ink);
   box-shadow:
@@ -2474,8 +2470,7 @@ button.chip {
     0 0 0 1px var(--line);
 }
 
-[data-style='neubrutal'] .chart-types button[aria-pressed='true'],
-[data-style='neubrutal'] .viz-mode button[aria-pressed='true'] {
+[data-style='neubrutal'] .chart-types button[aria-pressed='true'] {
   box-shadow: none;
   outline: 2px solid var(--ink);
 }
@@ -2491,7 +2486,7 @@ button.chip {
   font-size: 13px;
 }
 
-/* The chart on top, full width; how it is made and drawn in panels under it. */
+/* The chart on top, full width; how it is made and drawn in a panel under it. */
 .viz-editor-body {
   container-type: inline-size;
   display: grid;
@@ -2505,123 +2500,159 @@ button.chip {
   min-width: 0;
 }
 
-.viz-options {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.opt-col {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-}
-
-.opt-series {
-  grid-column: 1 / -1;
-}
-
+/* The settings under the chart: one panel, a tab for each part of the job. */
 .opt-panel {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--tile-radius);
-  background: var(--surface-alt);
+  background: var(--surface);
   overflow: hidden;
 }
 
-.opt-panel > h4,
-.opt-panel > header {
-  margin: 0;
-  padding: 12px 16px;
-  font-size: 14px;
-  font-weight: 600;
+.opt-tabs {
+  border-bottom-color: var(--line);
+  background: var(--surface-alt);
 }
 
-.opt-panel > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.opt-tabs small {
+  color: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.opt-body {
+  padding: 16px;
+}
+
+/* Groups sit side by side while there is room, so a tab stays short. */
+.opt-display:not([hidden]),
+.opt-axes:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 20px 32px;
+  align-items: start;
+}
+
+.opt-data:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
-.opt-panel > header h4 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+.opt-row.opt-mode {
+  grid-template-columns: 104px auto 1fr;
 }
 
-.opt-panel > header div {
+.opt-data .builder > .builder-more {
+  padding: 12px 0 0;
+  border-width: 1px 0 0;
+  border-color: var(--line-soft);
+  border-radius: 0;
+}
+
+/* With both values axes there are three groups: x goes across the top. */
+.opt-axes > :first-child:nth-last-child(3) {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px 24px;
+  max-width: none;
 }
 
-.opt-panel > header .studio-link:disabled {
-  color: var(--muted);
-  border-color: transparent;
-  cursor: default;
+.opt-axes > :first-child:nth-last-child(3) h4 {
+  flex-basis: 100%;
 }
 
-.opt-data > :not(h4) {
-  margin: 0 12px 12px;
+.opt-axes > :first-child:nth-last-child(3) .opt-row {
+  flex-basis: 100%;
+  grid-template-columns: 104px minmax(0, 200px);
+}
+
+.opt-group {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.opt-group h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .opt-row {
   display: grid;
-  grid-template-columns: minmax(110px, 38%) minmax(0, 1fr);
+  grid-template-columns: 104px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  min-height: 44px;
-  margin: 0 8px;
-  padding: 6px 12px;
-  border-top: 1px solid var(--line-soft);
-  background: var(--surface);
+  min-height: 32px;
   font-size: 13px;
 }
 
-.opt-panel > h4 + .opt-row,
-.opt-panel > header + .opt-row {
-  border-top: 0;
+.opt-row > span:first-child {
+  color: var(--muted);
 }
 
-.opt-panel > .opt-row:last-child {
-  margin-bottom: 8px;
-}
-
-.opt-row input:not([type='checkbox']),
-.opt-row select {
+.opt-row input,
+.opt-row select,
+.opt-series td input:not([type='checkbox'], [type='color']),
+.opt-series td select {
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: transparent;
+  height: 32px;
+  padding: 0 8px;
+  border: var(--control-border) solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
 }
 
-.opt-row input:not([type='checkbox']):hover,
-.opt-row select:hover {
-  border-color: var(--line);
+.opt-row input:hover:not(:disabled),
+.opt-row select:hover:not(:disabled) {
+  border-color: var(--line-strong);
 }
 
-.opt-row input:not([type='checkbox']):focus,
+.opt-row :disabled {
+  color: var(--muted);
+}
+
+.opt-row input:focus,
 .opt-row select:focus {
   border-color: var(--ink);
-  background: var(--surface);
   outline: 2px solid var(--ink);
   outline-offset: 0;
 }
 
+.opt-row .segmented button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.opt-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
 .opt-check {
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  font-size: 13px;
   cursor: pointer;
 }
 
 .opt-check input,
 .opt-series td input[type='checkbox'] {
-  width: 18px;
-  height: 18px;
+  flex: none;
+  width: 16px;
+  height: 16px;
   margin: 0;
   accent-color: var(--ink);
   cursor: pointer;
@@ -2632,11 +2663,20 @@ button.chip {
   cursor: default;
 }
 
+.opt-empty {
+  margin: 0;
+}
+
+.opt-series-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
 .opt-series-scroll {
-  max-height: 420px;
-  margin: 0 8px 8px;
+  max-height: 360px;
   overflow: auto;
-  background: var(--surface);
 }
 
 .opt-series table {
@@ -2649,8 +2689,7 @@ button.chip {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 8px 8px;
   background: var(--surface);
   color: var(--muted);
   font-size: 12px;
@@ -2659,34 +2698,26 @@ button.chip {
 }
 
 .opt-series td {
-  padding: 4px 10px;
-  border-top: 1px solid var(--line-soft);
+  padding: 4px 8px;
+  font-family: var(--font-sans);
 }
 
-.opt-series td:first-child {
-  width: 28px;
+.opt-series td:nth-child(-n + 2) {
+  width: 1px;
   padding-right: 0;
 }
 
-.opt-series td input:not([type='checkbox']),
 .opt-series td select {
-  width: 100%;
-  min-width: 90px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
+  width: 120px;
 }
 
-.opt-series td input:not([type='checkbox']):hover,
-.opt-series td select:hover {
-  border-color: var(--line);
+.opt-series td input:not([type='checkbox'], [type='color']) {
+  min-width: 140px;
 }
 
-.opt-series td input:not([type='checkbox']) {
-  font-family: var(--font-mono);
+.opt-series .opt-tick {
+  width: 72px;
+  text-align: center;
 }
 
 .opt-series tr.dragging {
@@ -2703,46 +2734,42 @@ button.chip {
   cursor: grab;
 }
 
-.color-pick {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.color-pick code {
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .color-swatch {
-  width: 22px;
-  height: 22px;
+  display: block;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: max(var(--radius-control) - 2px, 0px);
   cursor: pointer;
 }
 
+/* A popover: over the page, placed by the swatch that opens it. */
 .color-pop {
-  position: absolute;
-  top: 28px;
-  left: 0;
-  z-index: 20;
-  display: grid;
-  gap: 10px;
-  width: 196px;
-  padding: 10px;
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: 220px;
+  margin: 0;
+  padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
+  color: var(--ink);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+
+.color-pop:popover-open {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
 }
 
 .color-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 6px;
+  width: 100%;
 }
 
 .color-grid button {
@@ -2762,8 +2789,14 @@ button.chip {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   font-size: 12px;
   cursor: pointer;
+}
+
+.color-custom code {
+  margin-left: auto;
+  color: var(--muted);
 }
 
 .color-custom input {
@@ -2781,46 +2814,46 @@ button.chip {
   box-shadow: none;
 }
 
-@container (max-width: 600px) {
-  .viz-options {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .builder {
   display: grid;
   gap: 12px;
 }
 
+/* One line of the sentence a chart is: its name on the left, its fields beside. */
 .builder-section {
   display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border: var(--control-border) solid var(--line);
-  border-radius: calc(var(--radius-control) + 2px);
-  background: var(--surface);
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
 }
 
 .builder-section h4 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
   margin: 0;
   font-size: 13px;
-  letter-spacing: 0.02em;
+  font-weight: 600;
+  line-height: 32px;
 }
 
-.builder-section h4 small,
-.builder-note {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0;
+.builder-fields {
+  display: grid;
+  gap: 8px;
+  align-content: center;
+  min-width: 0;
+}
+
+
+@container (max-width: 520px) {
+  .builder-section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
 }
 
 .builder-note {
   margin: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .builder-row {
@@ -7815,8 +7848,7 @@ a.settings-card {
 
 [data-style='neubrutal'] .segmented button,
 [data-style='neubrutal'] .result-tabs button,
-[data-style='neubrutal'] .chart-types button,
-[data-style='neubrutal'] .viz-mode button {
+[data-style='neubrutal'] .chart-types button {
   color: var(--ink);
   font-weight: 700;
 }
@@ -7824,7 +7856,6 @@ a.settings-card {
 [data-style='neubrutal'] .segmented button:hover,
 [data-style='neubrutal'] .result-tabs button:hover,
 [data-style='neubrutal'] .chart-types button:hover,
-[data-style='neubrutal'] .viz-mode button:hover,
 [data-style='neubrutal'] .edit-bar-button:hover,
 [data-style='neubrutal'] .tile-tool:hover,
 [data-style='neubrutal'] .studio-icon-button:hover:not(:disabled),
@@ -7836,7 +7867,6 @@ a.settings-card {
 [data-style='neubrutal'] .segmented button[aria-pressed='true'],
 [data-style='neubrutal'] .result-tabs button[aria-selected='true'],
 [data-style='neubrutal'] .chart-types button[aria-pressed='true'],
-[data-style='neubrutal'] .viz-mode button[aria-pressed='true'],
 [data-style='neubrutal'] .studio-icon-button[aria-pressed='true'],
 [data-style='neubrutal'] .tile-tool[aria-pressed='true'] {
   border-color: var(--ink);

@@ -93,11 +93,11 @@ function Section({
 }) {
   return (
     <section className="builder-section">
-      <h4>
-        {title}
-        {hint && <small>{hint}</small>}
-      </h4>
-      {children}
+      <h4>{title}</h4>
+      <div className="builder-fields">
+        {children}
+        {hint && <p className="builder-note">{hint}</p>}
+      </div>
     </section>
   );
 }

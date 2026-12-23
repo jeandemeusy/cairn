@@ -7,24 +7,24 @@ it shapes the stored rows, the server turns that into one SQL statement over
 the result table, and the chart type draws what comes out.
 
 Each chart is a tab of its query. The chart sits on top, full width, redrawn
-as you change things, with the rows behind it a click away; under it, panels
-say what it shows and how it is drawn:
+as you change things, with the rows behind it a click away; under it, one panel
+of settings, in tabs (a chart type shows the ones it has a use for):
 
-- **Result data** — what the chart shows (below);
-- **Chart options** — legend, stacking, normalize to percentage, a cumulative
-  total (below), total in the tooltip, data labels, lines drawn as steps, and *keep series colours
-  stable*: colour each series by its name rather than its position, so a category
-  keeps its colour across charts and as others come and go;
-- **X-axis options** — a title, reversed order, and a range selector under the
-  chart to zoom into part of it;
-- **Y-axis options** — a title, logarithmic scale, whether to include 0, a
-  minimum and maximum, and the tick format; a second panel for the right axis
-  once a series is on it, which can also share the left axis's 0 line (each
-  axis keeps its own scale, and their grid lines meet);
-- **Series** — one row per series as drawn: rename it, draw it as columns, a
-  line or an area whatever the chart type (a line over bars), put it on the
-  right axis, pick its colour (the style's swatches or any colour), dash it (a
-  line), hide it, or drag it to reorder. Lines are told apart by colour only,
+- **Data** — what the chart shows (below);
+- **Display** — stacking (none, stacked, or to 100%), values on the chart, lines
+  drawn as steps, a cumulative total (below), the total in the tooltip, the
+  legend and its position, and *keep series colours stable*: colour each series
+  by its name rather than its position, so a category keeps its colour across
+  charts and as others come and go;
+- **Axes** — for x, a title, points spaced to scale, reversed order, and a range
+  selector under the chart to zoom into part of it; for the values, a title, a
+  range, the number format, whether to start at zero, and a logarithmic scale.
+  The right axis shows once a series is on it, and can align its zero with the
+  left one (each axis keeps its own scale, and their grid lines meet);
+- **Series** — one row per series as drawn: pick its colour (the style's
+  swatches or any colour), rename it, draw it as columns, a line or an area
+  whatever the chart type (a line over bars), put it on the right axis, dash it
+  (a line), hide it, or drag it to reorder. Lines are told apart by colour only,
   unless dashed. *Restore colours* drops the picked ones. All of it is
   saved by series name, so it follows a series however the data changes.
 
@@ -33,8 +33,8 @@ without touching the query: one line for a chart split into series, one per
 column otherwise. It adds up the points the chart shows, so it starts from zero
 at the beginning of the dashboard's range, and it includes hidden series: hide
 the bars to keep the total alone. It has its own row in the series table, and
-is off while the chart is normalized. It suits counts and sums; averages and
-distinct counts do not add up.
+is off while the chart is stacked to 100%. It suits counts and sums; averages
+and distinct counts do not add up.
 
 On a dashboard, clicking a legend entry hides that series for the moment, and
 *All* toggles them together. A share chart's labels are its series: they take

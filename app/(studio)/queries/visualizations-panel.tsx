@@ -8,11 +8,9 @@ import {
   ChartBarDecreasing,
   ChartPie,
   ChevronDown,
-  Code2,
   Grid3x3,
   GripVertical,
   Hash,
-  ListTree,
   Rows3,
   Save,
   Sparkles,
@@ -42,11 +40,7 @@ import { VariableSwitch } from '../dashboards/variable-switch';
 import { ResultsTable } from '../results-table';
 import { BuilderForm, topValues } from './chart-builder';
 import {
-  CARTESIAN,
-  ChartPanel,
-  SeriesTable,
-  XAxisPanel,
-  YAxisPanel,
+  OptionTabs,
 } from './chart-options';
 import { adaptBuilder, templates, type Template } from './chart-templates';
 import { StepList, type ScopeColumn } from './step-editor';
@@ -978,7 +972,6 @@ export function VisualizationsPanel({
     ? variablesOf(draft.mode, activeSteps, draft.sql)
     : [];
   const shown = config ?? (draft ? configOf(draft) : null);
-  const cartesian = draft ? CARTESIAN.includes(draft.type) : false;
   const series = useMemo(
     () =>
       draft && shown && preview && !preview.pending
@@ -1098,57 +1091,8 @@ export function VisualizationsPanel({
                   );
                 })}
               </fieldset>
-              <fieldset className="viz-mode">
-                <legend className="sr-only">How the chart is described</legend>
-                {(['builder', 'steps', 'sql'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={draft.mode === mode}
-                    onClick={() =>
-                      draft.mode === 'builder' || mode === 'builder'
-                        ? setSwitching(mode)
-                        : changeMode(mode)
-                    }
-                  >
-                    {mode === 'builder' ? (
-                      <Sparkles size={13} aria-hidden="true" />
-                    ) : mode === 'steps' ? (
-                      <ListTree size={13} aria-hidden="true" />
-                    ) : (
-                      <Code2 size={13} aria-hidden="true" />
-                    )}{' '}
-                    {MODE_LABELS[mode]}
-                  </button>
-                ))}
-              </fieldset>
-              <HelpTip topic="charts" />
             </div>
           )}
-          {switching && switching !== draft.mode && (
-            <output className="viz-switch">
-              {switching === 'steps'
-                ? 'This turns the chart into its steps, for what the simple form cannot do. The simple form cannot read steps back.'
-                : switching === 'sql'
-                  ? 'This starts the chart over as SQL on the stored result.'
-                  : 'This starts the chart over in the simple form.'}
-              <button
-                type="button"
-                className="studio-button primary"
-                onClick={() => changeMode(switching)}
-              >
-                Switch to {MODE_LABELS[switching].toLowerCase()}
-              </button>
-              <button
-                type="button"
-                className="studio-button"
-                onClick={() => setSwitching(null)}
-              >
-                Cancel
-              </button>
-            </output>
-          )}
-
           <div className={`viz-editor-body ${editor ? '' : 'reader'}`}>
             <div className="viz-stage">
               {variables.length > 0 && (
@@ -1248,9 +1192,57 @@ export function VisualizationsPanel({
               )}
             </div>
             {editor && (
-              <div className="viz-options">
-                <section className="opt-panel opt-data">
-                  <h4>Result data</h4>
+              <OptionTabs
+                type={draft.type}
+                options={draft.options}
+                series={series}
+                set={setOptions}
+                data={
+                  <>
+                    <div className="opt-row opt-mode">
+                      <span>Describe with</span>
+              <fieldset className="segmented">
+                <legend className="sr-only">How the chart is described</legend>
+                {(['builder', 'steps', 'sql'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={draft.mode === mode}
+                    onClick={() =>
+                      draft.mode === 'builder' || mode === 'builder'
+                        ? setSwitching(mode)
+                        : changeMode(mode)
+                    }
+                  >
+                    {MODE_LABELS[mode]}
+                  </button>
+                ))}
+              </fieldset>
+                      <HelpTip topic="charts" />
+                    </div>
+          {switching && switching !== draft.mode && (
+            <output className="viz-switch">
+              {switching === 'steps'
+                ? 'This turns the chart into its steps, for what the simple form cannot do. The simple form cannot read steps back.'
+                : switching === 'sql'
+                  ? 'This starts the chart over as SQL on the stored result.'
+                  : 'This starts the chart over in the simple form.'}
+              <button
+                type="button"
+                className="studio-button primary"
+                onClick={() => changeMode(switching)}
+              >
+                Switch to {MODE_LABELS[switching].toLowerCase()}
+              </button>
+              <button
+                type="button"
+                className="studio-button"
+                onClick={() => setSwitching(null)}
+              >
+                Cancel
+              </button>
+            </output>
+          )}
                   {draft.mode === 'builder' && (
                     <>
                       <BuilderForm
@@ -1322,40 +1314,9 @@ export function VisualizationsPanel({
                       />
                     </>
                   )}
-                </section>
-                <div className="opt-col">
-                  <ChartPanel
-                    type={draft.type}
-                    options={draft.options}
-                    split={series.length > 1}
-                    set={setOptions}
-                  />
-                  {cartesian && (
-                    <XAxisPanel options={draft.options} set={setOptions} />
-                  )}
-                  {cartesian && (
-                    <YAxisPanel
-                      side="left"
-                      options={draft.options}
-                      set={setOptions}
-                    />
-                  )}
-                  {cartesian &&
-                    series.some((entry) => entry.axis === 'right') && (
-                      <YAxisPanel
-                        side="right"
-                        options={draft.options}
-                        set={setOptions}
-                      />
-                    )}
-                </div>
-                <SeriesTable
-                  type={draft.type}
-                  series={series}
-                  options={draft.options}
-                  set={setOptions}
-                />
-              </div>
+                  </>
+                }
+              />
             )}
           </div>
         </section>
