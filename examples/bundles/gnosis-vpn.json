@@ -4783,15 +4783,15 @@
           "type": "range",
           "label": "Window",
           "labels": {
+            "1d": "1 day",
             "7d": "7 days",
-            "30d": "30 days",
-            "60d": "60 days"
+            "30d": "30 days"
           },
-          "default": "30d",
+          "default": "7d",
           "options": [
+            "1d",
             "7d",
-            "30d",
-            "60d"
+            "30d"
           ],
           "showLabel": false
         }
@@ -5201,15 +5201,15 @@
           "type": "range",
           "label": "Window",
           "labels": {
+            "1d": "1 day",
             "7d": "7 days",
-            "30d": "30 days",
-            "60d": "60 days"
+            "30d": "30 days"
           },
-          "default": "30d",
+          "default": "7d",
           "options": [
+            "1d",
             "7d",
-            "30d",
-            "60d"
+            "30d"
           ],
           "showLabel": false
         }
@@ -5468,15 +5468,15 @@
           "type": "range",
           "label": "Window",
           "labels": {
+            "1d": "1 day",
             "7d": "7 days",
-            "30d": "30 days",
-            "60d": "60 days"
+            "30d": "30 days"
           },
-          "default": "30d",
+          "default": "7d",
           "options": [
+            "1d",
             "7d",
-            "30d",
-            "60d"
+            "30d"
           ],
           "showLabel": false
         }
@@ -5717,15 +5717,15 @@
           "type": "range",
           "label": "Window",
           "labels": {
+            "1d": "1 day",
             "7d": "7 days",
-            "30d": "30 days",
-            "60d": "60 days"
+            "30d": "30 days"
           },
-          "default": "30d",
+          "default": "7d",
           "options": [
+            "1d",
             "7d",
-            "30d",
-            "60d"
+            "30d"
           ],
           "showLabel": false
         }
@@ -5881,15 +5881,15 @@
           "type": "range",
           "label": "Window",
           "labels": {
+            "1d": "1 day",
             "7d": "7 days",
-            "30d": "30 days",
-            "60d": "60 days"
+            "30d": "30 days"
           },
-          "default": "30d",
+          "default": "7d",
           "options": [
+            "1d",
             "7d",
-            "30d",
-            "60d"
+            "30d"
           ],
           "showLabel": false
         }

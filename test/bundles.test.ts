@@ -511,7 +511,18 @@ describe(
       }
     });
 
-    it('draws its charts over time by hour up to 2 days, by day at 60', async () => {
+    it('offers 1, 7 and 30 days on every dashboard, 7 by default', () => {
+      const dashboards = example.dashboards as Array<{
+        slug: string;
+        variables: Array<{ type: string; options?: string[]; default?: string }>;
+      }>;
+      for (const { slug, variables } of dashboards) {
+        const range = variables.find((entry) => entry.type === 'range');
+        assert.deepEqual([range?.options, range?.default], [['1d', '7d', '30d'], '7d'], slug);
+      }
+    });
+
+    it('draws its charts over time by hour at 1 day, by day beyond', async () => {
       const charts = example.charts as Array<{ key: string; query: string; type: string; config: Json }>;
       const draw = async (key: string, range: string) => {
         const chart = charts.find((entry) => entry.key === key);
@@ -533,11 +544,11 @@ describe(
         'gnosis-vpn-client/daily',
         'gnosis-vpn-relay/daily',
       ]) {
-        assert.deepEqual((await draw(key, '2d')).columns[0], { name: 'period', type: 'timestamptz' }, key);
-        assert.deepEqual((await draw(key, '60d')).columns[0], { name: 'period', type: 'date' }, key);
+        assert.deepEqual((await draw(key, '1d')).columns[0], { name: 'period', type: 'timestamptz' }, key);
+        assert.deepEqual((await draw(key, '30d')).columns[0], { name: 'period', type: 'date' }, key);
       }
       for (const key of ['curvy-exits/income-expenses', 'curvy-pool/daily', 'curvy-pool/notes'])
-        for (const range of ['2d', '60d'])
+        for (const range of ['1d', '30d'])
           assert.equal((await draw(key, range)).columns[0].name, 'period', key);
 
       // The newest day with traffic: its hours add up to its one daily bar.
