@@ -35,6 +35,12 @@
       dependencyDashboardApproval: true,
     },
     {
+      description: 'oxlint-tsgolint 7.1.2000: its linux-x64 binary is dynamically linked and does not run in the Nix sandbox',
+      matchManagers: ['npm'],
+      matchPackageNames: ['oxlint-tsgolint'],
+      allowedVersions: '!/^7\\.1\\.2000$/',
+    },
+    {
       description: 'GitHub Actions: pinned by digest, one PR for non-major updates',
       matchManagers: ['github-actions'],
       groupName: 'GitHub Actions',
