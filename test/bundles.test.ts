@@ -430,7 +430,7 @@ describe(
       }
     });
 
-    it('estimates relayed data from redemptions and their winning probabilities', async () => {
+    it('estimates relayed data from redemptions and their tickets’ winning probabilities', async () => {
       const app = await lib.app.appDb();
       const { rows: results } = await app.query<{ table_name: string }>(
         `SELECT r.table_name
@@ -459,6 +459,56 @@ describe(
         rows[0].lowest_probability,
         rows[0].highest_probability,
       );
+    });
+
+    it('shows the winning probability of a client’s latest ticket', async () => {
+      const app = await lib.app.appDb();
+      const { rows: results } = await app.query<{ table_name: string }>(
+        `SELECT r.table_name
+           FROM query_results r
+           JOIN query_versions v ON v.id = r.query_version_id
+           JOIN queries q ON q.id = v.query_id
+          WHERE q.slug = 'vpn-traffic' AND r.network = 'jura'`,
+      );
+      const { rows: latest } = await app.query<{ payer: string }>(
+        `SELECT payer FROM results.${results[0].table_name}
+          WHERE direction = 'upstream' ORDER BY time DESC LIMIT 1`,
+      );
+      const tile = (example.charts as Array<{ key: string; type: string; config: Json }>).find(
+        (chart) => chart.key === 'gnosis-vpn-client/win-probability',
+      );
+      assert.ok(tile);
+      const response = await post(routes.chart, '/api/v1/visualizations/preview', {
+        query: 'vpn-traffic',
+        type: tile.type,
+        config: tile.config,
+        network: 'jura',
+        vars: { client: latest[0].payer },
+      });
+      assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+      const drawn = await body<{ columns: Array<{ name: string }>; rows: unknown[][] }>(response);
+      assert.deepEqual(drawn.columns.map((column) => column.name), ['time', 'win_probability', 'network']);
+      assert.deepEqual(drawn.rows.map((entry) => entry.slice(1).map(Number)), [[1, 1]]);
+    });
+
+    it('counts the redeemed tickets by the relays they pay for', async () => {
+      const charts = example.charts as Array<{ key: string; type: string; config: Json }>;
+      for (const direction of ['upstream', 'downstream']) {
+        const chart = charts.find((entry) => entry.key === `gnosis-vpn/hops-${direction}`);
+        assert.ok(chart);
+        const response = await post(routes.chart, '/api/v1/visualizations/preview', {
+          query: 'vpn-traffic',
+          type: chart.type,
+          config: chart.config,
+          network: 'jura',
+          vars: { range: 'all' },
+        });
+        assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+        const drawn = await body<{ rows: unknown[][] }>(response);
+        // The fixture's tickets are all worth one hop.
+        assert.deepEqual(drawn.rows.map((row) => Number(row[0])), [1], direction);
+        assert.ok(Number(drawn.rows[0][1]) > 0);
+      }
     });
 
     it('detects the exits from the service registry, with no list', async () => {

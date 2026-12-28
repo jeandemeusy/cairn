@@ -4,7 +4,7 @@
   "name": "gnosis-vpn",
   "title": "Gnosis VPN",
   "description": "Who uses Gnosis VPN, how much traffic it carries and where, read from the HOPR network’s on-chain ticket redemptions.",
-  "exportedAt": "2026-12-28T11:10:02.588Z",
+  "exportedAt": "2026-12-28T12:31:25.311Z",
   "lists": [],
   "queries": [
     {
@@ -202,9 +202,9 @@
     {
       "slug": "vpn-redemptions",
       "title": "VPN redemptions",
-      "description": "Fragment: every ticket redemption that carried VPN traffic, upstream or downstream, with its block and tickets.",
+      "description": "Fragment: every ticket redemption that carried VPN traffic, upstream or downstream, with its block, tickets and amount.",
       "kind": "fragment",
-      "sql": "-- Ticket redemptions that carried Gnosis VPN traffic, one row each.\n--\n-- Every channel event carries the channel's ticket index, and only a\n-- redemption advances it: an event whose index is above the previous event's,\n-- in the same epoch, marks a redemption on that channel. The jump is not the\n-- tickets redeemed: a client numbers a ticket for every packet and only\n-- winners are redeemed, so it estimates the packets paid for.\n--\n-- `block` is the block number, which prices a redemption at the winning\n-- probability in force there; `time` is when that block was mined, NULL until\n-- its header is stored.\n--\n-- Payment follows the sender of each hop and a packet's destination is never\n-- paid, so one VPN session leaves two paid hops on chain:\n--\n--   upstream     a client — an account that never announced — paying a relay\n--   downstream   one of the network's configured exits paying a relay for\n--                the answer\n--\n-- Everything else on these channels is announced nodes probing each other,\n-- and is left out. The exits are those the service registry lists as gvpn:exit\n-- and the announced nodes that withdrew from Curvy (exit-addresses), those that have deregistered\n-- since included, so past traffic keeps its direction; none at all means no\n-- downstream rather than a guess.\n--\n-- The qualifying channels are picked FIRST, so the window function runs over\n-- their events only: every predicate is a property of the channel, and the\n-- window partitions by channel, so dropping a channel cannot change the LAG of\n-- a row that survives.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nexit_node AS MATERIALIZED {{> exit-addresses}},\nvpn_event AS (\n  SELECT\n    e.*,\n    CASE\n      WHEN e.source NOT IN (SELECT address FROM node) THEN 'upstream'\n      ELSE 'downstream'\n    END AS direction\n  FROM {{> channel-events}} AS e\n  WHERE e.destination IN (SELECT address FROM node)\n    AND (\n      e.source NOT IN (SELECT address FROM node)\n      OR e.source IN (SELECT address FROM exit_node)\n    )\n),\nordered AS (\n  SELECT\n    direction,\n    source AS payer,\n    destination AS relay,\n    channel_id,\n    block_number,\n    block_time,\n    tx_index,\n    log_index,\n    epoch,\n    ticket_index,\n    LAG(epoch) OVER w AS previous_epoch,\n    LAG(ticket_index) OVER w AS previous_ticket_index\n  FROM vpn_event\n  WINDOW w AS (\n    PARTITION BY channel_id\n    ORDER BY block_number, tx_index, log_index\n  )\n)\nSELECT\n  direction,\n  payer,\n  relay,\n  encode(channel_id, 'hex') AS channel,\n  block_number AS block,\n  block_time AS time,\n  tx_index,\n  log_index,\n  ticket_index - previous_ticket_index AS tickets\nFROM ordered\nWHERE previous_ticket_index IS NOT NULL\n  AND epoch = previous_epoch\n  AND ticket_index > previous_ticket_index",
+      "sql": "-- Ticket redemptions that carried Gnosis VPN traffic, one row each.\n--\n-- Every channel event carries the channel's ticket index, and only a\n-- redemption advances it: an event whose index is above the previous event's,\n-- in the same epoch, marks a redemption on that channel. The jump is not the\n-- tickets redeemed: a client numbers a ticket for every packet and only\n-- winners are redeemed, so it estimates the packets paid for.\n--\n-- `amount` is what the redemption moved, in whole tokens: the channel's balance\n-- before it minus the balance after. A balance decrease just before it in the\n-- same transaction is the redemption's own, so the balance before is then the\n-- one before that, as in exit-channel-flows. It is NULL when the index moved on\n-- another event, a funding say, because the redemption's own is missing.\n--\n-- `block` is the block number, which prices a redemption at the winning\n-- probability in force there; `time` is when that block was mined, NULL until\n-- its header is stored.\n--\n-- Payment follows the sender of each hop and a packet's destination is never\n-- paid, so one VPN session leaves two paid hops on chain:\n--\n--   upstream     a client — an account that never announced — paying a relay\n--   downstream   one of the network's configured exits paying a relay for\n--                the answer\n--\n-- Everything else on these channels is announced nodes probing each other,\n-- and is left out. The exits are those the service registry lists as gvpn:exit\n-- and the announced nodes that withdrew from Curvy (exit-addresses), those that have deregistered\n-- since included, so past traffic keeps its direction; none at all means no\n-- downstream rather than a guess.\n--\n-- The qualifying channels are picked FIRST, so the window function runs over\n-- their events only: every predicate is a property of the channel, and the\n-- window partitions by channel, so dropping a channel cannot change the LAG of\n-- a row that survives.\nWITH node AS MATERIALIZED {{> vpn-nodes}},\nexit_node AS MATERIALIZED {{> exit-addresses}},\nvpn_event AS (\n  SELECT\n    e.*,\n    CASE\n      WHEN e.source NOT IN (SELECT address FROM node) THEN 'upstream'\n      ELSE 'downstream'\n    END AS direction\n  FROM {{> channel-events}} AS e\n  WHERE e.destination IN (SELECT address FROM node)\n    AND (\n      e.source NOT IN (SELECT address FROM node)\n      OR e.source IN (SELECT address FROM exit_node)\n    )\n),\nordered AS (\n  SELECT\n    direction,\n    source AS payer,\n    destination AS relay,\n    channel_id,\n    block_number,\n    block_time,\n    tx_index,\n    log_index,\n    epoch,\n    ticket_index,\n    LAG(epoch) OVER w AS previous_epoch,\n    LAG(ticket_index) OVER w AS previous_ticket_index,\n    event,\n    balance,\n    LAG(event) OVER w AS previous_event,\n    LAG(block_number) OVER w AS previous_block,\n    LAG(tx_index) OVER w AS previous_tx_index,\n    LAG(balance) OVER w AS previous_balance,\n    LAG(balance, 2) OVER w AS earlier_balance\n  FROM vpn_event\n  WINDOW w AS (\n    PARTITION BY channel_id\n    ORDER BY block_number, tx_index, log_index\n  )\n)\nSELECT\n  direction,\n  payer,\n  relay,\n  encode(channel_id, 'hex') AS channel,\n  block_number AS block,\n  block_time AS time,\n  tx_index,\n  log_index,\n  ticket_index - previous_ticket_index AS tickets,\n  CASE WHEN event IN ('ticket-redeemed', 'balance-decreased') THEN\n    ({{> uint256(\n      CASE\n        WHEN event = 'ticket-redeemed'\n          AND previous_event = 'balance-decreased'\n          AND previous_block = block_number\n          AND previous_tx_index = tx_index\n          AND earlier_balance IS NOT NULL\n          THEN earlier_balance\n        ELSE previous_balance\n      END\n    )}} - {{> uint256(balance)}}) / 1e18\n  END AS amount\nFROM ordered\nWHERE previous_ticket_index IS NOT NULL\n  AND epoch = previous_epoch\n  AND ticket_index > previous_ticket_index",
       "parameters": [],
       "refreshSeconds": null,
       "rowLimit": null,
@@ -275,11 +275,23 @@
       "timeoutSeconds": null
     },
     {
+      "slug": "ticket-price",
+      "title": "Ticket price history",
+      "description": "Fragment: the ticket price in force over each range of blocks, in whole tokens, from the oracle logs.",
+      "kind": "fragment",
+      "sql": "-- The ticket price in force over each range of blocks, in whole tokens: what one\n-- packet costs per relay it goes through.\n--\n-- Each update in oracle-updates holds from its block until the next one's, as\n-- in win-probability. Blocks before the first update have no price on record\n-- and match no row here.\nSELECT\n  block_number AS from_block,\n  COALESCE(\n    LEAD(block_number) OVER (ORDER BY block_number, tx_index, log_index),\n    9223372036854775807\n  ) AS to_block,\n  {{> uint256(value)}} / 1e18 AS price\nFROM {{> oracle-updates}} AS oracle\nWHERE kind = 'ticket-price'",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
       "slug": "vpn-volume",
       "title": "VPN volume",
-      "description": "Fragment: every Gnosis VPN redemption with the winning probability in force at its block and the data volume it stands for.",
+      "description": "Fragment: every Gnosis VPN redemption with the winning probability its ticket was issued at and the data volume it stands for.",
       "kind": "fragment",
-      "sql": "-- Every Gnosis VPN redemption (vpn-redemptions) priced: the winning\n-- probability in force at its block and the data it stands for, in gigabytes.\n--\n-- A redemption pays for one winning ticket, and with winning probability p a\n-- winner stands for 1/p tickets, and each ticket stands for the data of one\n-- packet: 1068 bytes downstream, 170 upstream. It so accounts for\n-- size / (2^30 × p) GB at the p in force at its block. Before the oracle's\n-- first update p is unknown, and the redemption counts with no volume.\nSELECT\n  r.direction,\n  r.payer,\n  r.relay,\n  r.channel,\n  r.block,\n  r.time,\n  r.tx_index,\n  r.log_index,\n  r.tickets,\n  COALESCE(w.probability, 0) AS win_probability,\n  CASE\n    WHEN w.probability > 0 THEN (CASE r.direction WHEN 'downstream' THEN 1068 ELSE 170 END)::float8\n      / 1073741824 / w.probability\n    ELSE 0\n  END AS gigabytes\nFROM {{> vpn-redemptions}} AS r\nLEFT JOIN {{> win-probability}} AS w\n  ON r.block >= w.from_block AND r.block < w.to_block",
+      "sql": "-- Every Gnosis VPN redemption (vpn-redemptions) priced: the winning probability\n-- its ticket was issued at and the data it stands for, in gigabytes.\n--\n-- A redemption pays for one winning ticket, and with winning probability p a\n-- winner stands for 1/p tickets, each for the data of one packet: 1068 bytes\n-- downstream, 170 upstream. It so accounts for size / (2^30 × p) GB.\n--\n-- The sender picks p, and the oracle's is only the least a relay accepts, so p\n-- is read from what the ticket was worth. A ticket is worth price × hops / p:\n-- the first relay is paid for the relays after it as well. The hops are not on\n-- chain, but at the oracle's p the amount is a whole number of times price / p,\n-- and that number is the hops. A ticket worth less than one such unit was issued\n-- at a higher p, and is taken to be for one hop.\n--\n--   win_probability          the ticket's own, at most 1\n--   network_win_probability  the oracle's, in force at the redemption's block\n--   hops                     the relays the ticket pays for; NULL for a ticket at\n--                            its own p, whose value does not tell them apart\n--\n-- Without a price or an amount the oracle's p stands in for the ticket's.\n-- Before the oracle's first update p is unknown, and the redemption counts with\n-- no volume.\nSELECT\n  t.direction,\n  t.payer,\n  t.relay,\n  t.channel,\n  t.block,\n  t.time,\n  t.tx_index,\n  t.log_index,\n  t.tickets,\n  t.win_probability,\n  t.network_win_probability,\n  CASE WHEN t.units >= 0.99 THEN ROUND(t.units)::integer END AS hops,\n  CASE\n    WHEN t.win_probability > 0 THEN (CASE t.direction WHEN 'downstream' THEN 1068 ELSE 170 END)::float8\n      / 1073741824 / t.win_probability\n    ELSE 0\n  END AS gigabytes\nFROM (\n  SELECT\n    u.*,\n    CASE\n      WHEN u.units > 0 THEN LEAST(1, u.network_win_probability * GREATEST(1, ROUND(u.units)) / u.units)\n      ELSE u.network_win_probability\n    END AS win_probability\n  FROM (\n    SELECT\n      r.*,\n      COALESCE(w.probability, 0) AS network_win_probability,\n      -- The amount in units of price / p: the hops, at the oracle's p.\n      r.amount::float8 * w.probability / NULLIF(p.price, 0)::float8 AS units\n    FROM {{> vpn-redemptions}} AS r\n    LEFT JOIN {{> win-probability}} AS w\n      ON r.block >= w.from_block AND r.block < w.to_block\n    LEFT JOIN {{> ticket-price}} AS p\n      ON r.block >= p.from_block AND r.block < p.to_block\n  ) AS u\n) AS t",
       "parameters": [],
       "refreshSeconds": null,
       "rowLimit": null,
@@ -291,7 +303,7 @@
       "title": "VPN traffic",
       "description": "Every VPN redemption, by time, with its direction, payer, relay and data volume.",
       "kind": "query",
-      "sql": "-- Every Gnosis VPN redemption, by time, converted to data volume.\n--\n-- One row per redemption from vpn-volume: upstream (a client paying a relay)\n-- and downstream (a configured exit paying a relay for the answer), with the\n-- winning probability in force at its block and the gigabytes it stands for.\n-- Most of the dashboard is drawn from this one result: volume, redemptions,\n-- the relay breakdowns, the client ranking and each client's own record.\n--\n-- `time` is when the redemption's block was mined, from the `block` table. It\n-- is NULL for a block whose header is not stored yet, which a window leaves out\n-- until it arrives.\nSELECT\n  v.time,\n  v.direction,\n  {{> hex(v.payer)}} AS payer,\n  {{> hex(v.relay)}} AS relay,\n  v.tickets,\n  v.win_probability,\n  v.gigabytes\nFROM {{> vpn-volume}} AS v\nORDER BY v.block, v.tx_index, v.log_index",
+      "sql": "-- Every Gnosis VPN redemption, by time, converted to data volume.\n--\n-- One row per redemption from vpn-volume: upstream (a client paying a relay)\n-- and downstream (a configured exit paying a relay for the answer), with the\n-- winning probability its ticket was issued at, the network's at its block, the\n-- relays it pays for, and the gigabytes it stands for.\n-- Most of the dashboard is drawn from this one result: volume, redemptions,\n-- the relay breakdowns, the client ranking and each client's own record.\n--\n-- `time` is when the redemption's block was mined, from the `block` table. It\n-- is NULL for a block whose header is not stored yet, which a window leaves out\n-- until it arrives.\nSELECT\n  v.time,\n  v.direction,\n  {{> hex(v.payer)}} AS payer,\n  {{> hex(v.relay)}} AS relay,\n  v.tickets,\n  v.win_probability,\n  v.network_win_probability,\n  v.hops,\n  v.gigabytes\nFROM {{> vpn-volume}} AS v\nORDER BY v.block, v.tx_index, v.log_index",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -402,7 +414,7 @@
       "title": "Exits",
       "description": "The network’s Gnosis VPN exits, where each is reached and the downstream volume it paid.",
       "kind": "query",
-      "sql": "-- Every exit the dashboard knows, with the downstream volume it paid for.\n--\n-- The exits are those of exit-addresses, found in the service registry, the\n-- list \"exits\", the Curvy withdrawals or several, former ones included (status). For a registered exit, the registry also says its name\n-- and where it is reached (the VPN server and the WireGuard server of its\n-- metadata) and which safe registered it. The list can supply or override the name. Volume is what the exit paid relays\n-- for the return path, all time, priced at the winning probability in force at\n-- each block as in vpn-volume; an exit that never paid a relay has none.\nWITH registered AS MATERIALIZED {{> registry-entries}},\ntraffic AS (\n  SELECT\n    v.payer,\n    COUNT(*) AS redemptions,\n    MAX(v.time) AS last_active,\n    SUM(v.gigabytes) AS gigabytes\n  FROM {{> vpn-volume}} AS v\n  WHERE v.direction = 'downstream'\n  GROUP BY v.payer\n)\nSELECT\n  x.name,\n  {{> hex(x.address)}} AS exit,\n  CASE\n    WHEN x.in_registry AND x.in_list THEN 'registry and list'\n    WHEN x.in_registry THEN 'registry'\n    WHEN x.in_list THEN 'list'\n    ELSE 'curvy withdrawals'\n  END AS found_in,\n  CASE WHEN x.current THEN 'current' ELSE 'former' END AS status,\n  reg.vpn_server,\n  reg.wireguard_server,\n  {{> hex(reg.safe)}} AS safe,\n  COALESCE(t.gigabytes, 0) AS gigabytes,\n  COALESCE(t.redemptions, 0) AS redemptions,\n  t.last_active\nFROM {{> exit-addresses}} AS x\nLEFT JOIN registered AS reg ON reg.address = x.address\nLEFT JOIN traffic AS t ON t.payer = x.address\nORDER BY gigabytes DESC, exit",
+      "sql": "-- Every exit the dashboard knows, with the downstream volume it paid for.\n--\n-- The exits are those of exit-addresses, found in the service registry, the\n-- list \"exits\", the Curvy withdrawals or several, former ones included (status). For a registered exit, the registry also says its name\n-- and where it is reached (the VPN server and the WireGuard server of its\n-- metadata) and which safe registered it. The list can supply or override the name. Volume is what the exit paid relays\n-- for the return path, all time, priced at the winning probability of each\n-- ticket as in vpn-volume; an exit that never paid a relay has none.\nWITH registered AS MATERIALIZED {{> registry-entries}},\ntraffic AS (\n  SELECT\n    v.payer,\n    COUNT(*) AS redemptions,\n    MAX(v.time) AS last_active,\n    SUM(v.gigabytes) AS gigabytes\n  FROM {{> vpn-volume}} AS v\n  WHERE v.direction = 'downstream'\n  GROUP BY v.payer\n)\nSELECT\n  x.name,\n  {{> hex(x.address)}} AS exit,\n  CASE\n    WHEN x.in_registry AND x.in_list THEN 'registry and list'\n    WHEN x.in_registry THEN 'registry'\n    WHEN x.in_list THEN 'list'\n    ELSE 'curvy withdrawals'\n  END AS found_in,\n  CASE WHEN x.current THEN 'current' ELSE 'former' END AS status,\n  reg.vpn_server,\n  reg.wireguard_server,\n  {{> hex(reg.safe)}} AS safe,\n  COALESCE(t.gigabytes, 0) AS gigabytes,\n  COALESCE(t.redemptions, 0) AS redemptions,\n  t.last_active\nFROM {{> exit-addresses}} AS x\nLEFT JOIN registered AS reg ON reg.address = x.address\nLEFT JOIN traffic AS t ON t.payer = x.address\nORDER BY gigabytes DESC, exit",
       "parameters": [],
       "refreshSeconds": 21600,
       "rowLimit": null,
@@ -1228,6 +1240,224 @@
           "x": "period",
           "y": [
             "clients"
+          ]
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn/hops-upstream",
+      "query": "vpn-traffic",
+      "title": "Upstream hops",
+      "description": "",
+      "type": "pie",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "literal": "upstream"
+            },
+            "column": "direction",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "column": "hops",
+            "operator": "not_null"
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [
+              "hops"
+            ],
+            "measures": [
+              {
+                "as": "redemptions",
+                "fn": "count"
+              }
+            ]
+          },
+          {
+            "by": [
+              {
+                "column": "hops"
+              }
+            ],
+            "op": "sort"
+          }
+        ],
+        "builder": {
+          "sort": [
+            {
+              "column": "hops"
+            }
+          ],
+          "groups": [
+            {
+              "as": "hops",
+              "column": "hops"
+            }
+          ],
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "value": {
+                "literal": "upstream"
+              },
+              "column": "direction",
+              "operator": "="
+            },
+            {
+              "column": "hops",
+              "operator": "not_null"
+            }
+          ],
+          "measures": [
+            {
+              "as": "redemptions",
+              "fn": "count",
+              "format": "number"
+            }
+          ]
+        },
+        "options": {
+          "format": "number",
+          "series": {
+            "1": {
+              "label": "1 hop"
+            },
+            "2": {
+              "label": "2 hops"
+            },
+            "3": {
+              "label": "3 hops"
+            }
+          },
+          "formats": {
+            "redemptions": "number"
+          }
+        },
+        "encoding": {
+          "x": "hops",
+          "y": [
+            "redemptions"
+          ]
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn/hops-downstream",
+      "query": "vpn-traffic",
+      "title": "Downstream hops",
+      "description": "",
+      "type": "pie",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "literal": "downstream"
+            },
+            "column": "direction",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "column": "hops",
+            "operator": "not_null"
+          },
+          {
+            "op": "range",
+            "var": "range",
+            "anchor": "now",
+            "column": "time"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [
+              "hops"
+            ],
+            "measures": [
+              {
+                "as": "redemptions",
+                "fn": "count"
+              }
+            ]
+          },
+          {
+            "by": [
+              {
+                "column": "hops"
+              }
+            ],
+            "op": "sort"
+          }
+        ],
+        "builder": {
+          "sort": [
+            {
+              "column": "hops"
+            }
+          ],
+          "groups": [
+            {
+              "as": "hops",
+              "column": "hops"
+            }
+          ],
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "value": {
+                "literal": "downstream"
+              },
+              "column": "direction",
+              "operator": "="
+            },
+            {
+              "column": "hops",
+              "operator": "not_null"
+            }
+          ],
+          "measures": [
+            {
+              "as": "redemptions",
+              "fn": "count",
+              "format": "number"
+            }
+          ]
+        },
+        "options": {
+          "format": "number",
+          "series": {
+            "1": {
+              "label": "1 hop"
+            },
+            "2": {
+              "label": "2 hops"
+            },
+            "3": {
+              "label": "3 hops"
+            }
+          },
+          "formats": {
+            "redemptions": "number"
+          }
+        },
+        "encoding": {
+          "x": "hops",
+          "y": [
+            "redemptions"
           ]
         }
       }
@@ -2610,6 +2840,87 @@
             "redemptions"
           ],
           "note": "tickets"
+        }
+      }
+    },
+    {
+      "key": "gnosis-vpn-client/win-probability",
+      "query": "vpn-traffic",
+      "title": "Winning probability",
+      "description": "What the client's latest redeemed ticket was issued at, next to the network's minimum.",
+      "type": "number",
+      "config": {
+        "steps": [
+          {
+            "op": "filter",
+            "value": {
+              "literal": "upstream"
+            },
+            "column": "direction",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "value": {
+              "var": "client"
+            },
+            "column": "payer",
+            "operator": "="
+          },
+          {
+            "op": "filter",
+            "column": "time",
+            "operator": "not_null"
+          },
+          {
+            "op": "aggregate",
+            "groupBy": [
+              "time"
+            ],
+            "measures": [
+              {
+                "as": "win_probability",
+                "fn": "max",
+                "columns": [
+                  "win_probability"
+                ]
+              },
+              {
+                "as": "network",
+                "fn": "max",
+                "columns": [
+                  "network_win_probability"
+                ]
+              }
+            ]
+          },
+          {
+            "by": [
+              {
+                "desc": true,
+                "column": "time"
+              }
+            ],
+            "op": "sort"
+          },
+          {
+            "n": 1,
+            "op": "limit"
+          }
+        ],
+        "options": {
+          "format": "number",
+          "caption": "network",
+          "formats": {
+            "network": "number",
+            "win_probability": "number"
+          }
+        },
+        "encoding": {
+          "y": [
+            "win_probability"
+          ],
+          "note": "network"
         }
       }
     },
@@ -4569,7 +4880,7 @@
           "width": 12,
           "height": 80,
           "options": {
-            "note": "A user is a VPN client — an account that bound a key but never announced an address, so it is not relay infrastructure. Upstream volume is derived from the redemptions on client channels, priced at the winning probability in force at each block; downstream is what the configured exits pay relays for the return path.",
+            "note": "A user is a VPN client — an account that bound a key but never announced an address, so it is not relay infrastructure. Upstream volume is derived from the redemptions on client channels, priced at the winning probability each ticket was issued at; downstream is what the configured exits pay relays for the return path.",
             "layout": {
               "row": 2,
               "unit": "cells",
@@ -4585,7 +4896,7 @@
           "options": {
             "note": "Each day shows the distinct clients active in it or the 29 days before, redeemed for or deployed. The window only sets how many days are drawn.",
             "layout": {
-              "row": 3,
+              "row": 4,
               "rows": 4,
               "unit": "cells",
               "column": 2
@@ -4600,7 +4911,7 @@
           "options": {
             "note": "Upstream is paid for by the client and attributable to it; downstream is paid for by the exit, whose channels name no client.",
             "layout": {
-              "row": 3,
+              "row": 4,
               "rows": 4,
               "unit": "cells",
               "column": 7
@@ -4614,7 +4925,7 @@
           "height": 80,
           "options": {
             "layout": {
-              "row": 3,
+              "row": 4,
               "rows": 2,
               "unit": "cells",
               "column": 0
@@ -4628,7 +4939,7 @@
           "height": 80,
           "options": {
             "layout": {
-              "row": 5,
+              "row": 6,
               "rows": 2,
               "unit": "cells",
               "column": 0
@@ -4643,7 +4954,7 @@
           "options": {
             "note": "Who showed up, and when each client first appeared.",
             "layout": {
-              "row": 7,
+              "row": 8,
               "unit": "cells",
               "column": 0
             }
@@ -4652,15 +4963,43 @@
         {
           "kind": "visualization",
           "chart": "gnosis-vpn/daily-users",
-          "width": 12,
+          "width": 8,
           "height": 200,
           "options": {
             "note": "Client deployments per day.",
             "layout": {
-              "row": 8,
+              "row": 9,
               "rows": 4,
               "unit": "cells",
               "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn/hops-upstream",
+          "width": 2,
+          "height": 258,
+          "options": {
+            "layout": {
+              "row": 9,
+              "rows": 4,
+              "unit": "cells",
+              "column": 8
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn/hops-downstream",
+          "width": 2,
+          "height": 200,
+          "options": {
+            "layout": {
+              "row": 9,
+              "rows": 4,
+              "unit": "cells",
+              "column": 10
             }
           }
         },
@@ -4672,7 +5011,7 @@
           "options": {
             "note": "Exits are detected from the service registry: every node registered there as gvpn:exit. Volume is what each exit paid relays for the return path, all time. What exits earned shows up when they withdraw from the Curvy pool, not when they were paid.",
             "layout": {
-              "row": 17,
+              "row": 13,
               "unit": "cells",
               "column": 0
             }
@@ -4685,7 +5024,7 @@
           "height": 80,
           "options": {
             "layout": {
-              "row": 18,
+              "row": 14,
               "rows": 2,
               "unit": "cells",
               "column": 0
@@ -4699,7 +5038,7 @@
           "height": 80,
           "options": {
             "layout": {
-              "row": 18,
+              "row": 14,
               "rows": 2,
               "unit": "cells",
               "column": 2
@@ -4713,7 +5052,7 @@
           "height": 114,
           "options": {
             "layout": {
-              "row": 20,
+              "row": 16,
               "rows": 3,
               "unit": "cells",
               "column": 0
@@ -4728,7 +5067,7 @@
           "options": {
             "note": "Pick an exit to open its record.",
             "layout": {
-              "row": 18,
+              "row": 14,
               "rows": 5,
               "unit": "cells",
               "column": 6
@@ -4742,7 +5081,7 @@
           "height": 80,
           "options": {
             "layout": {
-              "row": 18,
+              "row": 14,
               "rows": 2,
               "unit": "cells",
               "column": 4
@@ -4757,7 +5096,7 @@
           "options": {
             "note": "Who used the network and when each client first appeared. Volume is upstream only — the traffic the client itself paid for. Pick a client to open its record.",
             "layout": {
-              "row": 28,
+              "row": 19,
               "unit": "cells",
               "column": 0
             }
@@ -4775,7 +5114,7 @@
               "dashboard": "gnosis-vpn-client"
             },
             "layout": {
-              "row": 29,
+              "row": 20,
               "rows": 5,
               "unit": "cells",
               "column": 0
@@ -4794,7 +5133,7 @@
               "dashboard": "gnosis-vpn-client"
             },
             "layout": {
-              "row": 29,
+              "row": 20,
               "rows": 5,
               "unit": "cells",
               "column": 6
@@ -4809,7 +5148,7 @@
           "options": {
             "note": "The latest client redemptions, newest first. Upstream only — a downstream redemption is paid by an exit and names no client.",
             "layout": {
-              "row": 34,
+              "row": 25,
               "unit": "cells",
               "column": 0
             }
@@ -4822,7 +5161,7 @@
           "height": 178,
           "options": {
             "layout": {
-              "row": 35,
+              "row": 27,
               "rows": 5,
               "unit": "cells",
               "column": 0
@@ -5194,7 +5533,7 @@
         {
           "kind": "visualization",
           "chart": "gnosis-vpn-client/volume",
-          "width": 3,
+          "width": 2,
           "height": 155,
           "options": {
             "layout": {
@@ -5209,14 +5548,29 @@
         {
           "kind": "visualization",
           "chart": "gnosis-vpn-client/redemptions",
-          "width": 3,
+          "width": 2,
           "height": 155,
           "options": {
             "layout": {
               "row": 0,
               "rows": 2,
               "unit": "cells",
-              "column": 3
+              "column": 2
+            },
+            "requires": "client"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "gnosis-vpn-client/win-probability",
+          "width": 2,
+          "height": 155,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 4
             },
             "requires": "client"
           }
