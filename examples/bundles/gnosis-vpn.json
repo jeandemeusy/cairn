@@ -659,42 +659,14 @@
       "description": "",
       "type": "number",
       "config": {
-        "steps": [
-          {
-            "op": "aggregate",
-            "groupBy": [
-              "day"
-            ],
-            "measures": [
-              {
-                "as": "clients",
-                "fn": "sum",
-                "columns": [
-                  "clients"
-                ]
-              }
-            ]
-          },
-          {
-            "by": [
-              {
-                "desc": true,
-                "column": "day"
-              }
-            ],
-            "op": "sort"
-          },
-          {
-            "n": 1,
-            "op": "limit"
-          }
-        ],
+        "steps": [],
         "options": {},
         "encoding": {
           "y": [
             "clients"
           ]
-        }
+        },
+        "sql": "SELECT\n  day,\n  sum(clients) AS clients\nFROM {{result}}\nGROUP BY 1\nORDER BY day DESC NULLS LAST\nLIMIT 1"
       }
     },
     {
@@ -865,37 +837,7 @@
       "description": "",
       "type": "number",
       "config": {
-        "steps": [
-          {
-            "op": "aggregate",
-            "groupBy": [],
-            "measures": [
-              {
-                "as": "channels",
-                "fn": "sum",
-                "columns": [
-                  "open_channels"
-                ]
-              },
-              {
-                "as": "wei",
-                "fn": "sum",
-                "columns": [
-                  "channel_balance"
-                ]
-              }
-            ]
-          },
-          {
-            "as": "allocated",
-            "op": "compute",
-            "left": "wei",
-            "right": {
-              "literal": 1000000000000000000
-            },
-            "operator": "/"
-          }
-        ],
+        "steps": [],
         "options": {
           "caption": "wxHOPR allocated",
           "formats": {
@@ -907,7 +849,8 @@
             "channels"
           ],
           "note": "allocated"
-        }
+        },
+        "sql": "WITH grouped AS (\n  SELECT\n    sum(open_channels) AS channels,\n    sum(channel_balance) AS wei\n  FROM {{result}}\n)\nSELECT\n  *,\n  wei::numeric / 1000000000000000000 AS allocated\nFROM grouped"
       }
     },
     {
@@ -1496,6 +1439,22 @@
           "y": [
             "withdrawn"
           ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "groups": [],
+          "measures": [
+            {
+              "as": "withdrawn",
+              "fn": "sum",
+              "columns": [
+                "amount"
+              ],
+              "format": "decimal"
+            }
+          ]
         }
       }
     },
@@ -1534,6 +1493,22 @@
         "encoding": {
           "y": [
             "exits"
+          ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "groups": [],
+          "measures": [
+            {
+              "as": "exits",
+              "fn": "count_distinct",
+              "columns": [
+                "node"
+              ],
+              "format": "number"
+            }
           ]
         }
       }
@@ -1593,6 +1568,32 @@
           "x": "period",
           "y": [
             "withdrawn"
+          ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "groups": [
+            {
+              "column": "time",
+              "unit": "auto"
+            }
+          ],
+          "measures": [
+            {
+              "as": "withdrawn",
+              "fn": "sum",
+              "columns": [
+                "amount"
+              ],
+              "format": "decimal"
+            }
+          ],
+          "sort": [
+            {
+              "column": "period"
+            }
           ]
         }
       }
@@ -1751,7 +1752,60 @@
             }
           }
         },
-        "encoding": {}
+        "encoding": {},
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "direction",
+              "operator": "=",
+              "value": {
+                "literal": "upstream"
+              }
+            }
+          ],
+          "groups": [
+            {
+              "column": "network"
+            },
+            {
+              "column": "payer"
+            }
+          ],
+          "measures": [
+            {
+              "as": "redemptions",
+              "fn": "count"
+            },
+            {
+              "as": "gigabytes",
+              "fn": "sum",
+              "columns": [
+                "gigabytes"
+              ],
+              "format": "gigabytes"
+            }
+          ],
+          "having": [
+            {
+              "column": "gigabytes",
+              "operator": ">",
+              "value": {
+                "literal": 0
+              }
+            }
+          ],
+          "rank": {
+            "by": "gigabytes"
+          },
+          "sort": [
+            {
+              "column": "rank"
+            }
+          ]
+        }
       }
     },
     {
@@ -1910,6 +1964,31 @@
           "y": [
             "withdrawn"
           ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "node",
+              "operator": "=",
+              "value": {
+                "var": "exit"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "withdrawn",
+              "fn": "sum",
+              "columns": [
+                "amount"
+              ],
+              "format": "decimal"
+            }
+          ]
         }
       }
     },
@@ -1957,6 +2036,31 @@
           "y": [
             "total"
           ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "destination",
+              "operator": "=",
+              "value": {
+                "var": "exit"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "total",
+              "fn": "sum",
+              "columns": [
+                "amount"
+              ],
+              "format": "decimal"
+            }
+          ]
         }
       }
     },
@@ -2003,6 +2107,31 @@
         "encoding": {
           "y": [
             "total"
+          ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "source",
+              "operator": "=",
+              "value": {
+                "var": "exit"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "total",
+              "fn": "sum",
+              "columns": [
+                "amount"
+              ],
+              "format": "decimal"
+            }
           ]
         }
       }
@@ -2069,6 +2198,31 @@
         "encoding": {
           "y": [
             "time"
+          ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "node",
+              "operator": "=",
+              "value": {
+                "var": "exit"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "time",
+              "fn": "max",
+              "columns": [
+                "time"
+              ],
+              "format": "number"
+            }
           ]
         }
       }
@@ -2328,7 +2482,57 @@
             }
           }
         },
-        "encoding": {}
+        "encoding": {},
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "direction",
+              "operator": "=",
+              "value": {
+                "literal": "downstream"
+              }
+            },
+            {
+              "column": "payer",
+              "operator": "=",
+              "value": {
+                "var": "exit"
+              }
+            }
+          ],
+          "groups": [
+            {
+              "column": "relay"
+            }
+          ],
+          "measures": [
+            {
+              "as": "redemptions",
+              "fn": "count",
+              "format": "number"
+            },
+            {
+              "as": "gigabytes",
+              "fn": "sum",
+              "columns": [
+                "gigabytes"
+              ],
+              "format": "gigabytes"
+            }
+          ],
+          "share": {
+            "of": "redemptions"
+          },
+          "sort": [
+            {
+              "desc": true,
+              "column": "gigabytes"
+            }
+          ]
+        }
       }
     },
     {
@@ -2869,41 +3073,6 @@
             "op": "filter",
             "column": "time",
             "operator": "not_null"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [
-              "time"
-            ],
-            "measures": [
-              {
-                "as": "win_probability",
-                "fn": "max",
-                "columns": [
-                  "win_probability"
-                ]
-              },
-              {
-                "as": "network",
-                "fn": "max",
-                "columns": [
-                  "network_win_probability"
-                ]
-              }
-            ]
-          },
-          {
-            "by": [
-              {
-                "desc": true,
-                "column": "time"
-              }
-            ],
-            "op": "sort"
-          },
-          {
-            "n": 1,
-            "op": "limit"
           }
         ],
         "options": {
@@ -2919,7 +3088,8 @@
             "win_probability"
           ],
           "note": "network"
-        }
+        },
+        "sql": "SELECT\n  time,\n  max(win_probability) AS win_probability,\n  max(network_win_probability) AS network\nFROM {{result}}\nGROUP BY 1\nORDER BY time DESC NULLS LAST\nLIMIT 1"
       }
     },
     {
@@ -3219,6 +3389,31 @@
           "y": [
             "value"
           ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "client",
+              "operator": "=",
+              "value": {
+                "var": "client"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "value",
+              "fn": "sum",
+              "columns": [
+                "amount"
+              ],
+              "format": "decimal"
+            }
+          ]
         }
       }
     },
@@ -3263,6 +3458,28 @@
           "y": [
             "value"
           ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "client",
+              "operator": "=",
+              "value": {
+                "var": "client"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "value",
+              "fn": "count",
+              "format": "number"
+            }
+          ]
         }
       }
     },
@@ -3300,6 +3517,27 @@
         "encoding": {
           "y": [
             "time"
+          ]
+        },
+        "builder": {
+          "filters": [
+            {
+              "column": "client",
+              "operator": "=",
+              "value": {
+                "var": "client"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "time",
+              "fn": "max",
+              "columns": [
+                "time"
+              ]
+            }
           ]
         }
       }
@@ -3969,7 +4207,57 @@
             }
           }
         },
-        "encoding": {}
+        "encoding": {},
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "relay",
+              "operator": "=",
+              "value": {
+                "var": "relay"
+              }
+            },
+            {
+              "column": "direction",
+              "operator": "=",
+              "value": {
+                "literal": "upstream"
+              }
+            }
+          ],
+          "groups": [
+            {
+              "column": "network"
+            },
+            {
+              "column": "payer"
+            }
+          ],
+          "measures": [
+            {
+              "as": "redemptions",
+              "fn": "count"
+            },
+            {
+              "as": "gigabytes",
+              "fn": "sum",
+              "columns": [
+                "gigabytes"
+              ],
+              "format": "gigabytes"
+            }
+          ],
+          "sort": [
+            {
+              "desc": true,
+              "column": "gigabytes"
+            }
+          ],
+          "limit": 100
+        }
       }
     },
     {
@@ -4057,7 +4345,57 @@
             }
           }
         },
-        "encoding": {}
+        "encoding": {},
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "relay",
+              "operator": "=",
+              "value": {
+                "var": "relay"
+              }
+            },
+            {
+              "column": "direction",
+              "operator": "=",
+              "value": {
+                "literal": "downstream"
+              }
+            }
+          ],
+          "groups": [
+            {
+              "column": "network"
+            },
+            {
+              "column": "payer"
+            }
+          ],
+          "measures": [
+            {
+              "as": "redemptions",
+              "fn": "count"
+            },
+            {
+              "as": "gigabytes",
+              "fn": "sum",
+              "columns": [
+                "gigabytes"
+              ],
+              "format": "gigabytes"
+            }
+          ],
+          "sort": [
+            {
+              "desc": true,
+              "column": "gigabytes"
+            }
+          ],
+          "limit": 100
+        }
       }
     },
     {
@@ -4069,29 +4407,29 @@
       "config": {
         "steps": [
           {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
             "op": "filter",
+            "column": "kind",
+            "operator": "=",
             "value": {
               "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
+            }
+          },
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
           },
           {
             "op": "aggregate",
             "groupBy": [],
             "measures": [
               {
-                "as": "value",
                 "fn": "sum",
                 "columns": [
                   "amount"
-                ]
+                ],
+                "as": "value"
               }
             ]
           }
@@ -4103,6 +4441,31 @@
         "encoding": {
           "y": [
             "value"
+          ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "kind",
+              "operator": "=",
+              "value": {
+                "literal": "deposit"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "value",
+              "fn": "sum",
+              "columns": [
+                "amount"
+              ],
+              "format": "decimal"
+            }
           ]
         }
       }
@@ -4116,29 +4479,29 @@
       "config": {
         "steps": [
           {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
             "op": "filter",
+            "column": "kind",
+            "operator": "=",
             "value": {
               "literal": "withdrawal"
-            },
-            "column": "kind",
-            "operator": "="
+            }
+          },
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
           },
           {
             "op": "aggregate",
             "groupBy": [],
             "measures": [
               {
-                "as": "value",
                 "fn": "sum",
                 "columns": [
                   "amount"
-                ]
+                ],
+                "as": "value"
               }
             ]
           }
@@ -4150,6 +4513,31 @@
         "encoding": {
           "y": [
             "value"
+          ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "kind",
+              "operator": "=",
+              "value": {
+                "literal": "withdrawal"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "value",
+              "fn": "sum",
+              "columns": [
+                "amount"
+              ],
+              "format": "decimal"
+            }
           ]
         }
       }
@@ -4190,6 +4578,22 @@
           "y": [
             "value"
           ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "groups": [],
+          "measures": [
+            {
+              "as": "value",
+              "fn": "sum",
+              "columns": [
+                "signed"
+              ],
+              "format": "decimal"
+            }
+          ]
         }
       }
     },
@@ -4223,6 +4627,19 @@
           "y": [
             "value"
           ]
+        },
+        "builder": {
+          "groups": [],
+          "measures": [
+            {
+              "as": "value",
+              "fn": "sum",
+              "columns": [
+                "signed"
+              ],
+              "format": "decimal"
+            }
+          ]
         }
       }
     },
@@ -4235,26 +4652,26 @@
       "config": {
         "steps": [
           {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
             "op": "filter",
+            "column": "kind",
+            "operator": "=",
             "value": {
               "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
+            }
+          },
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
           },
           {
             "op": "aggregate",
             "groupBy": [],
             "measures": [
               {
-                "as": "value",
-                "fn": "count"
+                "fn": "count",
+                "as": "value"
               }
             ]
           }
@@ -4266,6 +4683,28 @@
         "encoding": {
           "y": [
             "value"
+          ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "kind",
+              "operator": "=",
+              "value": {
+                "literal": "deposit"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "value",
+              "fn": "count",
+              "format": "number"
+            }
           ]
         }
       }
@@ -4279,26 +4718,26 @@
       "config": {
         "steps": [
           {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
             "op": "filter",
+            "column": "kind",
+            "operator": "=",
             "value": {
               "literal": "withdrawal"
-            },
-            "column": "kind",
-            "operator": "="
+            }
+          },
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
           },
           {
             "op": "aggregate",
             "groupBy": [],
             "measures": [
               {
-                "as": "value",
-                "fn": "count"
+                "fn": "count",
+                "as": "value"
               }
             ]
           }
@@ -4310,6 +4749,28 @@
         "encoding": {
           "y": [
             "value"
+          ]
+        },
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "kind",
+              "operator": "=",
+              "value": {
+                "literal": "withdrawal"
+              }
+            }
+          ],
+          "groups": [],
+          "measures": [
+            {
+              "as": "value",
+              "fn": "count",
+              "format": "number"
+            }
           ]
         }
       }
@@ -4473,18 +4934,18 @@
       "config": {
         "steps": [
           {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
             "op": "filter",
+            "column": "kind",
+            "operator": "=",
             "value": {
               "literal": "withdrawal"
-            },
-            "column": "kind",
-            "operator": "="
+            }
+          },
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
           },
           {
             "op": "aggregate",
@@ -4495,30 +4956,30 @@
             ],
             "measures": [
               {
-                "as": "withdrawn",
                 "fn": "sum",
                 "columns": [
                   "amount"
-                ]
+                ],
+                "as": "withdrawn"
               },
               {
-                "as": "withdrawals",
-                "fn": "count"
+                "fn": "count",
+                "as": "withdrawals"
               }
             ]
           },
           {
+            "op": "sort",
             "by": [
               {
                 "desc": true,
                 "column": "withdrawn"
               }
-            ],
-            "op": "sort"
+            ]
           },
           {
-            "n": 100,
-            "op": "limit"
+            "op": "limit",
+            "n": 100
           }
         ],
         "options": {
@@ -4542,7 +5003,54 @@
             }
           }
         },
-        "encoding": {}
+        "encoding": {},
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "kind",
+              "operator": "=",
+              "value": {
+                "literal": "withdrawal"
+              }
+            }
+          ],
+          "groups": [
+            {
+              "column": "label"
+            },
+            {
+              "column": "account"
+            },
+            {
+              "column": "node"
+            }
+          ],
+          "measures": [
+            {
+              "as": "withdrawn",
+              "fn": "sum",
+              "columns": [
+                "amount"
+              ],
+              "format": "decimal"
+            },
+            {
+              "as": "withdrawals",
+              "fn": "count",
+              "format": "number"
+            }
+          ],
+          "sort": [
+            {
+              "desc": true,
+              "column": "withdrawn"
+            }
+          ],
+          "limit": 100
+        }
       }
     },
     {
@@ -4554,18 +5062,18 @@
       "config": {
         "steps": [
           {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
             "op": "filter",
+            "column": "kind",
+            "operator": "=",
             "value": {
               "literal": "deposit"
-            },
-            "column": "kind",
-            "operator": "="
+            }
+          },
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
           },
           {
             "op": "aggregate",
@@ -4576,30 +5084,30 @@
             ],
             "measures": [
               {
-                "as": "deposited",
                 "fn": "sum",
                 "columns": [
                   "amount"
-                ]
+                ],
+                "as": "deposited"
               },
               {
-                "as": "deposits",
-                "fn": "count"
+                "fn": "count",
+                "as": "deposits"
               }
             ]
           },
           {
+            "op": "sort",
             "by": [
               {
                 "desc": true,
                 "column": "deposited"
               }
-            ],
-            "op": "sort"
+            ]
           },
           {
-            "n": 100,
-            "op": "limit"
+            "op": "limit",
+            "n": 100
           }
         ],
         "options": {
@@ -4623,7 +5131,54 @@
             }
           }
         },
-        "encoding": {}
+        "encoding": {},
+        "builder": {
+          "window": {
+            "column": "time"
+          },
+          "filters": [
+            {
+              "column": "kind",
+              "operator": "=",
+              "value": {
+                "literal": "deposit"
+              }
+            }
+          ],
+          "groups": [
+            {
+              "column": "label"
+            },
+            {
+              "column": "account"
+            },
+            {
+              "column": "node"
+            }
+          ],
+          "measures": [
+            {
+              "as": "deposited",
+              "fn": "sum",
+              "columns": [
+                "amount"
+              ],
+              "format": "decimal"
+            },
+            {
+              "as": "deposits",
+              "fn": "count",
+              "format": "number"
+            }
+          ],
+          "sort": [
+            {
+              "desc": true,
+              "column": "deposited"
+            }
+          ],
+          "limit": 100
+        }
       }
     },
     {

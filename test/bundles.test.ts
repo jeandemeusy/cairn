@@ -18,6 +18,7 @@ import {
   request,
 } from './support';
 import { fragmentsNamed, listsNamed } from '../lib/bundles/format';
+import { finalizeConfig, type VisualizationConfig, type VisualizationType } from '../lib/viz/config';
 import { expandEventTopics } from '../lib/query/event-topic';
 import { Client } from 'pg';
 
@@ -508,6 +509,17 @@ describe(
         // The fixture's tickets are all worth one hop.
         assert.deepEqual(drawn.rows.map((row) => Number(row[0])), [1], direction);
         assert.ok(Number(drawn.rows[0][1]) > 0);
+      }
+    });
+
+    it('saves every chart in the simple form or as SQL, never as bare steps', () => {
+      const charts = example.charts as Array<{ key: string; type: VisualizationType; config: VisualizationConfig }>;
+      for (const { key, type, config } of charts) {
+        assert.notEqual(Boolean(config.builder), Boolean(config.sql), key);
+        if (!config.builder) continue;
+        // What the form compiles to is what the chart draws.
+        const { steps, encoding } = finalizeConfig(type, { ...config, steps: [], encoding: {} });
+        assert.deepEqual({ steps, encoding }, { steps: config.steps, encoding: config.encoding }, key);
       }
     });
 
