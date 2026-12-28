@@ -4245,8 +4245,9 @@ a.settings-card {
 /* The bar's controls share one outer height. The buttons inside a segmented
    pill are 27px, and the pill's own padding and rule make the box round them
    taller in this style; everything that stands alone (the chip, a field, the
-   views menu) takes the pill's outer height so the row sits on one line. */
-.dashboard-vars .network-switch button {
+   views menu) takes the pill's outer height so the row sits on one line. The
+   calendar opens inside the pill, but its buttons are not segments. */
+.dashboard-vars .network-switch button:not(.date-pop *) {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;

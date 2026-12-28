@@ -170,7 +170,7 @@ text variable such as a selected client. A chart reads them through its steps,
 and a widget can be linked so that clicking a row or bar sets a variable here or
 on another dashboard, and can be shown only while a variable is set — which is
 how a drill-down works. Variables travel in the address
-(`/dashboards/usage?range=7d&client=0x…`), so any view can be linked to. A range variable also offers a **Custom** choice with a start and an optional end date (UTC; no end means until today), written in the address as `range=2026-01-31..2026-02-15` or `range=2026-01-31..`.
+(`/dashboards/usage?range=7d&client=0x…`), so any view can be linked to. A range variable also offers a **Custom** choice with a start and an optional end date (UTC; no end means until today), written in the address as `range=2026-01-31..2026-02-15` or `range=2026-01-31..`. The address also takes a trailing window the variable does not list, such as `range=2d`.
 Editors can save named views of the current variables for dashboard readers.
 Tile settings let them choose a destination dashboard and one of its variables
 for a row or bar click. Click a number or select **Why this value?** from a

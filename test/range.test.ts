@@ -13,6 +13,7 @@ import { resolveVariables } from '@/lib/viz/dashboard-data';
 import {
   isAcceptedRangeValue,
   isTimeRangeOptions,
+  unlistedWindow,
   parseDateRange,
   DAY,
   RELATIVE_UNITS,
@@ -173,9 +174,26 @@ describe('range options', () => {
     const value = '2026-01-01..2026-01-31';
     assert.equal(isAcceptedRangeValue(time, '7d'), true);
     assert.equal(isAcceptedRangeValue(time, value), true);
-    assert.equal(isAcceptedRangeValue(time, '30d'), false);
+    assert.equal(isAcceptedRangeValue(select, '30d'), false);
     assert.equal(isAcceptedRangeValue(blocks, value), false);
     assert.equal(isAcceptedRangeValue(select, value), false);
+  });
+
+  it('accepts a trailing window no option lists, and names it', () => {
+    const time = { type: 'range', options: ['7d', 'all'] };
+    for (const [value, name] of [
+      ['2d', '2 days'],
+      ['1w', '1 week'],
+      ['12h', '12 hours'],
+    ]) {
+      assert.equal(isAcceptedRangeValue(time, value), true, value);
+      assert.equal(unlistedWindow(time, value), name);
+    }
+    for (const value of ['7d', 'all', '0d', 'soon', '2026-01-01..', undefined])
+      assert.equal(unlistedWindow(time, value), null, value);
+    assert.equal(isAcceptedRangeValue(time, '0d'), false);
+    const blocks = { type: 'range', options: ['100000', 'all'] };
+    assert.equal(isAcceptedRangeValue(blocks, '2d'), false);
   });
 
   it('does not accept, or throw on, a range that is written wrong', () => {
@@ -224,6 +242,8 @@ describe('range options', () => {
         { range: value, blocks: value, pick: value },
       );
       assert.equal(resolved.range, value);
+      const range = [variable('range', 'range', ['7d', '30d'])];
+      assert.equal(resolveVariables(range, { range: '2d' }).range, '2d');
       assert.equal(resolved.blocks, '100000');
       assert.equal(resolved.pick, '7d');
     });

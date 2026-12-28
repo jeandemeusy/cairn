@@ -7,6 +7,7 @@ import {
   isRealDay,
   isTimeRangeOptions,
   splitAbsoluteRange,
+  unlistedWindow,
   utcDay,
 } from '@/lib/viz/range';
 import type { DashboardVariable } from '../api';
@@ -40,6 +41,8 @@ export function VariableSwitch({
     from: isRealDay(written.from) ? written.from : '',
     to: isRealDay(written.to) ? written.to : '',
   };
+  // A window from the address that no option offers, such as `2d`.
+  const unlisted = unlistedWindow(variable, value);
   const [open, setOpen] = useState(false);
   const [today] = useState(() => utcDay(new Date()));
   const customOk =
@@ -77,6 +80,16 @@ export function VariableSwitch({
           {variable.labels?.[option] ?? (option === 'all' ? 'All' : option)}
         </button>
       ))}
+      {unlisted && (
+        <button
+          type="button"
+          aria-pressed={!editing}
+          className={editing ? '' : 'active'}
+          onClick={() => setOpen(false)}
+        >
+          {unlisted}
+        </button>
+      )}
       {customOk && (
         <button
           type="button"

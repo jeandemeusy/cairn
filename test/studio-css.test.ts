@@ -24,6 +24,14 @@ describe('studio.css chart frames', () => {
   });
 });
 
+describe('studio.css dashboard bar', () => {
+  it('leaves the calendar buttons to their own layout', () => {
+    const body = rule('.dashboard-vars .network-switch button:not(.date-pop *)');
+    assert.match(body, /display:\s*inline-flex/);
+    assert.ok(!studio.includes('\n.dashboard-vars .network-switch button {'));
+  });
+});
+
 describe('studio.css state colours', () => {
   const globals = readFileSync(
     new URL('../app/globals.css', import.meta.url),
