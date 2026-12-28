@@ -511,6 +511,51 @@ describe(
       }
     });
 
+    it('draws its charts over time by hour up to 2 days, by day at 60', async () => {
+      const charts = example.charts as Array<{ key: string; query: string; type: string; config: Json }>;
+      const draw = async (key: string, range: string) => {
+        const chart = charts.find((entry) => entry.key === key);
+        assert.ok(chart, key);
+        const response = await post(routes.chart, '/api/v1/visualizations/preview', {
+          query: chart.query,
+          type: chart.type,
+          config: chart.config,
+          network: 'jura',
+          vars: { range, client: '0x00', relay: '0x00', exit: '0x00' },
+        });
+        assert.equal(response.status, 200, `${key}: ${JSON.stringify(await response.clone().json())}`);
+        return body<{ columns: Array<{ name: string; type: string }>; rows: unknown[][] }>(response);
+      };
+      for (const key of [
+        'gnosis-vpn/volume',
+        'gnosis-vpn/daily-users',
+        'gnosis-vpn/exits-withdrawn-per-day',
+        'gnosis-vpn-client/daily',
+        'gnosis-vpn-relay/daily',
+      ]) {
+        assert.deepEqual((await draw(key, '2d')).columns[0], { name: 'period', type: 'timestamptz' }, key);
+        assert.deepEqual((await draw(key, '60d')).columns[0], { name: 'period', type: 'date' }, key);
+      }
+      for (const key of ['curvy-exits/income-expenses', 'curvy-pool/daily', 'curvy-pool/notes'])
+        for (const range of ['2d', '60d'])
+          assert.equal((await draw(key, range)).columns[0].name, 'period', key);
+
+      // The newest day with traffic: its hours add up to its one daily bar.
+      const weekly = (await draw('gnosis-vpn/volume', 'all')).rows;
+      const week = String(weekly[weekly.length - 1][0]).slice(0, 10);
+      const sunday = new Date(Date.parse(week) + 6 * 86_400_000).toISOString().slice(0, 10);
+      const daily = (await draw('gnosis-vpn/volume', `${week}..${sunday}`)).rows;
+      assert.ok(daily.length > 0);
+      const day = String(daily[daily.length - 1][0]).slice(0, 10);
+      const hourly = (await draw('gnosis-vpn/volume', `${day}..${day}`)).rows;
+      assert.ok(hourly.length > 0);
+      for (const [period] of hourly)
+        assert.match(new Date(String(period)).toISOString(), new RegExp(`^${day}T\\d\\d:00:00\\.000Z$`));
+      const total = (rows: unknown[][]) => rows.reduce((sum, row) => sum + Number(row[2]), 0);
+      const expected = total(daily.filter((row) => String(row[0]).startsWith(day)));
+      assert.ok(Math.abs(total(hourly) - expected) <= expected * 1e-9);
+    });
+
     it('detects the exits from the service registry, with no list', async () => {
       // The fixture registers accounts 4 and 5 as gvpn:exit (5 updates its
       // metadata afterwards), a client that deregisters again, and account 7
@@ -822,7 +867,7 @@ describe(
           vars: { range: 'all' },
         }),
       );
-      assert.deepEqual(drawn.columns.map((column) => column.name), ['day', 'deposits', 'transfers', 'withdrawals']);
+      assert.deepEqual(drawn.columns.map((column) => column.name), ['period', 'deposits', 'transfers', 'withdrawals']);
       assert.deepEqual(drawn.rows.map((entry) => entry.slice(1).map(Number)), [[1, 1, 1]]);
 
       const changes = await read('curvy-pool-changes', 'change, detail');

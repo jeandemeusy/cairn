@@ -1000,7 +1000,7 @@
           {
             "as": "period",
             "op": "bucket",
-            "unit": "day",
+            "unit": "auto",
             "column": "time"
           },
           {
@@ -1039,8 +1039,7 @@
           },
           "groups": [
             {
-              "as": "period",
-              "unit": "day",
+              "unit": "auto",
               "column": "time"
             }
           ],
@@ -1172,7 +1171,7 @@
     {
       "key": "gnosis-vpn/daily-users",
       "query": "client-deployments",
-      "title": "New clients per day",
+      "title": "New clients",
       "description": "",
       "type": "bar",
       "config": {
@@ -1186,7 +1185,7 @@
           {
             "as": "period",
             "op": "bucket",
-            "unit": "day",
+            "unit": "auto",
             "column": "time"
           },
           {
@@ -1213,8 +1212,7 @@
         "builder": {
           "groups": [
             {
-              "as": "period",
-              "unit": "day",
+              "unit": "auto",
               "column": "time"
             }
           ],
@@ -1543,7 +1541,7 @@
     {
       "key": "gnosis-vpn/exits-withdrawn-per-day",
       "query": "curvy-exit-withdrawals",
-      "title": "Withdrawn per day",
+      "title": "Withdrawn",
       "description": "",
       "type": "bar",
       "config": {
@@ -1557,7 +1555,7 @@
           {
             "as": "period",
             "op": "bucket",
-            "unit": "day",
+            "unit": "auto",
             "column": "time"
           },
           {
@@ -2102,7 +2100,7 @@
       "description": "",
       "type": "bar",
       "config": {
-        "sql": "SELECT day, income, -spent AS expenses,\n  SUM(COALESCE(income, 0) - COALESCE(spent, 0)) OVER (ORDER BY day ROWS UNBOUNDED PRECEDING) AS net\nFROM (\n  SELECT date_trunc('day', time) AS day,\n    NULLIF(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0) AS income,\n    NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS spent\n  FROM {{result}}\n  WHERE node = lower(trim({{exit}}))\n    AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\n  GROUP BY 1\n) AS daily\nORDER BY day",
+        "sql": "SELECT period, income, -spent AS expenses,\n  SUM(COALESCE(income, 0) - COALESCE(spent, 0)) OVER (ORDER BY period ROWS UNBOUNDED PRECEDING) AS net\nFROM (\n  SELECT date_trunc({{range.unit}}, time) AS period,\n    NULLIF(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0) AS income,\n    NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS spent\n  FROM {{result}}\n  WHERE node = lower(trim({{exit}}))\n    AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\n  GROUP BY 1\n) AS flows\nORDER BY period",
         "steps": [],
         "options": {
           "step": true,
@@ -2131,14 +2129,14 @@
             }
           },
           "formats": {
-            "day": "date"
+            "period": "date"
           },
           "stacked": true,
           "alignZero": true,
           "legendPosition": "side"
         },
         "encoding": {
-          "x": "day",
+          "x": "period",
           "y": [
             "income",
             "expenses",
@@ -2927,7 +2925,7 @@
     {
       "key": "gnosis-vpn-client/daily",
       "query": "vpn-traffic",
-      "title": "Volume per day",
+      "title": "Volume",
       "description": "",
       "type": "bar",
       "config": {
@@ -2957,7 +2955,7 @@
           {
             "as": "period",
             "op": "bucket",
-            "unit": "day",
+            "unit": "auto",
             "column": "time"
           },
           {
@@ -2987,8 +2985,7 @@
         "builder": {
           "groups": [
             {
-              "as": "period",
-              "unit": "day",
+              "unit": "auto",
               "column": "time"
             }
           ],
@@ -3777,7 +3774,7 @@
     {
       "key": "gnosis-vpn-relay/daily",
       "query": "vpn-traffic",
-      "title": "Volume per day",
+      "title": "Volume",
       "description": "",
       "type": "bar",
       "config": {
@@ -3797,15 +3794,15 @@
             "column": "time"
           },
           {
-            "as": "day",
+            "as": "period",
             "op": "bucket",
-            "unit": "day",
+            "unit": "auto",
             "column": "time"
           },
           {
             "op": "aggregate",
             "groupBy": [
-              "day",
+              "period",
               "direction"
             ],
             "measures": [
@@ -3821,7 +3818,7 @@
           {
             "by": [
               {
-                "column": "day"
+                "column": "period"
               },
               {
                 "desc": true,
@@ -3838,7 +3835,7 @@
           },
           "groups": [
             {
-              "unit": "day",
+              "unit": "auto",
               "column": "time"
             }
           ],
@@ -3872,7 +3869,7 @@
           "format": "gigabytes",
           "legend": true,
           "formats": {
-            "day": "date",
+            "period": "date",
             "gigabytes": "gigabytes"
           },
           "stacked": true,
@@ -3880,7 +3877,7 @@
           "legendPosition": "below"
         },
         "encoding": {
-          "x": "day",
+          "x": "period",
           "y": [
             "gigabytes"
           ],
@@ -4320,11 +4317,11 @@
     {
       "key": "curvy-pool/daily",
       "query": "curvy-pool-flows",
-      "title": "In and out per day",
+      "title": "In and out",
       "description": "",
       "type": "bar",
       "config": {
-        "sql": "SELECT date_trunc('day', time) AS day,\n  NULLIF(SUM(amount) FILTER (WHERE kind = 'deposit'), 0) AS deposited,\n  -NULLIF(SUM(amount) FILTER (WHERE kind = 'withdrawal'), 0) AS withdrawn\nFROM {{result}}\nWHERE time IS NOT NULL\nGROUP BY 1\nORDER BY 1",
+        "sql": "SELECT date_trunc({{range.unit}}, time) AS period,\n  NULLIF(SUM(amount) FILTER (WHERE kind = 'deposit'), 0) AS deposited,\n  -NULLIF(SUM(amount) FILTER (WHERE kind = 'withdrawal'), 0) AS withdrawn\nFROM {{result}}\nWHERE time IS NOT NULL\nGROUP BY 1\nORDER BY 1",
         "steps": [
           {
             "op": "range",
@@ -4355,13 +4352,13 @@
             }
           },
           "formats": {
-            "day": "date"
+            "period": "date"
           },
           "stacked": true,
           "legendPosition": "below"
         },
         "encoding": {
-          "x": "day",
+          "x": "period",
           "y": [
             "deposited",
             "withdrawn"
@@ -4413,11 +4410,11 @@
     {
       "key": "curvy-pool/notes",
       "query": "curvy-pool-notes",
-      "title": "Transactions per day",
+      "title": "Transactions",
       "description": "",
       "type": "bar",
       "config": {
-        "sql": "-- Counts transactions, not notes: a transfer always creates 10 notes and spends\n-- 2, most of them zero-value padding that looks like any other note.\n--   deposit     creates a note whose amount is public (plaintext)\n--   transfer    creates private notes and spends some, in one transaction\n--   withdrawal  spends notes without creating any\nWITH per_transaction AS (\n  SELECT transaction, MIN(time) AS time,\n    COUNT(*) FILTER (WHERE kind = 'created' AND plaintext > 0) AS deposits,\n    COUNT(*) FILTER (WHERE kind = 'created' AND plaintext = 0) AS transfers,\n    COUNT(*) FILTER (WHERE kind = 'spent') AS spends\n  FROM {{result}}\n  WHERE time IS NOT NULL AND kind IN ('created', 'spent')\n  GROUP BY transaction\n)\nSELECT date_trunc('day', time) AS day,\n  NULLIF(SUM(deposits), 0) AS deposits,\n  NULLIF(SUM(transfers), 0) AS transfers,\n  NULLIF(SUM(GREATEST(spends - transfers, 0)), 0) AS withdrawals\nFROM per_transaction\nGROUP BY 1\nORDER BY 1",
+        "sql": "-- Counts transactions, not notes: a transfer always creates 10 notes and spends\n-- 2, most of them zero-value padding that looks like any other note.\n--   deposit     creates a note whose amount is public (plaintext)\n--   transfer    creates private notes and spends some, in one transaction\n--   withdrawal  spends notes without creating any\nWITH per_transaction AS (\n  SELECT transaction, MIN(time) AS time,\n    COUNT(*) FILTER (WHERE kind = 'created' AND plaintext > 0) AS deposits,\n    COUNT(*) FILTER (WHERE kind = 'created' AND plaintext = 0) AS transfers,\n    COUNT(*) FILTER (WHERE kind = 'spent') AS spends\n  FROM {{result}}\n  WHERE time IS NOT NULL AND kind IN ('created', 'spent')\n  GROUP BY transaction\n)\nSELECT date_trunc({{range.unit}}, time) AS period,\n  NULLIF(SUM(deposits), 0) AS deposits,\n  NULLIF(SUM(transfers), 0) AS transfers,\n  NULLIF(SUM(GREATEST(spends - transfers, 0)), 0) AS withdrawals\nFROM per_transaction\nGROUP BY 1\nORDER BY 1",
         "steps": [
           {
             "op": "range",
@@ -4452,13 +4449,13 @@
             }
           },
           "formats": {
-            "day": "date"
+            "period": "date"
           },
           "stacked": true,
           "legendPosition": "below"
         },
         "encoding": {
-          "x": "day",
+          "x": "period",
           "y": [
             "deposits",
             "transfers",
@@ -4966,7 +4963,7 @@
           "width": 8,
           "height": 200,
           "options": {
-            "note": "Client deployments per day.",
+            "note": "Client deployments over the window: hourly up to 2 days, daily beyond.",
             "layout": {
               "row": 9,
               "rows": 4,
@@ -5581,7 +5578,7 @@
           "width": 6,
           "height": 230,
           "options": {
-            "note": "Upstream volume per day in the window.",
+            "note": "Upstream volume in the window: hourly up to 2 days, daily beyond.",
             "layout": {
               "row": 2,
               "rows": 4,
@@ -5815,7 +5812,7 @@
           "width": 4,
           "height": 230,
           "options": {
-            "note": "Volume per day in the window, upstream and downstream.",
+            "note": "Volume in the window, upstream and downstream: hourly up to 2 days, daily beyond.",
             "layout": {
               "row": 2,
               "rows": 4,
