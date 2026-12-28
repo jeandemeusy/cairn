@@ -116,7 +116,7 @@ const UNIT_NAMES: Record<Unit, string> = {
 };
 
 export const UNIT_LABELS: Record<Unit, string> = {
-  auto: 'By range: day or week, or bins of a number',
+  auto: 'By range: hour, day or week, or bins of a number',
   hour: 'Hour',
   day: 'Day',
   week: 'Week',

@@ -370,6 +370,23 @@ describe('what the SQL looks like', () => {
     );
   });
 
+  it('keeps the hours of a time bucketed by the range', () => {
+    const bucket = (column: string, window?: string) =>
+      stepsToSql(COLUMNS, [
+        {
+          op: 'bucket',
+          column,
+          unit: 'auto',
+          as: 'period',
+          ...(window ? { window } : {}),
+        },
+      ]);
+    assert.match(bucket('time'), /date_trunc\(\{\{range\.unit\}\}, time\) AS/);
+    assert.match(bucket('day'), /day::timestamp\)::date AS/);
+    assert.match(bucket('time', '1d'), /date_trunc\('hour', time\) AS/);
+    assert.match(bucket('time', '7d'), /date_trunc\('day', time\)::date AS/);
+  });
+
   it('refuses what has no equal rather than change it', () => {
     assert.throws(
       () =>

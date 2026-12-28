@@ -131,6 +131,17 @@ describe('linearBarAxis', () => {
       10.5 * day,
     ]);
   });
+  it('keeps an hour bucket an hour wide, however far apart they are', () => {
+    const hour = day / 24;
+    const at = (...hours: number[]) => domain(hours.map((h) => h * hour), true, false);
+    assert.deepEqual(at(2, 14), [1.5 * hour, 14.5 * hour]);
+    assert.deepEqual(at(14), [13.5 * hour, 14.5 * hour]);
+    // The axis may end on a point for now.
+    assert.deepEqual(at(2, 14, 26.4), [1.5 * hour, 26.9 * hour]);
+    // Days at midnight, and moments off the hour, keep their own step.
+    assert.deepEqual(at(0, 24), [-12 * hour, 36 * hour]);
+    assert.deepEqual(at(2.5, 5.5), [hour, 7 * hour]);
+  });
   it('handles a single point and numbers', () => {
     assert.deepEqual(domain([5], false, false), [4.5, 5.5]);
     assert.deepEqual(domain([10, 20], false, false), [5, 25]);

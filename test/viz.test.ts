@@ -574,6 +574,7 @@ describe(
           return data.rows[0];
         };
         assert.deepEqual(await read('7d'), ['day', 6, false, 'c', '252']);
+        assert.equal((await read('2d'))[0], 'hour');
         const [unit, , ends] = await read('2026-01-01..2026-03-31');
         assert.deepEqual([unit, ends], ['week', true]);
         const bad = await preview({ sql: 'SELECT {{result.unit}}' });

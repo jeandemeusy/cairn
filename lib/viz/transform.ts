@@ -72,8 +72,9 @@ export type Step =
       op: 'bucket';
       column: string;
       /**
-       * `auto` is by day for a range variable of up to 31 days and by week
-       * beyond, so one chart reads well at every range a dashboard offers. On
+       * `auto` is by hour for a range variable of up to 2 days, by day up to
+       * 62 and by week beyond (`autoUnit`), so one chart reads well at every
+       * range a dashboard offers; a date column has no hours, so by day. On
        * a number column it bins: `size` wide, or for `auto` about forty bins
        * over the window (a round 1, 2 or 5 × 10ⁿ), each named by its start.
        */
@@ -172,6 +173,15 @@ export function rangeDays(value: unknown): number | null {
   if (range?.kind === 'absolute') return range.days;
   if (range?.kind !== 'relative') return null;
   return (range.count * RELATIVE_UNITS[range.unit].hours) / 24;
+}
+
+/**
+ * The unit `auto` buckets a time by: hours up to 2 days, days up to 62 (the
+ * widest two months), weeks beyond or without a window.
+ */
+export function autoUnit(value: unknown): 'hour' | 'day' | 'week' {
+  const days = rangeDays(value) ?? Infinity;
+  return days <= 2 ? 'hour' : days <= 62 ? 'day' : 'week';
 }
 
 const COUNT = /^\d{1,15}$/;
@@ -581,13 +591,14 @@ export function buildSql(
         const ts = column.type === 'date' ? `${col}::timestamp` : col;
         let expression: string;
         let type: ColumnType;
-        const unit =
+        const auto =
           step.unit === 'auto'
-            ? (rangeDays(step.window ?? vars[step.var ?? 'range']) ??
-                Infinity) <= 31
-              ? 'day'
-              : 'week'
-            : step.unit;
+            ? autoUnit(step.window ?? vars[step.var ?? 'range'])
+            : null;
+        const unit =
+          auto === 'hour' && column.type === 'date'
+            ? 'day'
+            : (auto ?? step.unit);
         switch (unit) {
           case 'hour':
             expression = `date_trunc('hour', ${ts})`;
