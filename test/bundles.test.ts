@@ -936,6 +936,41 @@ describe(
       assert.deepEqual(drawn.columns.map((column) => column.name), ['period', 'deposits', 'transfers', 'withdrawals']);
       assert.deepEqual(drawn.rows.map((entry) => entry.slice(1).map(Number)), [[1, 1, 1]]);
 
+      // What the pool holds is totalled over every flow, then cut to the window.
+      const flows = (example.charts as Array<{ key: string; type: string; config: Json }>).find(
+        (chart) => chart.key === 'curvy-pool/daily',
+      );
+      assert.ok(flows);
+      const over = async (range: string) => {
+        const response = await post(routes.chart, '/api/v1/visualizations/preview', {
+          query: 'curvy-pool-flows',
+          type: flows.type,
+          config: flows.config,
+          network: 'jura',
+          vars: { range },
+        });
+        assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+        const result = await body<{ columns: Array<{ name: string }>; rows: unknown[][] }>(response);
+        assert.deepEqual(
+          result.columns.map((column) => column.name),
+          ['period', 'deposited', 'withdrawn', 'held'],
+        );
+        return result.rows;
+      };
+      const all = await over('all');
+      const total = Number(all[all.length - 1][3]);
+      assert.notEqual(total, 0);
+      const sum = (rows: unknown[][]) =>
+        rows.reduce((acc, row) => acc + Number(row[1] ?? 0) + Number(row[2] ?? 0), 0);
+      assert.ok(Math.abs(sum(all) - total) < 1e-9);
+      // No flow in the last day: every hour shows what the pool holds, not zero.
+      const quiet = await over('1d');
+      assert.ok(quiet.length >= 24);
+      assert.deepEqual([...new Set(quiet.map((row) => Number(row[3])))], [total]);
+      assert.equal(sum(quiet), 0);
+      // Before the first flow there is nothing to draw.
+      assert.deepEqual(await over('2015-01-01..2015-01-02'), []);
+
       const changes = await read('curvy-pool-changes', 'change, detail');
       assert.deepEqual(
         changes.map((entry) => [entry.change, entry.detail]),

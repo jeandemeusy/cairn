@@ -59,15 +59,18 @@ export function tipValue(
 
 /**
  * How the x values are written. A day alone would label every hour of a short
- * range the same, so times that share a day show their hour too.
+ * range the same, so times that share a day, or are known to be hours
+ * (`hourly`), show their hour too.
  */
 export function xFormatFor(
   data: Array<Record<string, unknown>>,
   xType: string | undefined,
   format: Format | undefined,
+  hourly = false,
 ): Format | undefined {
   if (format !== 'date' || (xType !== 'timestamptz' && xType !== 'timestamp'))
     return format;
+  if (hourly) return 'datetime';
   const days = new Set<string>();
   for (const { x } of data) {
     const time = new Date(typeof x === 'number' ? x : String(x));

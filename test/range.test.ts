@@ -11,6 +11,7 @@ import { Client } from 'pg';
 
 import { resolveVariables } from '@/lib/viz/dashboard-data';
 import {
+  hourWindow,
   isAcceptedRangeValue,
   isTimeRangeOptions,
   unlistedWindow,
@@ -278,5 +279,46 @@ describe('relative units', () => {
     assert.equal(rangeInterval('6m'), '6 months');
     assert.equal(rangeInterval('all'), null);
     assert.throws(() => rangeInterval('soon'));
+  });
+});
+
+describe('hourWindow', () => {
+  const now = new Date('2026-12-28T13:21:00Z');
+  const range = { op: 'range', var: 'range', anchor: 'now' };
+  const auto = { op: 'bucket', unit: 'auto' };
+  const read = (value: string, config: object = { steps: [range, auto] }) => {
+    const found = hourWindow(config as never, { range: value }, now);
+    return (
+      found &&
+      [found.from, found.to].map((at) => new Date(at).toISOString().slice(0, 13))
+    );
+  };
+
+  it('spans a trailing window and whole days, up to now', () => {
+    assert.deepEqual(read('1d'), ['2026-12-27T13', '2026-12-28T13']);
+    assert.deepEqual(read('2d'), ['2026-12-26T13', '2026-12-28T13']);
+    assert.deepEqual(read('2026-12-24..2026-12-25'), [
+      '2026-12-24T00',
+      '2026-12-25T23',
+    ]);
+    assert.deepEqual(read('2026-12-28..'), ['2026-12-28T00', '2026-12-28T13']);
+  });
+
+  it('reads a chart grouped in SQL', () => {
+    const sql = 'SELECT date_trunc({{range.unit}}, time) FROM {{result}}';
+    assert.ok(read('1d', { steps: [range], sql }));
+    assert.equal(read('1d', { steps: [range], sql: 'SELECT 1' }), undefined);
+  });
+
+  it('leaves longer windows, open ones and other groupings alone', () => {
+    for (const value of ['7d', 'all', '2026-12-01..2026-12-28', '2026-02-30..'])
+      assert.equal(read(value), undefined, value);
+    assert.equal(
+      read('1d', { steps: [range, { op: 'bucket', unit: 'day' }] }),
+      undefined,
+    );
+    const latest = { op: 'range', var: 'range' };
+    assert.equal(read('1d', { steps: [latest, auto] }), undefined);
+    assert.equal(hourWindow(undefined, {}, now), undefined);
   });
 });
