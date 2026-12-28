@@ -75,7 +75,8 @@ CREATE TABLE channel_state (
 );
 
 -- Ten events per channel: an open at ticket index 0, then nine redemptions that
--- advance the index by (channel id) tickets each.
+-- advance the index by (channel id) tickets each and move 0.1 token, the price
+-- of a ticket at a winning probability of 1, down to a balance of 1.
 INSERT INTO channel_state (
   channel_id, published_block, published_tx_index, published_log_index,
   epoch, ticket_index, balance, status
@@ -87,7 +88,7 @@ SELECT
   0,
   1,
   step * ch.id,
-  decode(lpad(to_hex(1000000000000000000), 64, '0'), 'hex'),
+  decode(lpad(to_hex(1000000000000000000 + (9 - step) * 100000000000000000), 64, '0'), 'hex'),
   1
 FROM channel AS ch, generate_series(0, 9) AS step;
 

@@ -244,33 +244,68 @@ SELECT md5(current_setting('demo.seed') || ':channel:' || payer || ':' || paid)
 FROM (SELECT DISTINCT payer, paid FROM payment WHERE payer <> paid) AS pairs
 ORDER BY payer, paid;
 
+-- Oracle history: winning probability falls from 1 to 0.2 in steps, the first
+-- update arriving after the earliest traffic; the ticket price changes twice.
+CREATE TEMP TABLE oracle AS
+SELECT * FROM (VALUES
+  ('win', 300, 1.0::double precision),
+  ('win', 200, 0.5),
+  ('win', 90, 0.25),
+  ('win', 21, 0.2),
+  ('price', 310, 0.1),
+  ('price', 100, 0.15)
+) AS o (kind, days_ago, value);
+
 -- Channel events. Each channel opens at ticket index 0 an hour before its first
 -- payment, and every payment advances the index by its tickets. Every tenth
 -- channel is closed and reopened halfway — a new epoch restarting the index —
 -- and every seventh gets a funding event that leaves the index where it was.
+-- A payment redeems one winning ticket, worth price x hops / winning probability:
+-- every fourth channel is the first of two hops, and every fortieth client
+-- issues its tickets at a winning probability of 1 whatever the oracle says.
 CREATE TEMP TABLE event AS
 WITH numbered AS (
   SELECT channel.id AS channel_id, p.ts, p.tickets,
+         COALESCE(price.value, 0.1)::numeric
+           * CASE WHEN channel.id % 4 = 1 THEN 2 ELSE 1 END
+           / CASE WHEN p.payer > 17 AND (p.payer - 17) % 40 = 0 THEN 1
+                  ELSE COALESCE(win.value, 1) END::numeric AS amount,
          row_number() OVER (PARTITION BY channel.id ORDER BY p.ts, p.tickets) AS seq,
          count(*) OVER (PARTITION BY channel.id) AS total
   FROM payment AS p
   JOIN channel ON channel.source = p.payer AND channel.destination = p.paid
+  LEFT JOIN LATERAL (
+    SELECT value FROM oracle
+    WHERE kind = 'price'
+      AND pg_temp.block_at((SELECT now_s FROM demo) - days_ago * 86400 + 3600) <= pg_temp.block_at(p.ts)
+    ORDER BY days_ago LIMIT 1
+  ) AS price ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT value FROM oracle
+    WHERE kind = 'win'
+      AND pg_temp.block_at((SELECT now_s FROM demo) - days_ago * 86400 + 3600) <= pg_temp.block_at(p.ts)
+    ORDER BY days_ago LIMIT 1
+  ) AS win ON TRUE
 ),
 epoched AS (
-  SELECT *, CASE WHEN channel_id % 10 = 0 AND seq > total / 2 THEN 2 ELSE 1 END AS epoch
+  SELECT *,
+         -- What the channel still has to pay out after this payment.
+         sum(amount) OVER (PARTITION BY channel_id) - sum(amount) OVER (PARTITION BY channel_id ORDER BY seq) AS unpaid,
+         CASE WHEN channel_id % 10 = 0 AND seq > total / 2 THEN 2 ELSE 1 END AS epoch
   FROM numbered
 )
 SELECT channel_id, ts, epoch,
-       sum(tickets) OVER (PARTITION BY channel_id, epoch ORDER BY seq) AS ticket_index
+       sum(tickets) OVER (PARTITION BY channel_id, epoch ORDER BY seq) AS ticket_index,
+       unpaid
 FROM epoched
 UNION ALL
-SELECT channel_id, min(ts) - 3600, 1, 0 FROM numbered GROUP BY channel_id
+SELECT channel_id, min(ts) - 3600, 1, 0, sum(amount) FROM numbered GROUP BY channel_id
 UNION ALL
-SELECT channel_id, ts + 7, epoch, ticket_index
+SELECT channel_id, ts + 7, epoch, ticket_index, unpaid
 FROM (
-  SELECT channel_id, ts, 1 AS epoch,
+  SELECT channel_id, ts, 1 AS epoch, unpaid,
          sum(tickets) OVER (PARTITION BY channel_id ORDER BY seq) AS ticket_index, seq
-  FROM numbered WHERE channel_id % 7 = 0 AND channel_id % 10 <> 0
+  FROM epoched WHERE channel_id % 7 = 0 AND channel_id % 10 <> 0
 ) AS funded
 WHERE seq % 5 = 0;
 
@@ -284,9 +319,9 @@ SELECT channel_id,
        0,
        epoch,
        ticket_index,
-       -- Each redeemed ticket takes a hundredth of a token out of the channel, as
-       -- on the chain, where a redemption lowers the channel's balance.
-       pg_temp.word(GREATEST(500 + channel_id % 400 - ticket_index * 0.01, 1) * 1000000000000000000::numeric),
+       -- Opened with all it will pay out, and lowered by each redemption, as on
+       -- the chain.
+       pg_temp.word(trunc((500 + channel_id % 400 + unpaid) * 1000000000000000000::numeric)),
        1,
        pg_temp.r('corrupt' || channel_id || ':' || ts) < 0.004,
        pg_temp.r('reorg' || channel_id || ':' || ts) < 0.002
@@ -323,18 +358,7 @@ WHERE pg_temp.r('safe-funded' || id) < 0.9;
 INSERT INTO hopr_balance (address, balance)
 VALUES (pg_temp.address('not-a-safe'), pg_temp.word(123456 * 1000000000000000000::numeric));
 
--- Oracle history: winning probability falls from 1 to 0.2 in steps, the first
--- update arriving after the earliest traffic; the ticket price changes twice.
-CREATE TEMP TABLE oracle AS
-SELECT * FROM (VALUES
-  ('win', 300, 1.0::double precision),
-  ('win', 200, 0.5),
-  ('win', 90, 0.25),
-  ('win', 21, 0.2),
-  ('price', 310, 0.1),
-  ('price', 100, 0.15)
-) AS o (kind, days_ago, value);
-
+-- The oracle history above, as the oracles' events.
 INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
 SELECT pg_temp.block_at((SELECT now_s FROM demo) - days_ago * 86400 + 3600),
        0, 0,

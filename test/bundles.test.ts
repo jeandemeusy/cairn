@@ -430,7 +430,7 @@ describe(
       }
     });
 
-    it('estimates relayed data from redemptions and their winning probabilities', async () => {
+    it('estimates relayed data from redemptions and their tickets’ winning probabilities', async () => {
       const app = await lib.app.appDb();
       const { rows: results } = await app.query<{ table_name: string }>(
         `SELECT r.table_name
@@ -459,6 +459,112 @@ describe(
         rows[0].lowest_probability,
         rows[0].highest_probability,
       );
+    });
+
+    it('shows the winning probability of a client’s latest ticket', async () => {
+      const app = await lib.app.appDb();
+      const { rows: results } = await app.query<{ table_name: string }>(
+        `SELECT r.table_name
+           FROM query_results r
+           JOIN query_versions v ON v.id = r.query_version_id
+           JOIN queries q ON q.id = v.query_id
+          WHERE q.slug = 'vpn-traffic' AND r.network = 'jura'`,
+      );
+      const { rows: latest } = await app.query<{ payer: string }>(
+        `SELECT payer FROM results.${results[0].table_name}
+          WHERE direction = 'upstream' ORDER BY time DESC LIMIT 1`,
+      );
+      const tile = (example.charts as Array<{ key: string; type: string; config: Json }>).find(
+        (chart) => chart.key === 'gnosis-vpn-client/win-probability',
+      );
+      assert.ok(tile);
+      const response = await post(routes.chart, '/api/v1/visualizations/preview', {
+        query: 'vpn-traffic',
+        type: tile.type,
+        config: tile.config,
+        network: 'jura',
+        vars: { client: latest[0].payer },
+      });
+      assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+      const drawn = await body<{ columns: Array<{ name: string }>; rows: unknown[][] }>(response);
+      assert.deepEqual(drawn.columns.map((column) => column.name), ['time', 'win_probability', 'network']);
+      assert.deepEqual(drawn.rows.map((entry) => entry.slice(1).map(Number)), [[1, 1]]);
+    });
+
+    it('counts the redeemed tickets by the relays they pay for', async () => {
+      const charts = example.charts as Array<{ key: string; type: string; config: Json }>;
+      for (const direction of ['upstream', 'downstream']) {
+        const chart = charts.find((entry) => entry.key === `gnosis-vpn/hops-${direction}`);
+        assert.ok(chart);
+        const response = await post(routes.chart, '/api/v1/visualizations/preview', {
+          query: 'vpn-traffic',
+          type: chart.type,
+          config: chart.config,
+          network: 'jura',
+          vars: { range: 'all' },
+        });
+        assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+        const drawn = await body<{ rows: unknown[][] }>(response);
+        // The fixture's tickets are all worth one hop.
+        assert.deepEqual(drawn.rows.map((row) => Number(row[0])), [1], direction);
+        assert.ok(Number(drawn.rows[0][1]) > 0);
+      }
+    });
+
+    it('offers 1, 7 and 30 days on every dashboard, 7 by default', () => {
+      const dashboards = example.dashboards as Array<{
+        slug: string;
+        variables: Array<{ type: string; options?: string[]; default?: string }>;
+      }>;
+      for (const { slug, variables } of dashboards) {
+        const range = variables.find((entry) => entry.type === 'range');
+        assert.deepEqual([range?.options, range?.default], [['1d', '7d', '30d'], '7d'], slug);
+      }
+    });
+
+    it('draws its charts over time by hour at 1 day, by day beyond', async () => {
+      const charts = example.charts as Array<{ key: string; query: string; type: string; config: Json }>;
+      const draw = async (key: string, range: string) => {
+        const chart = charts.find((entry) => entry.key === key);
+        assert.ok(chart, key);
+        const response = await post(routes.chart, '/api/v1/visualizations/preview', {
+          query: chart.query,
+          type: chart.type,
+          config: chart.config,
+          network: 'jura',
+          vars: { range, client: '0x00', relay: '0x00', exit: '0x00' },
+        });
+        assert.equal(response.status, 200, `${key}: ${JSON.stringify(await response.clone().json())}`);
+        return body<{ columns: Array<{ name: string; type: string }>; rows: unknown[][] }>(response);
+      };
+      for (const key of [
+        'gnosis-vpn/volume',
+        'gnosis-vpn/daily-users',
+        'gnosis-vpn/exits-withdrawn-per-day',
+        'gnosis-vpn-client/daily',
+        'gnosis-vpn-relay/daily',
+      ]) {
+        assert.deepEqual((await draw(key, '1d')).columns[0], { name: 'period', type: 'timestamptz' }, key);
+        assert.deepEqual((await draw(key, '30d')).columns[0], { name: 'period', type: 'date' }, key);
+      }
+      for (const key of ['curvy-exits/income-expenses', 'curvy-pool/daily', 'curvy-pool/notes'])
+        for (const range of ['1d', '30d'])
+          assert.equal((await draw(key, range)).columns[0].name, 'period', key);
+
+      // The newest day with traffic: its hours add up to its one daily bar.
+      const weekly = (await draw('gnosis-vpn/volume', 'all')).rows;
+      const week = String(weekly[weekly.length - 1][0]).slice(0, 10);
+      const sunday = new Date(Date.parse(week) + 6 * 86_400_000).toISOString().slice(0, 10);
+      const daily = (await draw('gnosis-vpn/volume', `${week}..${sunday}`)).rows;
+      assert.ok(daily.length > 0);
+      const day = String(daily[daily.length - 1][0]).slice(0, 10);
+      const hourly = (await draw('gnosis-vpn/volume', `${day}..${day}`)).rows;
+      assert.ok(hourly.length > 0);
+      for (const [period] of hourly)
+        assert.match(new Date(String(period)).toISOString(), new RegExp(`^${day}T\\d\\d:00:00\\.000Z$`));
+      const total = (rows: unknown[][]) => rows.reduce((sum, row) => sum + Number(row[2]), 0);
+      const expected = total(daily.filter((row) => String(row[0]).startsWith(day)));
+      assert.ok(Math.abs(total(hourly) - expected) <= expected * 1e-9);
     });
 
     it('detects the exits from the service registry, with no list', async () => {
@@ -772,7 +878,7 @@ describe(
           vars: { range: 'all' },
         }),
       );
-      assert.deepEqual(drawn.columns.map((column) => column.name), ['day', 'deposits', 'transfers', 'withdrawals']);
+      assert.deepEqual(drawn.columns.map((column) => column.name), ['period', 'deposits', 'transfers', 'withdrawals']);
       assert.deepEqual(drawn.rows.map((entry) => entry.slice(1).map(Number)), [[1, 1, 1]]);
 
       const changes = await read('curvy-pool-changes', 'change, detail');

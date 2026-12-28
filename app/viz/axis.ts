@@ -130,12 +130,27 @@ export function alignedTicks(
   });
 }
 
+const HOUR = DAY / 24;
+
 /**
- * The step of a linear x axis: a date is a day; a timestamp or a number
- * takes its smallest gap, a day at most for a timestamp.
+ * Whether times are buckets of an hour: all on the hour, and not all at
+ * midnight as days are. The last may be the point for now that ends the axis.
+ */
+function areHours(sorted: number[]): boolean {
+  return (
+    sorted.some((time) => time % HOUR === 0 && time % DAY !== 0) &&
+    sorted.slice(0, -1).every((time) => time % HOUR === 0)
+  );
+}
+
+/**
+ * The step of a linear x axis: a date is a day and an hour bucket an hour,
+ * however far apart they are; another timestamp or a number takes its smallest
+ * gap, a day at most for a timestamp.
  */
 function stepOf(sorted: number[], temporal: boolean, day: boolean): number {
   if (day) return DAY;
+  if (temporal && areHours(sorted)) return HOUR;
   let gap = Infinity;
   for (let at = 1; at < sorted.length; at++) {
     const diff = sorted[at] - sorted[at - 1];

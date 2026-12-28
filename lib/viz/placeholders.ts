@@ -1,12 +1,12 @@
 import { badRequest } from '../api/errors';
-import { rangeDays, rangeInterval } from './transform';
+import { autoUnit, rangeInterval } from './transform';
 import { parseRange } from './range';
 
 /**
  * What chart SQL may write between braces: `{{result}}`, a dashboard variable
  * `{{name}}` bound as text, or a part of a time range variable:
  *
- *   {{range.unit}}       'day' up to 31 days, 'week' beyond
+ *   {{range.unit}}       'hour' up to 2 days, 'day' up to 62, 'week' beyond
  *   {{range.first_day}}  the first and last day of the window, as dates;
  *   {{range.last_day}}   infinite on a side the window leaves open
  */
@@ -45,7 +45,7 @@ export function rangePartSql(
   if (range?.kind !== 'absolute') rangeInterval(value);
   switch (part) {
     case 'unit':
-      return `${bind((rangeDays(value) ?? Infinity) <= 31 ? 'day' : 'week')}::text`;
+      return `${bind(autoUnit(value))}::text`;
     case 'first_day':
       if (range?.kind === 'absolute') return `${bind(range.from)}::date`;
       if (range?.kind === 'relative')

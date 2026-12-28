@@ -3,10 +3,10 @@ import { segments } from '../query/scan';
 import type { Builder, BuilderFilter } from './builder';
 import { asText } from './text';
 import {
+  autoUnit,
   buildSql,
   niceSize,
   rangeCount,
-  rangeDays,
   rangeInterval,
   type Column,
   type Measure,
@@ -483,10 +483,14 @@ function bucketSql(
   }
   const time = column.type === 'date' ? `${c}::timestamp` : c;
   switch (step.unit) {
-    case 'auto':
-      return step.window === undefined
-        ? `date_trunc({{${step.var ?? 'range'}.unit}}, ${time})::date`
-        : `date_trunc('${(rangeDays(step.window) ?? Infinity) <= 31 ? 'day' : 'week'}', ${time})::date`;
+    case 'auto': {
+      // A time keeps its hours, which a short range buckets by.
+      const cast = column.type === 'date' ? '::date' : '';
+      if (step.window === undefined)
+        return `date_trunc({{${step.var ?? 'range'}.unit}}, ${time})${cast}`;
+      const unit = autoUnit(step.window);
+      return `date_trunc('${unit}', ${time})${unit === 'hour' ? cast : '::date'}`;
+    }
     case 'hour':
       return `date_trunc('hour', ${time})`;
     case 'hour_of_day':

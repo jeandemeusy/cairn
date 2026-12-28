@@ -8,6 +8,7 @@ import {
   tipValue,
   toLinear,
   tooltipRows,
+  xFormatFor,
 } from '../app/viz/chart-format';
 import type { DrawnSeries } from '../app/viz/series';
 
@@ -135,5 +136,29 @@ describe('toLinear', () => {
   it('leaves the data alone when an x is not a number', () => {
     const data = [{ x: 'a' }, { x: '1' }];
     assert.equal(toLinear(data, false), data);
+  });
+});
+
+describe('xFormatFor', () => {
+  const hours = [
+    { x: '2026-12-27T22:00:00.000Z' },
+    { x: '2026-12-27T23:00:00.000Z' },
+  ];
+  const days = [
+    { x: '2026-12-26T00:00:00.000Z' },
+    { x: '2026-12-27T00:00:00.000Z' },
+  ];
+
+  it('adds the hour to a day when several points share it', () => {
+    assert.equal(xFormatFor(hours, 'timestamptz', 'date'), 'datetime');
+    const linear = hours.map(({ x }) => ({ x: Date.parse(x) }));
+    assert.equal(xFormatFor(linear, 'timestamptz', 'date'), 'datetime');
+  });
+
+  it('keeps the format otherwise', () => {
+    assert.equal(xFormatFor(days, 'timestamptz', 'date'), 'date');
+    assert.equal(xFormatFor(hours, 'timestamptz', 'time'), 'time');
+    assert.equal(xFormatFor(hours, 'timestamptz', undefined), undefined);
+    assert.equal(xFormatFor([{ x: '2026-12-27' }], 'date', 'date'), 'date');
   });
 });

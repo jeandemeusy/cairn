@@ -34,6 +34,7 @@ import {
   tipValue,
   toLinear,
   tooltipRows,
+  xFormatFor,
   type TipEntry,
 } from '../chart-format';
 import { cartesianTable, chartLabel, visibleSeries } from '../chart-table';
@@ -332,7 +333,11 @@ export const Cartesian = memo(function Cartesian({
   if (typeof shaped === 'string')
     return <Missing message={shaped} height={height} />;
   const { xType } = shaped;
-  const xFormat = options.formats?.[encoding.x ?? ''];
+  const xFormat = xFormatFor(
+    shaped.data,
+    xType,
+    options.formats?.[encoding.x ?? ''],
+  );
   // A stacked area keeps a flat fill: a fade would show the layers through each other.
   const gradient = palette.areaGradient && !stacked;
 

@@ -20,6 +20,7 @@ const base = {
   sql: 'SELECT * FROM t',
   columns: [
     { name: 'day', type: 'date' as const },
+    { name: 'at', type: 'timestamptz' as const },
     { name: 'gigabytes', type: 'float' as const },
   ],
 };
@@ -60,18 +61,25 @@ describe('range and bucket steps', () => {
     assert.deepEqual(built.values, []);
   });
 
-  it('buckets by day up to a month and by week beyond', () => {
-    const unit = (range: string) =>
+  it('buckets by hour up to 2 days, by day up to two months, by week beyond', () => {
+    const unit = (range: string, column = 'day') =>
       /date_trunc\('(\w+)'/.exec(
-        buildSql(
-          base,
-          [{ op: 'bucket', column: 'day', unit: 'auto', as: 'period' }],
-          { range },
-        ).sql,
+        buildSql(base, [{ op: 'bucket', column, unit: 'auto', as: 'period' }], {
+          range,
+        }).sql,
       )?.[1];
     assert.equal(unit('7d'), 'day');
     assert.equal(unit('31d'), 'day');
+    assert.equal(unit('60d'), 'day');
+    assert.equal(unit('2m'), 'day');
+    assert.equal(unit('63d'), 'week');
     assert.equal(unit('90d'), 'week');
+    for (const range of ['12h', '48h', '2d', '2020-01-01..2020-01-02']) {
+      assert.equal(unit(range, 'at'), 'hour');
+      // A date has no hours.
+      assert.equal(unit(range), 'day');
+    }
+    assert.equal(unit('2020-01-01..2020-01-03', 'at'), 'day');
     assert.equal(unit('all'), 'week');
   });
 

@@ -30,6 +30,7 @@ const STORED = [
   'exit-addresses',
   'channel-events',
   'win-probability',
+  'ticket-price',
   'chain-head',
   'stake-safes',
 ];
@@ -556,6 +557,39 @@ describe(
           false,
           'a new version has nothing stored to continue',
         );
+      });
+    });
+
+    describe('VPN volume', () => {
+      it('takes the same amounts from the VPN redemptions as from the channel flows', async () => {
+        const amounts = await rowsOf(
+          `SELECT time, {{> hex(payer)}} AS source, {{> hex(relay)}} AS destination, amount
+             FROM {{> vpn-redemptions}} AS r WHERE direction = 'upstream' AND amount IS NOT NULL`,
+        );
+        // Tests above add redemption events that redeem nothing.
+        const flows = await rowsOf(
+          `SELECT f.* FROM {{> exit-channel-flows}} AS f
+             JOIN {{> vpn-clients}} AS c ON {{> hex(c.client)}} = f.source
+            WHERE f.amount > 0`,
+        );
+        assert.ok(amounts.length > 0);
+        assert.deepEqual(amounts, flows);
+      });
+
+      it('shows a client that issues tickets at its own winning probability', async () => {
+        // The demo's fortieth client issues at 1; the others at the oracle's.
+        const rows = (
+          await rowsOf(
+            `SELECT COUNT(DISTINCT payer)::int AS clients,
+                    ROUND(win_probability::numeric, 6) = ROUND(network_win_probability::numeric, 6) AS network
+               FROM {{> vpn-volume}} AS v
+              WHERE direction = 'upstream' AND network_win_probability BETWEEN 0.01 AND 0.99
+              GROUP BY 2`,
+          )
+        ).map((row) => JSON.parse(row) as unknown[]);
+        const own = rows.find((row) => row[1] === false);
+        assert.equal(own?.[0], 1);
+        assert.ok(Number(rows.find((row) => row[1] === true)?.[0]) > 1);
       });
     });
 

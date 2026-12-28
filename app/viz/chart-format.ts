@@ -1,4 +1,5 @@
-import type { AxisOptions, Options } from '@/lib/viz/config';
+import type { AxisOptions, Format, Options } from '@/lib/viz/config';
+import { utcDay } from '@/lib/viz/range';
 
 import { formatValue, toNumber } from './format';
 import type { DrawnSeries } from './series';
@@ -54,6 +55,28 @@ export function tipValue(
   return percent
     ? formatValue(value, 'percent')
     : formatValue(value, entry ? formatOf(entry) : undefined);
+}
+
+/**
+ * How the x values are written. A day alone would label every hour of a short
+ * range the same, so times that share a day show their hour too.
+ */
+export function xFormatFor(
+  data: Array<Record<string, unknown>>,
+  xType: string | undefined,
+  format: Format | undefined,
+): Format | undefined {
+  if (format !== 'date' || (xType !== 'timestamptz' && xType !== 'timestamp'))
+    return format;
+  const days = new Set<string>();
+  for (const { x } of data) {
+    const time = new Date(typeof x === 'number' ? x : String(x));
+    if (Number.isNaN(time.getTime())) continue;
+    const day = utcDay(time);
+    if (days.has(day)) return 'datetime';
+    days.add(day);
+  }
+  return format;
 }
 
 export function domainOf(axis: AxisOptions | undefined, percent: boolean) {
