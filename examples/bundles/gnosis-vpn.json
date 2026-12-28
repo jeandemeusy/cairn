@@ -1605,7 +1605,7 @@
       "description": "",
       "type": "table",
       "config": {
-        "sql": "SELECT exit, node,\n  COALESCE(SUM(amount) FILTER (WHERE kind = 'withdrawn'), 0) AS withdrawn,\n  COUNT(amount) FILTER (WHERE kind = 'withdrawn')::integer AS withdrawals,\n  (COALESCE(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0)\n    - COALESCE(SUM(amount) FILTER (WHERE kind = 'spent'), 0))\n  / NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS roi\nFROM {{result}}\nWHERE (amount IS NULL OR CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END)\nGROUP BY exit, node\nORDER BY roi DESC NULLS LAST, exit\nLIMIT 100",
+        "sql": "-- An exit without earnings has no amount or time, and stays listed.\nSELECT exit, node,\n  COALESCE(SUM(amount) FILTER (WHERE kind = 'withdrawn'), 0) AS withdrawn,\n  COUNT(amount) FILTER (WHERE kind = 'withdrawn')::integer AS withdrawals,\n  (COALESCE(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0)\n    - COALESCE(SUM(amount) FILTER (WHERE kind = 'spent'), 0))\n  / NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS roi\nFROM {{result}}\nWHERE amount IS NULL OR CASE\n  WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN time > now() - ({{range}})::interval\n  ELSE time >= {{range.first_day}} AND time < {{range.last_day}} + 1 END\nGROUP BY exit, node\nORDER BY roi DESC NULLS LAST, exit\nLIMIT 100",
         "steps": [],
         "options": {
           "labels": {
@@ -2143,8 +2143,15 @@
       "description": "",
       "type": "number",
       "config": {
-        "sql": "SELECT\n  SUM(amount) FILTER (WHERE node = lower(trim({{exit}}))) / NULLIF(SUM(amount), 0) AS share\nFROM {{result}}\nWHERE CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END",
-        "steps": [],
+        "sql": "SELECT\n  SUM(amount) FILTER (WHERE node = lower(trim({{exit}}))) / NULLIF(SUM(amount), 0) AS share\nFROM {{result}}",
+        "steps": [
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
+          }
+        ],
         "options": {
           "format": "percent",
           "caption": "of all exit withdrawals"
@@ -2234,8 +2241,15 @@
       "description": "",
       "type": "number",
       "config": {
-        "sql": "SELECT\n  (COALESCE(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0)\n    - COALESCE(SUM(amount) FILTER (WHERE kind = 'spent'), 0))\n  / NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS roi\nFROM {{result}}\nWHERE node = lower(trim({{exit}}))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END",
-        "steps": [],
+        "sql": "SELECT\n  (COALESCE(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0)\n    - COALESCE(SUM(amount) FILTER (WHERE kind = 'spent'), 0))\n  / NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS roi\nFROM {{result}}\nWHERE node = lower(trim({{exit}}))",
+        "steps": [
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
+          }
+        ],
         "options": {
           "format": "percent",
           "caption": "(withdrawn + redeemed − spent) / spent"
@@ -2254,8 +2268,15 @@
       "description": "",
       "type": "bar",
       "config": {
-        "sql": "SELECT period, income, -spent AS expenses,\n  SUM(COALESCE(income, 0) - COALESCE(spent, 0)) OVER (ORDER BY period ROWS UNBOUNDED PRECEDING) AS net\nFROM (\n  SELECT date_trunc({{range.unit}}, time) AS period,\n    NULLIF(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0) AS income,\n    NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS spent\n  FROM {{result}}\n  WHERE node = lower(trim({{exit}}))\n    AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\n  GROUP BY 1\n) AS flows\nORDER BY period",
-        "steps": [],
+        "sql": "SELECT period, income, -spent AS expenses,\n  SUM(COALESCE(income, 0) - COALESCE(spent, 0)) OVER (ORDER BY period ROWS UNBOUNDED PRECEDING) AS net\nFROM (\n  SELECT date_trunc({{range.unit}}, time) AS period,\n    NULLIF(SUM(amount) FILTER (WHERE kind IN ('withdrawn', 'received')), 0) AS income,\n    NULLIF(SUM(amount) FILTER (WHERE kind = 'spent'), 0) AS spent\n  FROM {{result}}\n  WHERE node = lower(trim({{exit}}))\n  GROUP BY 1\n) AS flows\nORDER BY period",
+        "steps": [
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
+          }
+        ],
         "options": {
           "step": true,
           "order": [
@@ -2542,8 +2563,15 @@
       "description": "",
       "type": "number",
       "config": {
-        "sql": "SELECT SUM(amount) AS received\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END",
-        "steps": [],
+        "sql": "SELECT SUM(amount) AS received\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))",
+        "steps": [
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
+          }
+        ],
         "options": {
           "format": "decimal",
           "caption": "wxHOPR, in the window, shared by every node on the Safe"
@@ -2582,8 +2610,15 @@
       "description": "",
       "type": "line",
       "config": {
-        "sql": "SELECT time, SUM(amount) AS received\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nGROUP BY time\nORDER BY time",
-        "steps": [],
+        "sql": "SELECT time, SUM(amount) AS received\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))\nGROUP BY time\nORDER BY time",
+        "steps": [
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
+          }
+        ],
         "options": {
           "step": true,
           "xAxis": {
@@ -2618,8 +2653,15 @@
       "description": "",
       "type": "table",
       "config": {
-        "sql": "SELECT time, safe, amount, transaction\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))\n  AND CASE WHEN {{range}} ~ '^[0-9]+d$' THEN time > now() - ({{range}})::interval ELSE TRUE END\nORDER BY time DESC\nLIMIT 500",
-        "steps": [],
+        "sql": "SELECT time, safe, amount, transaction\nFROM {{result}}\nWHERE (node = lower(trim({{exit}})) OR (node IS NULL AND safe = lower(trim({{exit}}))))\nORDER BY time DESC\nLIMIT 500",
+        "steps": [
+          {
+            "op": "range",
+            "column": "time",
+            "anchor": "now",
+            "var": "range"
+          }
+        ],
         "options": {
           "labels": {
             "safe": "Safe",

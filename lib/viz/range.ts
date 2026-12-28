@@ -161,9 +161,38 @@ export function isTimeRangeOptions(options: string[] | undefined): boolean {
   );
 }
 
+const UNIT_WORDS: Record<RelativeUnit, string> = {
+  h: 'hour',
+  d: 'day',
+  w: 'week',
+  m: 'month',
+};
+
+/**
+ * What a trailing window that is not among a time range variable's options
+ * reads as (`2d` is "2 days"), or null for an option or anything else.
+ */
+export function unlistedWindow(
+  variable: { type: string; options?: string[] },
+  value: string | undefined,
+): string | null {
+  if (
+    value === undefined ||
+    variable.type !== 'range' ||
+    !isTimeRangeOptions(variable.options) ||
+    variable.options?.includes(value)
+  )
+    return null;
+  const match = RELATIVE.exec(value);
+  const count = Number(match?.[1]);
+  if (!match || count < 1) return null;
+  return `${count} ${UNIT_WORDS[match[2] as RelativeUnit]}${count === 1 ? '' : 's'}`;
+}
+
 /**
  * Whether a value may be used for a variable that lists options: one of the
- * options, or a valid absolute range on a time range variable. Never throws.
+ * options or, on a time range variable, any trailing window (`2d`) or valid
+ * absolute range. Never throws.
  */
 export function isAcceptedRangeValue(
   variable: { type: string; options?: string[] },
@@ -172,6 +201,7 @@ export function isAcceptedRangeValue(
   if (!variable.options || variable.options.includes(value)) return true;
   if (variable.type !== 'range' || !isTimeRangeOptions(variable.options))
     return false;
+  if (unlistedWindow(variable, value)) return true;
   // A range written right but wrong (a future or nonexistent day) is not
   // accepted, rather than an error: callers fall back or answer for themselves.
   try {
