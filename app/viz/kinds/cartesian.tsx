@@ -24,6 +24,7 @@ import {
   alignedTicks,
   axisExtent,
   axisMax,
+  hourTicks,
   niceTicks,
   linearBarAxis,
 } from '../axis';
@@ -218,6 +219,8 @@ export const Cartesian = memo(function Cartesian({
   height,
   title,
   rangeEnd,
+  hoursFrom,
+  hoursTo,
   onSelect,
 }: VisualizationProps) {
   const palette = usePalette();
@@ -268,6 +271,13 @@ export const Cartesian = memo(function Cartesian({
   }, [drawn]);
   const barCount = drawn.filter((entry) => entry.mark === 'bar').length;
   const xKind = pivoted?.xType;
+  const hours = useMemo(
+    () =>
+      hoursFrom !== undefined && hoursTo !== undefined && xKind !== 'date'
+        ? { from: hoursFrom, to: hoursTo }
+        : undefined,
+    [hoursFrom, hoursTo, xKind],
+  );
   // The padded domain of a linear axis and the width of its bars.
   const barAxis = useMemo(
     () =>
@@ -277,9 +287,10 @@ export const Cartesian = memo(function Cartesian({
             timeType,
             xKind === 'date',
             stacked ? barStacks.size : barCount,
+            hours,
           )
         : null,
-    [linear, barCount, data, timeType, xKind, stacked, barStacks],
+    [linear, barCount, data, timeType, xKind, stacked, barStacks, hours],
   );
   const rightUsed = drawn.some((entry) => entry.axis === 'right');
   // Round ticks per axis, or null to let the chart library pick: aligned
@@ -337,6 +348,7 @@ export const Cartesian = memo(function Cartesian({
     shaped.data,
     xType,
     options.formats?.[encoding.x ?? ''],
+    hours !== undefined,
   );
   // A stacked area keeps a flat fill: a fade would show the layers through each other.
   const gradient = palette.areaGradient && !stacked;
@@ -463,6 +475,7 @@ export const Cartesian = memo(function Cartesian({
           domain={
             linear ? (barAxis?.domain ?? ['dataMin', 'dataMax']) : undefined
           }
+          ticks={barAxis && timeType && hours ? hourTicks(hours) : undefined}
           axisLine={false}
           tickLine={false}
           tick={palette.axis}

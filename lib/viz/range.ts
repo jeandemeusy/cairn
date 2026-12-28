@@ -10,8 +10,9 @@ import { asText } from './text';
 
 const RELATIVE = /^(\d{1,4})(h|d|w|m)$/;
 const ABSOLUTE = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})?$/;
-/** Milliseconds in a day. */
+/** Milliseconds in a day, and in an hour. */
 export const DAY = 86_400_000;
+export const HOUR = DAY / 24;
 
 export type DateRange = {
   /** First day, inclusive, as `YYYY-MM-DD` (UTC). */
@@ -129,15 +130,20 @@ export function parseRange(value: unknown, now?: Date): Range | null {
  * The last day the data of a chart can reach, from its range steps and the
  * dashboard's variables. Chained range steps intersect, so this is the
  * earliest end among absolute ranges; a trailing window, a preset, `all` and a
- * since range end today, which no day can precede, so they never lower it.
+ * since range end today, which no day can precede, so they never lower it. SQL
+ * that reads `{{range.last_day}}` ends there too.
  * Undefined when nothing ends before today. The day is as written, unchecked.
  */
 export function rangeEndDay(
   steps: Array<{ op: string; window?: unknown; var?: string }> | undefined,
   vars: Record<string, string | undefined>,
+  sql = '',
 ): string | undefined {
   let end: string | undefined;
-  for (const step of steps ?? []) {
+  const read = [...sql.matchAll(/\{\{\s*(\w+)\.last_day\s*\}\}/g)].map(
+    ([, name]) => ({ op: 'range', window: undefined, var: name }),
+  );
+  for (const step of [...(steps ?? []), ...read]) {
     if (step.op !== 'range') continue;
     const value =
       typeof step.window === 'string' ? step.window : vars[step.var ?? 'range'];
@@ -145,6 +151,65 @@ export function rangeEndDay(
     if (to && (!end || to < end)) end = to;
   }
   return end;
+}
+
+/** SQL that groups by the hour, or by the range's own unit. */
+const HOURLY_SQL = /\{\{\s*\w+\.unit\s*\}\}|date_trunc\(\s*'hour'/i;
+
+/**
+ * The first and last hour a chart grouped by hour covers, from its range steps
+ * and the dashboard's variables, so its axis spans the window whatever the
+ * data. Undefined for a chart that does not group by hour, a window over 2 days
+ * (which `auto` groups by day) and one that counts back from the newest row.
+ */
+export function hourWindow(
+  config:
+    | {
+        steps: Array<{
+          op: string;
+          unit?: unknown;
+          window?: unknown;
+          var?: string;
+          anchor?: string;
+        }>;
+        sql?: string;
+      }
+    | undefined,
+  vars: Record<string, string | undefined>,
+  now: Date = new Date(),
+): { from: number; to: number } | undefined {
+  if (
+    !config ||
+    !(
+      HOURLY_SQL.test(config.sql ?? '') ||
+      config.steps.some(
+        ({ op, unit }) => op === 'bucket' && (unit === 'auto' || unit === 'hour'),
+      )
+    )
+  )
+    return undefined;
+  const hour = (time: number) => Math.floor(time / HOUR) * HOUR;
+  let from = -Infinity;
+  let to = hour(now.getTime());
+  for (const step of config.steps) {
+    if (step.op !== 'range') continue;
+    const value =
+      typeof step.window === 'string' ? step.window : vars[step.var ?? 'range'];
+    const relative = RELATIVE.exec(value ?? '');
+    const days = splitAbsoluteRange(value);
+    if (relative && step.anchor === 'now') {
+      const { hours } = RELATIVE_UNITS[relative[2] as RelativeUnit];
+      from = Math.max(
+        from,
+        hour(now.getTime() - Number(relative[1]) * hours * HOUR),
+      );
+    } else if (days && isRealDay(days.from)) {
+      from = Math.max(from, Date.parse(days.from));
+      if (isRealDay(days.to))
+        to = Math.min(to, Date.parse(days.to) + DAY - HOUR);
+    }
+  }
+  return to >= from && to - from <= 2 * DAY ? { from, to } : undefined;
 }
 
 const isPreset = (option: string) => RELATIVE.test(option);

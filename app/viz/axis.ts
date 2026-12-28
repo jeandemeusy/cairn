@@ -4,7 +4,7 @@
  * inside the plot.
  */
 
-import { DAY } from '@/lib/viz/range';
+import { DAY, HOUR } from '@/lib/viz/range';
 
 /** Unit sizes in gigabytes, the way `volume` picks GB, MB or KB. */
 const VOLUME_UNITS = [1, 1e-3, 1e-6];
@@ -130,8 +130,6 @@ export function alignedTicks(
   });
 }
 
-const HOUR = DAY / 24;
-
 /**
  * Whether times are buckets of an hour: all on the hour, and not all at
  * midnight as days are. The last may be the point for now that ends the axis.
@@ -173,7 +171,8 @@ const MIN_STEPS = 7;
  * each bar: nine tenths of one step, as a percent of the axis, split between
  * the `groups` bars drawn side by side. The chart library would otherwise make
  * a bar as wide as the smallest gap between two points, so days missing from
- * the data would widen every bar and hide the gap. Null without points; no
+ * the data would widen every bar and hide the gap. With `hours`, the first and
+ * last hour of a window, the axis covers them all, data or not. Null without points; no
  * `barSize` without bars to draw.
  */
 export function linearBarAxis(
@@ -181,12 +180,14 @@ export function linearBarAxis(
   temporal: boolean,
   day: boolean,
   groups: number,
+  hours?: { from: number; to: number },
 ): { domain: [number, number]; barSize: string | undefined } | null {
   const sorted = finiteSorted(xs);
   if (!sorted.length) return null;
-  const unit = stepOf(sorted, temporal, day);
-  const first = sorted[0];
-  const last = sorted[sorted.length - 1];
+  const window = temporal && !day ? hours : undefined;
+  const unit = window ? HOUR : stepOf(sorted, temporal, day);
+  const first = Math.min(sorted[0], window?.from ?? Infinity);
+  const last = Math.max(sorted[sorted.length - 1], window?.to ?? -Infinity);
   const span = Math.max(last - first + unit, MIN_STEPS * unit);
   return {
     domain: [first - unit / 2, last + unit / 2],
@@ -195,4 +196,13 @@ export function linearBarAxis(
         ? undefined
         : `${Number(((90 * unit) / span / groups).toPrecision(6))}%`,
   };
+}
+
+/** Ticks for an axis over a window of hours: every 6 hours, or 12 past a day. */
+export function hourTicks({ from, to }: { from: number; to: number }): number[] {
+  const step = (to - from > DAY ? 12 : 6) * HOUR;
+  const ticks: number[] = [];
+  for (let at = Math.ceil(from / step) * step; at <= to; at += step)
+    ticks.push(at);
+  return ticks;
 }

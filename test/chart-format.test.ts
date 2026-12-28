@@ -151,6 +151,8 @@ describe('xFormatFor', () => {
 
   it('adds the hour to a day when several points share it', () => {
     assert.equal(xFormatFor(hours, 'timestamptz', 'date'), 'datetime');
+    const one = [{ x: '2026-12-27T00:00:00.000Z' }];
+    assert.equal(xFormatFor(one, 'timestamptz', 'date', true), 'datetime');
     const linear = hours.map(({ x }) => ({ x: Date.parse(x) }));
     assert.equal(xFormatFor(linear, 'timestamptz', 'date'), 'datetime');
   });

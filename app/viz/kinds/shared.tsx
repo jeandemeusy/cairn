@@ -12,6 +12,9 @@ export type VisualizationProps = {
   height: number;
   /** The day a custom range ends on (`YYYY-MM-DD`), where the time axis stops. */
   rangeEnd?: string;
+  /** The first and last hour (epoch milliseconds) of a window grouped by hour. */
+  hoursFrom?: number;
+  hoursTo?: number;
   /** The chart's title, for its description and its table's caption. */
   title?: string;
   /** Clicked row, for click-through; undefined when the chart is not linked. */
