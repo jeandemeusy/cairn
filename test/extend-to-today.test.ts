@@ -68,6 +68,11 @@ describe('extendToToday', () => {
     );
     assert.equal(rangeEndDay(steps, { range: '2026-12-01..' }), undefined);
     assert.equal(rangeEndDay(steps, { range: '7d' }), undefined);
+    const sql = 'SELECT 1 WHERE time < {{range.last_day}} + 1';
+    const range = '2026-12-01..2026-12-05';
+    assert.equal(rangeEndDay([], { range }, sql), '2026-12-05');
+    assert.equal(rangeEndDay([], { range: '7d' }, sql), undefined);
+    assert.equal(rangeEndDay([], { range }, 'SELECT {{range}}'), undefined);
   });
 
   it('takes the earliest end across chained range steps', () => {

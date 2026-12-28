@@ -5,6 +5,7 @@ import {
   alignedTicks,
   axisExtent,
   axisMax,
+  hourTicks,
   niceTicks,
   linearBarAxis,
 } from '../app/viz/axis';
@@ -141,6 +142,28 @@ describe('linearBarAxis', () => {
     // Days at midnight, and moments off the hour, keep their own step.
     assert.deepEqual(at(0, 24), [-12 * hour, 36 * hour]);
     assert.deepEqual(at(2.5, 5.5), [hour, 7 * hour]);
+  });
+  it('covers a window of hours, whatever the data', () => {
+    const hour = day / 24;
+    const window = { from: 10 * hour, to: 34 * hour };
+    const one = linearBarAxis([30 * hour], true, false, 1, window);
+    assert.deepEqual(one?.domain, [9.5 * hour, 34.5 * hour]);
+    assert.equal(one?.barSize, `${90 / 25}%`);
+    // A lone bar at midnight is still an hour, and a date is still a day.
+    const midnight = linearBarAxis([day], true, false, 1, window);
+    assert.deepEqual(midnight, one);
+    assert.deepEqual(linearBarAxis([day], true, true, 1, window)?.domain, [
+      day / 2,
+      1.5 * day,
+    ]);
+    assert.deepEqual(
+      hourTicks(window).map((at) => at / hour),
+      [12, 18, 24, 30],
+    );
+    assert.deepEqual(
+      hourTicks({ from: 0, to: 47 * hour }).map((at) => at / hour),
+      [0, 12, 24, 36],
+    );
   });
   it('handles a single point and numbers', () => {
     assert.deepEqual(domain([5], false, false), [4.5, 5.5]);

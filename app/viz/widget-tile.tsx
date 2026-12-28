@@ -4,7 +4,7 @@ import { Lock } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Encoding, Options, VisualizationConfig, VisualizationType } from '@/lib/viz/config';
-import { rangeEndDay } from '@/lib/viz/range';
+import { hourWindow, rangeEndDay } from '@/lib/viz/range';
 import { asText, filterRows } from '@/lib/viz/text';
 
 import { Tile, type Freshness, type PanelStatus } from '../tile';
@@ -141,6 +141,7 @@ function Chart({
   height = 260,
   title,
   rangeEnd,
+  hours,
   onSelect,
 }: {
   spec: ChartSpec;
@@ -149,6 +150,7 @@ function Chart({
   height?: number;
   title?: string;
   rangeEnd?: string;
+  hours?: { from: number; to: number };
   onSelect?: (row: Record<string, unknown>) => void;
 }) {
   return (
@@ -161,6 +163,8 @@ function Chart({
       height={height}
       title={title}
       rangeEnd={rangeEnd}
+      hoursFrom={hours?.from}
+      hoursTo={hours?.to}
       onSelect={onSelect}
     />
   );
@@ -382,7 +386,12 @@ export function WidgetTile({
         rows={shownRows}
         height={height}
         title={title}
-        rangeEnd={rangeEndDay(detailConfig?.steps, detailVars ?? {})}
+        rangeEnd={rangeEndDay(
+          detailConfig?.steps,
+          detailVars ?? {},
+          detailConfig?.sql,
+        )}
+        hours={hourWindow(detailConfig, detailVars ?? {})}
         onSelect={onSelect}
       />
     );

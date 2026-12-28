@@ -11,8 +11,10 @@ import { Client } from 'pg';
 
 import { resolveVariables } from '@/lib/viz/dashboard-data';
 import {
+  hourWindow,
   isAcceptedRangeValue,
   isTimeRangeOptions,
+  unlistedWindow,
   parseDateRange,
   DAY,
   RELATIVE_UNITS,
@@ -173,9 +175,26 @@ describe('range options', () => {
     const value = '2026-01-01..2026-01-31';
     assert.equal(isAcceptedRangeValue(time, '7d'), true);
     assert.equal(isAcceptedRangeValue(time, value), true);
-    assert.equal(isAcceptedRangeValue(time, '30d'), false);
+    assert.equal(isAcceptedRangeValue(select, '30d'), false);
     assert.equal(isAcceptedRangeValue(blocks, value), false);
     assert.equal(isAcceptedRangeValue(select, value), false);
+  });
+
+  it('accepts a trailing window no option lists, and names it', () => {
+    const time = { type: 'range', options: ['7d', 'all'] };
+    for (const [value, name] of [
+      ['2d', '2 days'],
+      ['1w', '1 week'],
+      ['12h', '12 hours'],
+    ]) {
+      assert.equal(isAcceptedRangeValue(time, value), true, value);
+      assert.equal(unlistedWindow(time, value), name);
+    }
+    for (const value of ['7d', 'all', '0d', 'soon', '2026-01-01..', undefined])
+      assert.equal(unlistedWindow(time, value), null, value);
+    assert.equal(isAcceptedRangeValue(time, '0d'), false);
+    const blocks = { type: 'range', options: ['100000', 'all'] };
+    assert.equal(isAcceptedRangeValue(blocks, '2d'), false);
   });
 
   it('does not accept, or throw on, a range that is written wrong', () => {
@@ -224,6 +243,8 @@ describe('range options', () => {
         { range: value, blocks: value, pick: value },
       );
       assert.equal(resolved.range, value);
+      const range = [variable('range', 'range', ['7d', '30d'])];
+      assert.equal(resolveVariables(range, { range: '2d' }).range, '2d');
       assert.equal(resolved.blocks, '100000');
       assert.equal(resolved.pick, '7d');
     });
@@ -258,5 +279,46 @@ describe('relative units', () => {
     assert.equal(rangeInterval('6m'), '6 months');
     assert.equal(rangeInterval('all'), null);
     assert.throws(() => rangeInterval('soon'));
+  });
+});
+
+describe('hourWindow', () => {
+  const now = new Date('2026-12-28T13:21:00Z');
+  const range = { op: 'range', var: 'range', anchor: 'now' };
+  const auto = { op: 'bucket', unit: 'auto' };
+  const read = (value: string, config: object = { steps: [range, auto] }) => {
+    const found = hourWindow(config as never, { range: value }, now);
+    return (
+      found &&
+      [found.from, found.to].map((at) => new Date(at).toISOString().slice(0, 13))
+    );
+  };
+
+  it('spans a trailing window and whole days, up to now', () => {
+    assert.deepEqual(read('1d'), ['2026-12-27T13', '2026-12-28T13']);
+    assert.deepEqual(read('2d'), ['2026-12-26T13', '2026-12-28T13']);
+    assert.deepEqual(read('2026-12-24..2026-12-25'), [
+      '2026-12-24T00',
+      '2026-12-25T23',
+    ]);
+    assert.deepEqual(read('2026-12-28..'), ['2026-12-28T00', '2026-12-28T13']);
+  });
+
+  it('reads a chart grouped in SQL', () => {
+    const sql = 'SELECT date_trunc({{range.unit}}, time) FROM {{result}}';
+    assert.ok(read('1d', { steps: [range], sql }));
+    assert.equal(read('1d', { steps: [range], sql: 'SELECT 1' }), undefined);
+  });
+
+  it('leaves longer windows, open ones and other groupings alone', () => {
+    for (const value of ['7d', 'all', '2026-12-01..2026-12-28', '2026-02-30..'])
+      assert.equal(read(value), undefined, value);
+    assert.equal(
+      read('1d', { steps: [range, { op: 'bucket', unit: 'day' }] }),
+      undefined,
+    );
+    const latest = { op: 'range', var: 'range' };
+    assert.equal(read('1d', { steps: [latest, auto] }), undefined);
+    assert.equal(hourWindow(undefined, {}, now), undefined);
   });
 });

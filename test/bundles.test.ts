@@ -534,6 +534,49 @@ describe(
       }
     });
 
+    it('keeps every chart that reads the range within two dates', async () => {
+      const charts = example.charts as Array<{ key: string; query: string; type: string; config: Json }>;
+      const app = await lib.app.appDb();
+      const { rows: results } = await app.query<{ table_name: string }>(
+        `SELECT r.table_name
+           FROM query_results r
+           JOIN query_versions v ON v.id = r.query_version_id
+           JOIN queries q ON q.id = v.query_id
+          WHERE q.slug = 'exit-roi-flows' AND r.network = 'jura'`,
+      );
+      const { rows: flows } = await app.query<{ node: string }>(
+        `SELECT node FROM results.${results[0].table_name}
+          WHERE amount > 0 AND node IS NOT NULL ORDER BY time LIMIT 1`,
+      );
+      const draw = async (key: string, range: string) => {
+        const chart = charts.find((entry) => entry.key === key);
+        assert.ok(chart, key);
+        const response = await post(routes.chart, '/api/v1/visualizations/preview', {
+          query: chart.query,
+          type: chart.type,
+          config: chart.config,
+          network: 'jura',
+          vars: { range, exit: flows[0]?.node ?? '0x00' },
+        });
+        assert.equal(response.status, 200, `${key}: ${JSON.stringify(await response.clone().json())}`);
+        return (await body<{ rows: unknown[][] }>(response)).rows;
+      };
+      assert.ok(flows.length > 0);
+      assert.ok((await draw('curvy-exits/income-expenses', 'all')).length > 0);
+      // Nothing happened on these two days, so nothing may show.
+      const before = '2015-01-01..2015-01-02';
+      for (const key of ['income-expenses', 'safe-cumulative', 'safe-payouts'])
+        assert.deepEqual(await draw(`curvy-exits/${key}`, before), [], key);
+      for (const key of ['exit-share', 'roi', 'safe-received'])
+        assert.deepEqual(await draw(`curvy-exits/${key}`, before), [[null]], key);
+      for (const row of await draw('gnosis-vpn/exits-top-earners', before))
+        assert.deepEqual(row.slice(2).map((value) => value && Number(value)), [0, 0, null], 'earners');
+      // Hand-written range conditions are easy to get wrong for two dates.
+      for (const { key, config } of charts)
+        if (/\{\{range\}\}/.test(String(config.sql ?? '')))
+          assert.match(String(config.sql), /\{\{range\.first_day\}\}/, key);
+    });
+
     it('draws its charts over time by hour at 1 day, by day beyond', async () => {
       const charts = example.charts as Array<{ key: string; query: string; type: string; config: Json }>;
       const draw = async (key: string, range: string) => {
@@ -892,6 +935,41 @@ describe(
       );
       assert.deepEqual(drawn.columns.map((column) => column.name), ['period', 'deposits', 'transfers', 'withdrawals']);
       assert.deepEqual(drawn.rows.map((entry) => entry.slice(1).map(Number)), [[1, 1, 1]]);
+
+      // What the pool holds is totalled over every flow, then cut to the window.
+      const flows = (example.charts as Array<{ key: string; type: string; config: Json }>).find(
+        (chart) => chart.key === 'curvy-pool/daily',
+      );
+      assert.ok(flows);
+      const over = async (range: string) => {
+        const response = await post(routes.chart, '/api/v1/visualizations/preview', {
+          query: 'curvy-pool-flows',
+          type: flows.type,
+          config: flows.config,
+          network: 'jura',
+          vars: { range },
+        });
+        assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+        const result = await body<{ columns: Array<{ name: string }>; rows: unknown[][] }>(response);
+        assert.deepEqual(
+          result.columns.map((column) => column.name),
+          ['period', 'deposited', 'withdrawn', 'held'],
+        );
+        return result.rows;
+      };
+      const all = await over('all');
+      const total = Number(all[all.length - 1][3]);
+      assert.notEqual(total, 0);
+      const sum = (rows: unknown[][]) =>
+        rows.reduce((acc, row) => acc + Number(row[1] ?? 0) + Number(row[2] ?? 0), 0);
+      assert.ok(Math.abs(sum(all) - total) < 1e-9);
+      // No flow in the last day: every hour shows what the pool holds, not zero.
+      const quiet = await over('1d');
+      assert.ok(quiet.length >= 24);
+      assert.deepEqual([...new Set(quiet.map((row) => Number(row[3])))], [total]);
+      assert.equal(sum(quiet), 0);
+      // Before the first flow there is nothing to draw.
+      assert.deepEqual(await over('2015-01-01..2015-01-02'), []);
 
       const changes = await read('curvy-pool-changes', 'change, detail');
       assert.deepEqual(

@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react';
 import { Database, LayoutGrid, Pencil } from 'lucide-react';
+import { isAcceptedRangeValue } from '@/lib/viz/range';
 import { asText } from '@/lib/viz/text';
 import { normalizeVariableValue } from '@/lib/viz/variable-value';
 import {
@@ -300,6 +301,13 @@ export function DashboardView({
         value &&
         value !== 'all' &&
         !variable.networks.includes(value)
+      )
+        continue;
+      // The server answers with the default instead: show what it drew.
+      if (
+        variable?.type === 'range' &&
+        value &&
+        !isAcceptedRangeValue(variable, value)
       )
         continue;
       if (value !== undefined || !data)
