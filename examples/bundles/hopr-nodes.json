@@ -61,9 +61,9 @@
     {
       "slug": "hopr-channel-events",
       "title": "Channel events",
-      "description": "The latest 1,000 operations of every channel, packed in one row per channel.",
+      "description": "The latest 1,000 operations of every channel, and those before them added up by day, packed in one row per channel.",
       "kind": "query",
-      "sql": "-- The latest 1,000 operations of every channel, oldest first, packed in one row\n-- per channel. A chart reads the whole result before it keeps one channel, so\n-- a row per operation, over a million of them, would be too slow to draw.\n--\n-- Each operation is a list: time (seconds), block, operation, wxHOPR moved,\n-- wxHOPR left, epoch, transaction. Amounts are text, to keep every digit.\nSELECT\n  {{> hex(channel_id)}} AS channel,\n  JSONB_AGG(\n    JSONB_BUILD_ARRAY(\n      EXTRACT(epoch FROM block_time)::bigint,\n      block_number,\n      operation,\n      TRIM_SCALE(change)::text,\n      TRIM_SCALE(balance)::text,\n      epoch,\n      {{> hex(transaction_hash)}}\n    )\n    ORDER BY block_number, tx_index, log_index\n  ) AS operations\nFROM (\n  SELECT\n    o.*,\n    ROW_NUMBER() OVER (PARTITION BY o.channel_id ORDER BY o.block_number DESC, o.tx_index DESC, o.log_index DESC) AS position\n  FROM {{> hopr-channel-operations}} AS o\n) AS operation\nWHERE position <= 1000\nGROUP BY channel_id",
+      "sql": "-- The operations of every channel, oldest first, packed in one row per channel.\n-- A chart reads the whole result before it keeps one channel, so a row per\n-- operation, over a million of them, would be too slow to draw.\n--\n-- Each operation is a list: time (seconds), block, operation, wxHOPR moved,\n-- wxHOPR left, epoch, transaction. Amounts are text, to keep every digit.\n--\n-- The latest 1,000 are listed one by one. Those before them are added up, so\n-- that totals and balances cover the whole life of a busy channel: one entry\n-- per period (history-period), operation and epoch, with the wxHOPR all of them\n-- moved and the time and wxHOPR left of the last one. Such an entry has no block\n-- and no transaction.\nWITH operation AS (\n  SELECT\n    o.channel_id,\n    o.block_time,\n    o.block_number,\n    o.operation,\n    o.change,\n    o.balance,\n    o.epoch,\n    o.transaction_hash,\n    ROW_NUMBER() OVER (PARTITION BY o.channel_id ORDER BY o.block_number DESC, o.tx_index DESC, o.log_index DESC) AS position\n  FROM {{> hopr-channel-operations}} AS o\n),\nentry AS (\n  SELECT * FROM operation WHERE position <= 1000\n  UNION ALL\n  SELECT\n    channel_id,\n    MAX(block_time),\n    NULL,\n    operation,\n    SUM(change),\n    (ARRAY_AGG(balance ORDER BY position))[1],\n    epoch,\n    NULL,\n    MIN(position)\n  FROM operation\n  WHERE position > 1000\n  GROUP BY channel_id, {{> history-period(block_time)}}, operation, epoch\n)\nSELECT\n  {{> hex(channel_id)}} AS channel,\n  JSONB_AGG(\n    JSONB_BUILD_ARRAY(\n      EXTRACT(epoch FROM block_time)::bigint,\n      block_number,\n      operation,\n      TRIM_SCALE(change)::text,\n      TRIM_SCALE(balance)::text,\n      epoch,\n      {{> hex(transaction_hash)}}\n    )\n    ORDER BY position DESC\n  ) AS operations\nFROM entry\nGROUP BY channel_id",
       "parameters": [],
       "refreshSeconds": 3600,
       "rowLimit": null,
@@ -1120,10 +1120,10 @@
       "key": "hopr-channel/events",
       "query": "hopr-channel-events",
       "title": "On-chain events",
-      "description": "",
+      "description": "The latest 1,000 operations of the channel.",
       "type": "table",
       "config": {
-        "sql": "WITH mine AS (\n  SELECT\n    to_timestamp((o.item->>0)::bigint) AS time,\n    (o.item->>1)::bigint AS block,\n    o.item->>2 AS operation,\n    (o.item->>3)::numeric AS change,\n    (o.item->>4)::numeric AS balance,\n    (o.item->>5)::bigint AS epoch,\n    o.item->>6 AS transaction,\n    o.position\n  FROM {{result}} AS r\n  CROSS JOIN LATERAL jsonb_array_elements(r.operations) WITH ORDINALITY AS o (item, position)\n  WHERE r.channel = lower(trim({{channel}}))\n)\nSELECT time, block, operation, change, balance, epoch, transaction\nFROM mine\nORDER BY position DESC",
+        "sql": "WITH mine AS (\n  SELECT\n    to_timestamp((o.item->>0)::bigint) AS time,\n    (o.item->>1)::bigint AS block,\n    o.item->>2 AS operation,\n    (o.item->>3)::numeric AS change,\n    (o.item->>4)::numeric AS balance,\n    (o.item->>5)::bigint AS epoch,\n    o.item->>6 AS transaction,\n    o.position\n  FROM {{result}} AS r\n  CROSS JOIN LATERAL jsonb_array_elements(r.operations) WITH ORDINALITY AS o (item, position)\n  WHERE r.channel = lower(trim({{channel}}))\n)\nSELECT time, block, operation, change, balance, epoch, transaction\nFROM mine\n-- Older ones are added up, and have no transaction of their own.\nWHERE transaction IS NOT NULL\nORDER BY position DESC",
         "steps": [],
         "options": {
           "columns": [
