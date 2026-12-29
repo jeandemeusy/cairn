@@ -125,11 +125,6 @@ function QueryInput({
           </option>
         ))}
       </datalist>
-      {choices?.truncated && (
-        <span className="var-input-note">
-          First {choices.max} choices shown; type any other value.
-        </span>
-      )}
     </label>
   );
 }

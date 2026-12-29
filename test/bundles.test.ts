@@ -38,6 +38,7 @@ type Plan = {
     action: string;
     reason?: string;
     localEdit?: boolean;
+    onlyHere?: boolean;
     changes?: Array<{ field: string; before: string; after: string }>;
     sql?: { before: string | null; after: string };
   }>;
@@ -1528,6 +1529,12 @@ describe(
         assert.deepEqual(await check(() => file), current);
         assert.deepEqual(await check(() => newer), available);
 
+        // Without a digest too, an edit made here is told from a newer file.
+        await db.query(`UPDATE queries SET title = 'Mine' WHERE slug = 'watched-q'`);
+        assert.deepEqual(await check(() => file), current);
+        assert.deepEqual(await check(() => newer), available);
+        await db.query(`UPDATE queries SET title = 'Q' WHERE slug = 'watched-q'`);
+
         const failed = await check(() => {
           throw new Error('404');
         });
@@ -1666,6 +1673,12 @@ describe(
           true,
         );
         assert.equal(shown.items.filter((item) => item.localEdit).length, 1);
+        const edited = async (bundle: unknown) =>
+          (await plan(bundle)).items.find((item) => item.name === 'demo-a')
+            ?.onlyHere ?? false;
+        // Still what the bundle installed, so only the edit differs.
+        const newer = demo('SELECT 4 AS four');
+        assert.equal(await edited(newer), false);
 
         // Keeping it leaves the editor's version; the rest is installed.
         const kept = await post(routes.preview, '/api/v1/bundles/preview', {
@@ -1693,6 +1706,9 @@ describe(
            WHERE q.slug = 'demo-a'`,
         );
         assert.equal(rows[0].sql, 'SELECT 10 AS ten');
+        // Weighed against this version: a conflict again only with a newer one.
+        assert.equal(await edited(incoming), true);
+        assert.equal(await edited(newer), false);
         // Still a local edit next time, until it is overwritten.
         const next = await plan(incoming);
         assert.equal(

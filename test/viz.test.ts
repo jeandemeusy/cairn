@@ -1583,6 +1583,28 @@ describe(
           `/queries/timed?tab=charts&chart=${daily}`,
         );
 
+        // A query that lists a filter's choices is read by the dashboard.
+        const db = await lib.app.appDb();
+        const choices = (value: unknown) =>
+          db.query(`UPDATE dashboards SET variables = $1 WHERE slug = 'usage'`, [
+            JSON.stringify(value),
+          ]);
+        const { rows: stored } = await db.query<{ variables: unknown }>(
+          `SELECT variables FROM dashboards WHERE slug = 'usage'`,
+        );
+        await choices([
+          {
+            name: 'who',
+            label: 'Who',
+            type: 'text',
+            source: { query: 'uses-one', value: 'one' },
+          },
+        ]);
+        assert.ok(has(await read(true), 'query:uses-one', 'dashboard:usage'));
+        // Not by a reader, for whom that query is private.
+        assert.ok(!has(await read(false), 'query:uses-one', 'dashboard:usage'));
+        await choices(stored[0].variables);
+
         // Readers see what is public, and no tables.
         const reader = await read(false);
         const seen = new Set(reader.nodes.map((node) => node.id));

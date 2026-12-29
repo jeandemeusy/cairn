@@ -331,6 +331,8 @@ export type LineageNode = {
   detail: string;
   description: string;
   href: string;
+  /** A fragment that comes with Cairn. */
+  builtin?: true;
 };
 
 export type Lineage = {

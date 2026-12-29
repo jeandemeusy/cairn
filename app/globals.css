@@ -420,9 +420,15 @@ main {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  border: var(--control-border) solid var(--input-border);
-  padding: 0 11px;
+  border: var(--control-border) solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-alt);
+  padding: 0 9px;
   color: var(--muted);
+}
+
+.tile-search:hover {
+  border-color: var(--line-strong);
 }
 
 .tile-search:focus-within {

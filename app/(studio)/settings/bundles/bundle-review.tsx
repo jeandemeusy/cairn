@@ -36,13 +36,13 @@ const GROUPS: Array<{
     id: 'conflicts',
     title: 'Conflicts',
     about:
-      'Yours is not what this bundle last installed. Importing overwrites it, unless you keep it.',
+      'Changed both here and in the bundle, or not from this bundle. Importing overwrites yours, unless you keep it.',
     has: isConflict,
   },
   {
     id: 'update',
     title: 'Changed',
-    has: (item) => item.action === 'update' && !isConflict(item),
+    has: (item) => item.action === 'update' && !item.localEdit,
   },
   { id: 'create', title: 'New', has: (item) => item.action === 'create' },
   {
@@ -56,6 +56,12 @@ const GROUPS: Array<{
     title: 'Removed',
     about: 'No longer in the bundle. They are archived, not deleted.',
     has: (item) => item.action === 'archive',
+  },
+  {
+    id: 'here',
+    title: 'Edited only here',
+    about: 'The bundle has not changed these since. Your edits stay.',
+    has: (item) => item.onlyHere === true,
   },
   {
     id: 'keep',
@@ -246,7 +252,11 @@ function ReviewItem({
       )}
       {item.localEdit && (
         <div className="review-edit">
-          <span>You edited this here. Which one do you want?</span>
+          <span>
+            {item.onlyHere
+              ? 'Your version stays.'
+              : 'You edited this here. Which one do you want?'}
+          </span>
           <fieldset className="segmented">
             <legend className="sr-only">Which {item.title} to keep</legend>
             <button
@@ -337,14 +347,16 @@ export function BundleReview({
   const [replace, setReplace] = useState(false);
   const [publish, setPublish] = useState(false);
   /** Local edits the editor keeps instead of taking the bundle's version. */
-  const [keep, setKeep] = useState<ReadonlySet<string>>(new Set());
+  const [keep, setKeep] = useState<ReadonlySet<string>>(
+    () => new Set(shown.filter((item) => item.onlyHere).map(itemKey)),
+  );
   // What needs a decision starts open, and so does an item on its own.
   const [open, setOpen] = useState<ReadonlySet<string>>(
     () =>
       new Set(
         (shown.length === 1
           ? shown
-          : shown.filter((item) => item.localEdit)
+          : shown.filter((item) => item.localEdit && isConflict(item))
         ).map(itemKey),
       ),
   );
@@ -372,7 +384,10 @@ export function BundleReview({
     (item) => item.kind === 'query' || item.kind === 'dashboard',
   );
   const sql = shown.filter(
-    (item) => changesSql(item) && item.action !== 'archive',
+    (item) =>
+      changesSql(item) &&
+      item.action !== 'archive' &&
+      !keep.has(itemKey(item)),
   ).length;
   const confirm =
     writes === 0

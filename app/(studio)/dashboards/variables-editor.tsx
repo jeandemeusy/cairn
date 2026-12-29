@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { type DashboardVariable, type Network } from '../api';
 
 /**
@@ -65,8 +65,26 @@ export function VariablesEditor({
         index === at ? { ...variable, ...patch } : variable,
       ),
     );
+  const rows = useRef<HTMLDivElement>(null);
+  /**
+   * Swaps a variable with its neighbour: the dashboard shows them in this
+   * order. Focus follows it, so it can be moved several places in a row.
+   */
+  const move = (at: number, by: -1 | 1) => {
+    const next = [...variables];
+    [next[at], next[at + by]] = [next[at + by], next[at]];
+    onChange(next);
+    requestAnimationFrame(() => {
+      const buttons = rows.current?.children[
+        at + by
+      ]?.querySelectorAll<HTMLButtonElement>('.variable-tools button');
+      const [up, down] = buttons ?? [];
+      const wanted = by < 0 ? up : down;
+      (wanted?.disabled ? (by < 0 ? down : up) : wanted)?.focus();
+    });
+  };
   return (
-    <div className="variables-editor">
+    <div className="variables-editor" ref={rows}>
       {variables.map((variable, at) => (
         <div className="variable-row" key={at}>
           <input
@@ -261,16 +279,43 @@ export function VariablesEditor({
               set(at, { default: event.target.value || undefined })
             }
           />
-          <button
-            type="button"
-            className="studio-icon-button"
-            aria-label={`Remove ${variable.name}`}
-            onClick={() =>
-              onChange(variables.filter((_, index) => index !== at))
-            }
-          >
-            <Trash2 size={13} aria-hidden="true" />
-          </button>
+          <div className="variable-tools">
+            {variables.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  className="studio-icon-button"
+                  aria-label={`Move ${variable.name} earlier`}
+                  title="Move earlier"
+                  disabled={at === 0}
+                  onClick={() => move(at, -1)}
+                >
+                  <ArrowUp size={13} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="studio-icon-button"
+                  aria-label={`Move ${variable.name} later`}
+                  title="Move later"
+                  disabled={at === variables.length - 1}
+                  onClick={() => move(at, 1)}
+                >
+                  <ArrowDown size={13} aria-hidden="true" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="studio-icon-button"
+              aria-label={`Remove ${variable.name}`}
+              title="Remove"
+              onClick={() =>
+                onChange(variables.filter((_, index) => index !== at))
+              }
+            >
+              <Trash2 size={13} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       ))}
       <button

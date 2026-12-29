@@ -29,7 +29,9 @@ describes the format.
 - **Updates:** **Settings → Bundles** says when the file at the URL a bundle was
   imported from has changed since, and **Review update** shows what importing it
   would do. Nothing is imported on its own. The files are looked at when the page
-  opens. A bundle imported from a file has no URL to look at: import it from one
+  opens, and at most every half hour for the tag on **Bundles** in the sidebar and
+  under Settings. An edit made here is not an update: an item the bundle has not
+  changed since is listed as edited only here, and stays unless you say otherwise. A bundle imported from a file has no URL to look at: import it from one
   once, such as
   `https://raw.githubusercontent.com/<owner>/<repo>/main/<path>.json`.
 - **Removing one:** **Remove…** beside an imported bundle lists what it would

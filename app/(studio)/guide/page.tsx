@@ -476,11 +476,11 @@ export default function GuidePage() {
               chart, fragment and table, plus these sections.
             </p>
             <p>
-              <Link href="/settings/lineage">Lineage</Link> lays everything out in the
-              direction data flows: tables, fragments, queries, charts,
-              dashboards. Pick an item to light up what it is made from and what
-              would change with it, before you edit a fragment or retire a
-              table.
+              <Link href="/settings/lineage">Lineage</Link> shows what an item is
+              made from on its left, back to the tables, and what uses it on its
+              right, up to the dashboards. Look there before you edit a fragment
+              or retire a table. It also lists what several dashboards share and
+              what nothing uses.
             </p>
           </Section>
 

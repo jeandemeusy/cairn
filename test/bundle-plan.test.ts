@@ -118,6 +118,8 @@ describe('a bundle’s review', () => {
 
   it('takes an edit made here or another’s item for a conflict', () => {
     assert.equal(isConflict(item({ localEdit: true })), true);
+    // Edited only here: the bundle has nothing to put against it.
+    assert.equal(isConflict(item({ localEdit: true, onlyHere: true })), false);
     assert.equal(isConflict(item({ action: 'replace' })), true);
     assert.equal(isConflict(item({})), false);
   });

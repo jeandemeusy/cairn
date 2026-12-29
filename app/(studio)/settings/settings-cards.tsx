@@ -2,6 +2,7 @@
 
 import { ArrowUpRight } from 'lucide-react';
 
+import { updatesText, useBundleUpdateCount } from '../bundle-updates';
 import { useFailingBadge } from '../failing';
 import { LockedLink } from '../locked-link';
 import { useSession } from '../session';
@@ -10,6 +11,7 @@ import { SETTINGS_PAGES } from './settings-pages';
 export function SettingsCards() {
   const { user, member } = useSession();
   const failing = useFailingBadge(Boolean(user));
+  const updates = useBundleUpdateCount(Boolean(user));
   return (
     <div className="settings-cards">
       {SETTINGS_PAGES.map((page) => {
@@ -44,6 +46,9 @@ export function SettingsCards() {
                   </b>
                   <span className="sr-only">{failing.text}</span>
                 </>
+              )}
+              {page.href === '/settings/bundles' && updates > 0 && (
+                <b className="nav-update">{updatesText(updates)}</b>
               )}
               <ArrowUpRight
                 className="settings-card-arrow"
