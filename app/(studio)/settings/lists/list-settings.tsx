@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 
 import { api, messageOf } from '../../api';
+import { FormDialog } from '../../form-dialog';
 import { useSession } from '../../session';
 
 type ListType = 'text' | 'number' | 'bytes';
@@ -52,6 +53,7 @@ export function ListSettings() {
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState({
     name: '',
     type: 'text' as ListType,
@@ -75,6 +77,13 @@ export function ListSettings() {
       live = false;
     };
   }, [user, revision]);
+
+  /** Opens the form, empty, or closes it. */
+  const open = (creatingOne: boolean) => {
+    setCreating(creatingOne);
+    setError(null);
+    setDraft({ name: '', type: 'text', description: '' });
+  };
 
   const refresh = () => setRevision((value) => value + 1);
   const attempt = async (work: () => Promise<unknown>) => {
@@ -106,7 +115,7 @@ export function ListSettings() {
           <button
             type="button"
             className="studio-button primary"
-            onClick={() => setCreating(!creating)}
+            onClick={() => open(true)}
           >
             <Plus size={14} aria-hidden="true" /> New list
           </button>
@@ -118,23 +127,30 @@ export function ListSettings() {
           and change lists.
         </p>
       )}
-      {error && <p className="studio-error">{error}</p>}
+      {error && !creating && (
+        <p className="studio-error" role="alert">
+          {error}
+        </p>
+      )}
 
       {user && !lists && !error && <p className="studio-muted">Loading…</p>}
 
       {creating && (
-        <form
-          className="studio-card list-create"
-          onSubmit={(event) => {
-            event.preventDefault();
+        <FormDialog
+          title="New list"
+          action={saving ? 'Creating…' : 'Create'}
+          busy={saving}
+          error={error}
+          onSubmit={() => {
+            setSaving(true);
             void attempt(() =>
               api('/api/v1/lists', { method: 'POST', body: draft }),
             ).then((done) => {
-              if (!done) return;
-              setCreating(false);
-              setDraft({ name: '', type: 'text', description: '' });
+              setSaving(false);
+              if (done) open(false);
             });
           }}
+          onClose={() => open(false)}
         >
           <label>
             <span>Name</span>
@@ -142,6 +158,7 @@ export function ListSettings() {
               className="studio-input mono"
               required
               pattern="[a-z_][a-z0-9_]*"
+              title="Lowercase letters, digits and underscores, not starting with a digit"
               placeholder="excluded_accounts"
               value={draft.name}
               onChange={(event) =>
@@ -165,7 +182,7 @@ export function ListSettings() {
               ))}
             </select>
           </label>
-          <label className="list-create-wide">
+          <label>
             <span>What it is for</span>
             <input
               className="studio-input"
@@ -176,19 +193,7 @@ export function ListSettings() {
               }
             />
           </label>
-          <div className="list-create-actions">
-            <button type="submit" className="studio-button primary">
-              Create
-            </button>
-            <button
-              type="button"
-              className="studio-button"
-              onClick={() => setCreating(false)}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+        </FormDialog>
       )}
 
       {user && lists?.length === 0 && !creating && (

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Folder, FolderInput, FolderPlus, Plus } from 'lucide-react';
 
 import { api, ApiError, type DashboardRecord } from '../api';
+import { FormDialog } from '../form-dialog';
 import { ItemCard } from '../item-card';
 import { useNav } from '../nav';
 import { SearchBox } from '../search-box';
@@ -224,8 +225,16 @@ export function DashboardList() {
       />
     ));
 
-  const create = async (event: React.SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  /** Opens one of the two forms, empty, or closes the one open. */
+  const open = (form: 'dashboard' | 'folder' | null) => {
+    setAdding(form);
+    setError(null);
+    setTitle('');
+    setSlug('');
+    setFolderName('');
+  };
+
+  const create = async () => {
     setCreating(true);
     setError(null);
     try {
@@ -267,80 +276,63 @@ export function DashboardList() {
             <button
               type="button"
               className="studio-button"
-              aria-expanded={adding === 'folder'}
-              onClick={() => setAdding(adding === 'folder' ? null : 'folder')}
+              onClick={() => open('folder')}
             >
               <FolderPlus size={14} aria-hidden="true" /> New folder
             </button>
             <button
               type="button"
               className="studio-button primary"
-              aria-expanded={adding === 'dashboard'}
-              onClick={() =>
-                setAdding(adding === 'dashboard' ? null : 'dashboard')
-              }
+              onClick={() => open('dashboard')}
             >
               <Plus size={14} aria-hidden="true" /> New dashboard
             </button>
           </div>
         )}
       </header>
-      {error && (
+      {error && !adding && (
         <p className="studio-error" role="alert">
           {error}
         </p>
       )}
       {user && adding === 'folder' && (
-        <form
-          className="studio-card list-create"
-          onSubmit={(event) => {
-            event.preventDefault();
+        <FormDialog
+          title="New folder"
+          action="Create"
+          busy={working}
+          error={error}
+          onSubmit={() =>
             void changeFolder('/api/v1/dashboard-folders', 'POST', {
               name: folderName,
-            });
-          }}
+            })
+          }
+          onClose={() => open(null)}
         >
-          <label className="list-create-wide">
-            <span>Folder name</span>
+          <label>
+            <span>Name</span>
             <input
               className="studio-input"
-              // oxlint-disable-next-line jsx-a11y/no-autofocus -- the form opens to be typed into
-              autoFocus
               value={folderName}
               onChange={(event) => setFolderName(event.target.value)}
               required
               maxLength={200}
             />
           </label>
-          <div className="list-create-actions">
-            <button
-              type="submit"
-              className="studio-button primary"
-              disabled={working}
-            >
-              Create
-            </button>
-            <button
-              type="button"
-              className="studio-button"
-              onClick={() => setAdding(null)}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+        </FormDialog>
       )}
       {user && adding === 'dashboard' && (
-        <form
-          className="studio-card list-create dashboard-create"
-          onSubmit={(event) => void create(event)}
+        <FormDialog
+          title="New dashboard"
+          action={creating ? 'Creating…' : 'Create'}
+          busy={creating}
+          error={error}
+          onSubmit={() => void create()}
+          onClose={() => open(null)}
         >
           <label>
             <span>Title</span>
             <input
               className="studio-input"
-              // oxlint-disable-next-line jsx-a11y/no-autofocus -- the form opens to be typed into
-              autoFocus
               value={title}
               onChange={(event) => {
                 setTitle(event.target.value);
@@ -355,7 +347,7 @@ export function DashboardList() {
             />
           </label>
           <label>
-            <span>Address</span>
+            <span>Slug</span>
             <input
               className="studio-input mono"
               placeholder="my-dashboard"
@@ -363,24 +355,9 @@ export function DashboardList() {
               onChange={(event) => setSlug(event.target.value)}
               required
             />
+            <small>Its address: /dashboards/{slug || 'my-dashboard'}</small>
           </label>
-          <div className="list-create-actions">
-            <button
-              type="submit"
-              className="studio-button primary"
-              disabled={creating}
-            >
-              {creating ? 'Creating…' : 'Create'}
-            </button>
-            <button
-              type="button"
-              className="studio-button"
-              onClick={() => setAdding(null)}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+        </FormDialog>
       )}
       {dashboards === null && !error && (
         <p className="studio-muted">Loading…</p>
