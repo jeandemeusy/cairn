@@ -106,9 +106,9 @@
     {
       "slug": "hopr-repeated-closings",
       "title": "Repeated closings",
-      "description": "How often each node started closing a channel that was already closing, per channel and day, and per hour for the last three days.",
+      "description": "How often each node started closing a channel that was already closing, per channel and day, and per hour for the last three days, and when the node was last active.",
       "kind": "query",
-      "sql": "-- Closings started again on a channel that was already closing, per channel and\n-- day (hour, for the last three days). The contract accepts each one and starts\n-- the notice period over, so a node that repeats it pays gas to close later.\n--\n-- Between its opening and its closing a channel changes status only by these\n-- three events, so a repeat is a closing right after another one.\n--\n--   pending  the channel's latest closing is a repeat, and nothing followed it\nWITH step AS (\n  SELECT\n    {{> topic(l.topics, 1)}} AS channel_id,\n    SUBSTRING(l.topics FROM 1 FOR 32) = event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)') AS closing,\n    CASE SUBSTRING(l.topics FROM 1 FOR 32)\n      WHEN event_topic('ChannelOpened(bytes32,address,address,bytes32)') THEN {{> topic-address(l.topics, 2)}}\n    END AS source,\n    l.block_number,\n    l.block_time,\n    l.tx_index,\n    l.log_index\n  FROM {{> event-logs(ARRAY[\n    event_topic('ChannelOpened(bytes32,address,address,bytes32)'),\n    event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)'),\n    event_topic('ChannelClosed(bytes32,bytes32)')\n  ])}} AS l\n  WHERE OCTET_LENGTH(l.topics) >= 64\n),\nrepeated AS (\n  SELECT\n    channel_id,\n    {{> history-period(block_time)}} AS time,\n    COUNT(*) AS repeats,\n    MAX(block_time) AS last_at,\n    BOOL_OR(latest) AS pending\n  FROM (\n    SELECT\n      s.channel_id,\n      s.block_time,\n      s.closing AND LAG(s.closing) OVER channel AS repeat,\n      LEAD(s.closing) OVER channel IS NULL AS latest\n    FROM step AS s\n    WINDOW channel AS (PARTITION BY s.channel_id ORDER BY s.block_number, s.tx_index, s.log_index)\n  ) AS ordered\n  WHERE repeat\n    AND block_time IS NOT NULL\n  GROUP BY channel_id, 2\n)\nSELECT\n  {{> hex(o.source)}} AS node,\n  {{> hex(r.channel_id)}} AS channel,\n  r.time,\n  r.repeats,\n  r.last_at,\n  BOOL_OR(r.pending) OVER (PARTITION BY r.channel_id) AS pending\nFROM repeated AS r\nJOIN (SELECT DISTINCT channel_id, source FROM step WHERE source IS NOT NULL) AS o USING (channel_id)",
+      "sql": "-- Closings started again on a channel that was already closing, per channel and\n-- day (hour, for the last three days). The contract accepts each one and starts\n-- the notice period over, so a node that repeats it pays gas to close later.\n--\n-- Only an opening, a closing started and a closing finished change the status of\n-- a channel, so among these a repeat is a closing started right after another.\n--\n-- A node only starts a closing on a channel it takes for open, so one that repeats\n-- it has an outdated view of the network, as long as it is running at all.\n--\n--   pending    the channel's latest closing is a repeat, and nothing followed it\n--   active_at  when the node last opened a channel or redeemed a ticket. Its\n--              closings do not count: they are what is in question.\nWITH step AS (\n  SELECT\n    {{> topic(l.topics, 1)}} AS channel_id,\n    SUBSTRING(l.topics FROM 1 FOR 32) = event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)') AS closing,\n    SUBSTRING(l.topics FROM 1 FOR 32) = event_topic('TicketRedeemed(bytes32,bytes32)') AS redeemed,\n    CASE SUBSTRING(l.topics FROM 1 FOR 32)\n      WHEN event_topic('ChannelOpened(bytes32,address,address,bytes32)') THEN {{> topic-address(l.topics, 2)}}\n    END AS source,\n    CASE SUBSTRING(l.topics FROM 1 FOR 32)\n      WHEN event_topic('ChannelOpened(bytes32,address,address,bytes32)') THEN {{> topic-address(l.topics, 3)}}\n    END AS destination,\n    l.block_number,\n    l.block_time,\n    l.tx_index,\n    l.log_index\n  FROM {{> event-logs(ARRAY[\n    event_topic('ChannelOpened(bytes32,address,address,bytes32)'),\n    event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)'),\n    event_topic('ChannelClosed(bytes32,bytes32)'),\n    event_topic('TicketRedeemed(bytes32,bytes32)')\n  ])}} AS l\n  WHERE OCTET_LENGTH(l.topics) >= 64\n),\nends AS (\n  SELECT DISTINCT channel_id, source, destination FROM step WHERE source IS NOT NULL\n),\nactive AS (\n  SELECT\n    CASE WHEN s.redeemed THEN e.destination ELSE e.source END AS node,\n    MAX(s.block_time) AS active_at\n  FROM step AS s\n  JOIN ends AS e USING (channel_id)\n  WHERE s.redeemed OR s.source IS NOT NULL\n  GROUP BY 1\n),\nrepeated AS (\n  SELECT\n    channel_id,\n    {{> history-period(block_time)}} AS time,\n    COUNT(*) AS repeats,\n    MAX(block_time) AS last_at,\n    BOOL_OR(latest) AS pending\n  FROM (\n    SELECT\n      s.channel_id,\n      s.block_time,\n      s.closing AND LAG(s.closing) OVER channel AS repeat,\n      LEAD(s.closing) OVER channel IS NULL AS latest\n    FROM step AS s\n    WHERE NOT s.redeemed\n    WINDOW channel AS (PARTITION BY s.channel_id ORDER BY s.block_number, s.tx_index, s.log_index)\n  ) AS ordered\n  WHERE repeat\n    AND block_time IS NOT NULL\n  GROUP BY channel_id, 2\n)\nSELECT\n  {{> hex(e.source)}} AS node,\n  {{> hex(r.channel_id)}} AS channel,\n  r.time,\n  r.repeats,\n  r.last_at,\n  BOOL_OR(r.pending) OVER (PARTITION BY r.channel_id) AS pending,\n  a.active_at\nFROM repeated AS r\nJOIN ends AS e USING (channel_id)\nLEFT JOIN active AS a ON a.node = e.source",
       "parameters": [],
       "refreshSeconds": 21600,
       "rowLimit": null,
@@ -1496,34 +1496,34 @@
     {
       "key": "hopr-network/repeated-closings",
       "query": "hopr-repeated-closings",
-      "title": "Nodes that repeat closings",
+      "title": "Active nodes with an outdated view",
       "description": "",
       "type": "table",
       "config": {
-        "sql": "SELECT\n  node,\n  COALESCE(SUM(repeats) FILTER (\n    WHERE time >= date_trunc({{range.unit}}, {{range.start}}) AND time < {{range.end}}\n  ), 0) AS in_window,\n  SUM(repeats) AS repeats,\n  COUNT(DISTINCT channel) AS channels,\n  COUNT(DISTINCT channel) FILTER (WHERE pending) AS pending,\n  MAX(last_at) AS last_at\nFROM {{result}}\nGROUP BY node\nORDER BY in_window DESC, repeats DESC, node\nLIMIT 500",
+        "sql": "SELECT\n  node,\n  SUM(repeats) FILTER (WHERE in_window) AS in_window,\n  COUNT(DISTINCT channel) FILTER (WHERE in_window) AS channels,\n  MAX(last_at) AS last_at,\n  MAX(active_at) AS active_at,\n  SUM(repeats) AS repeats\nFROM (\n  SELECT *,\n    time >= date_trunc({{range.unit}}, {{range.start}}) AND time < {{range.end}} AS in_window\n  FROM {{result}}\n) AS r\nWHERE active_at >= now() - interval '7 days'\nGROUP BY node\nHAVING BOOL_OR(in_window)\nORDER BY in_window DESC, repeats DESC, node\nLIMIT 500",
         "steps": [],
         "options": {
           "columns": [
             "node",
             "in_window",
-            "repeats",
             "channels",
-            "pending",
-            "last_at"
+            "last_at",
+            "active_at",
+            "repeats"
           ],
           "labels": {
-            "in_window": "in the window",
-            "repeats": "all time",
+            "in_window": "closings repeated",
             "channels": "channels",
-            "pending": "still closing",
-            "last_at": "last"
+            "last_at": "last repeat",
+            "active_at": "last active",
+            "repeats": "repeated, all time"
           },
           "formats": {
             "in_window": "number",
-            "repeats": "number",
             "channels": "number",
-            "pending": "number",
-            "last_at": "date"
+            "last_at": "date",
+            "active_at": "date",
+            "repeats": "number"
           },
           "pageSize": 50,
           "tableColumns": {
@@ -1741,7 +1741,7 @@
           "width": 12,
           "height": 300,
           "options": {
-            "note": "Counts by node. Still closing: channels whose last event is such a repeat. Updated every 6 hours.",
+            "note": "Nodes that opened a channel or redeemed a ticket in the last 7 days, and in the window started closing channels that were already closing: they still took them for open. One or two repeats can be chance. Updated every 6 hours.",
             "layout": {
               "row": 18,
               "rows": 5,
