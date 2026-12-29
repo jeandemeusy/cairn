@@ -121,7 +121,9 @@ leave, so the SQL follows the dashboard's range without spelling it out.
 has parts: `{{range.unit}}` is `'hour'` up to 2 days, `'day'` up to 62 and `'week'` beyond, as in
 `date_trunc({{range.unit}}, time)`; `{{range.first_day}}` and
 `{{range.last_day}}` are its first and last days, as dates, infinite where the
-range is open. It runs read-only, in
+range is open; `{{range.start}}` and `{{range.end}}` are the times it starts and
+ends, as in `time >= {{range.start}} AND time < {{range.end}}`. The start is
+`-infinity` for `all`, and the end is never later than now. It runs read-only, in
 ten seconds at most, on a connection of its own: `APP_CHARTS_DATABASE_URL`,
 which logs in to the app database as a role that holds **nothing**. For each
 run the app issues a ticket for the stored tables behind `{{result}}`, and the

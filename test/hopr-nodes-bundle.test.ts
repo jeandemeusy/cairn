@@ -595,6 +595,21 @@ describe('hopr nodes bundle', () => {
         );
       });
 
+      it('shows the whole window, and nothing for one before the first event', async () => {
+        const day = (ago: number) =>
+          new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+        // X was opened 100 days ago: these ten days start two days before.
+        const flows = await channel('flows', X, `${day(102)}..${day(93)}`);
+        assert.deepEqual(
+          flows.map((row) => Number(row.funded ?? 0)),
+          [0, 0, 10, 0, 0, 0, 0, 0, 0, 0],
+        );
+        assert.deepEqual(await channel('flows', X, `${day(120)}..${day(110)}`), []);
+        assert.deepEqual(await node('operations', B, `${day(300)}..${day(290)}`), []);
+        // 8 days: the day the window starts in, up to today.
+        assert.equal((await channel('flows', X, '7d')).length, 8);
+      });
+
       it('draws every chart, also for an address the chain never saw', async () => {
         for (const { key, config } of raw.charts) {
           const [dashboard, name] = key.split('/');

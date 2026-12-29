@@ -71,6 +71,8 @@ describe('extendToToday', () => {
     const sql = 'SELECT 1 WHERE time < {{range.last_day}} + 1';
     const range = '2026-12-01..2026-12-05';
     assert.equal(rangeEndDay([], { range }, sql), '2026-12-05');
+    const until = 'SELECT 1 WHERE time < {{ range.end }}';
+    assert.equal(rangeEndDay([], { range }, until), '2026-12-05');
     assert.equal(rangeEndDay([], { range: '7d' }, sql), undefined);
     assert.equal(rangeEndDay([], { range }, 'SELECT {{range}}'), undefined);
   });
