@@ -24,6 +24,12 @@ describes the format.
   and fragment; it only tells URL sources apart, since every file sent as is
   counts as `inline`. Lists are created empty. What an
   earlier file created and the newer one no longer has is archived.
+- **Updates:** **Settings → Bundles** says when the file at the URL a bundle was
+  imported from has changed since, and **Review update** shows what importing it
+  would do. Nothing is imported on its own. The files are looked at when the page
+  opens. A bundle imported from a file has no URL to look at: import it from one
+  once, such as
+  `https://raw.githubusercontent.com/<owner>/<repo>/main/<path>.json`.
 - **Removing one:** **Remove…** beside an imported bundle lists what it would
   archive, then archives its dashboards, charts and queries. Lists stay, values
   and all. Either way, something still used from outside the bundle is kept,

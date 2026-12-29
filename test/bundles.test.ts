@@ -1474,6 +1474,77 @@ describe(
         assert.equal(again.conflicts, 0);
       });
 
+      it('tells when the file a bundle came from has changed', async () => {
+        const { bundleUpdates } = await import('../lib/bundles/updates');
+        const { installBundle, bundleDigest } = await import(
+          '../lib/bundles/install'
+        );
+        const { parseBundle } = await import('../lib/bundles/format');
+        const db = await lib.app.appDb();
+        const { rows } = await db.query<{ id: string }>(
+          'SELECT id FROM users LIMIT 1',
+        );
+        const source = 'https://example.com/watched.json';
+        const save = (file: Json, from?: string) => {
+          const parsed = parseBundle(file);
+          return installBundle(
+            parsed,
+            { userId: rows[0].id, username: 'x', email: null, role: 'admin' },
+            { digest: bundleDigest(parsed), source: from },
+          );
+        };
+        const file = small('watched', 'k');
+        await save(file, source);
+        await save(small('sent', 'k'));
+        const check = async (answer: () => unknown, name = 'watched') =>
+          (
+            await bundleUpdates(async (url) => {
+              if (url !== source) throw new Error('not asked about');
+              return answer();
+            })
+          ).find((entry) => entry.name === name);
+
+        const current = { name: 'watched', source, state: 'current' };
+        const available = { ...current, state: 'available' };
+        assert.deepEqual(await check(() => file), current);
+        assert.deepEqual(await check(() => file, 'sent'), {
+          name: 'sent',
+          source: null,
+          state: 'unknown',
+        });
+        const newer = {
+          ...file,
+          queries: [{ ...(file.queries[0] as Json), sql: 'SELECT 2 AS one' }],
+        };
+        assert.deepEqual(await check(() => newer), available);
+
+        // An edit made here is not an update of the file.
+        await db.query(`UPDATE queries SET title = 'Mine' WHERE slug = 'watched-q'`);
+        assert.deepEqual(await check(() => file), current);
+        await db.query(`UPDATE queries SET title = 'Q' WHERE slug = 'watched-q'`);
+
+        // Imported before the digest was kept: by what it would change.
+        await db.query(`UPDATE bundle_sources SET digest = NULL WHERE name = 'watched'`);
+        assert.deepEqual(await check(() => file), current);
+        assert.deepEqual(await check(() => newer), available);
+
+        const failed = await check(() => {
+          throw new Error('404');
+        });
+        assert.deepEqual(failed, { ...current, state: 'unknown', error: '404' });
+        assert.equal(
+          (await check(() => small('other', 'k')))?.error,
+          'The file there is now the bundle "other"',
+        );
+
+        const route = await import('../app/api/v1/bundles/updates/route');
+        const anonymous = await route.GET(
+          request('GET', '/api/v1/bundles/updates'),
+          undefined,
+        );
+        assert.equal(anonymous.status, 401);
+      });
+
       it('refuses a stray use of a transaction after it ended', async () => {
         let late: Promise<unknown> | undefined;
         await lib.app.withAppTransaction(async () => {

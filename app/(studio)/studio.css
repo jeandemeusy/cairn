@@ -4703,8 +4703,19 @@ a.settings-card {
   font-weight: 600;
 }
 
+.bundle strong + .badge {
+  margin-left: 8px;
+}
+
 .bundle p {
   margin: 2px 0 0;
+}
+
+.bundle-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .filter-row > select:first-child {

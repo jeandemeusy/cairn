@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { FileUp, Link2, PackageOpen, Trash2 } from 'lucide-react';
+import { Download, FileUp, Link2, PackageOpen, Trash2 } from 'lucide-react';
 
 import { api, ApiError } from '../../api';
 import { diffLines } from '../../diff';
@@ -15,6 +15,14 @@ type Installed = {
   dashboards: Array<{ slug: string; title: string }>;
   queries: number;
   charts: number;
+};
+
+/** Whether the file a bundle was imported from has changed since. */
+type Update = {
+  name: string;
+  source: string | null;
+  state: 'current' | 'available' | 'unknown';
+  error?: string;
 };
 
 type PlanItem = {
@@ -145,6 +153,8 @@ export function BundleSettings() {
   const { dashboardsChanged } = useNav();
   const router = useRouter();
   const [installed, setInstalled] = useState<Installed[] | null>(null);
+  /** Null while the files are downloaded, which can take some seconds. */
+  const [updates, setUpdates] = useState<Map<string, Update> | null>(null);
   const [revision, setRevision] = useState(0);
   const [url, setUrl] = useState('');
   const [bundle, setBundle] = useState<unknown>(null);
@@ -165,6 +175,7 @@ export function BundleSettings() {
     busy: boolean;
   } | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const importing = useRef<HTMLElement>(null);
 
   const askRemove = async (name: string, title: string) => {
     setError(null);
@@ -211,6 +222,28 @@ export function BundleSettings() {
       live = false;
     };
   }, [user, revision]);
+
+  useEffect(() => {
+    if (!user) return;
+    let live = true;
+    api<{ updates: Update[] }>('/api/v1/bundles/updates')
+      .then(
+        ({ updates: list }) =>
+          live && setUpdates(new Map(list.map((entry) => [entry.name, entry]))),
+      )
+      // The page works without: a bundle can still be imported by hand.
+      .catch(() => live && setUpdates(new Map()));
+    return () => {
+      live = false;
+    };
+  }, [user, revision]);
+
+  /** Shows what the update would change, where any import shows it. */
+  const review = async (source: string) => {
+    setUrl(source);
+    importing.current?.scrollIntoView({ behavior: 'smooth' });
+    await preview({ url: source });
+  };
 
   const preview = async (body: { bundle?: unknown; url?: string }) => {
     setBusy('reading');
@@ -410,7 +443,7 @@ export function BundleSettings() {
       {message && <output className="studio-muted">{message}</output>}
 
       {user && (
-        <section className="studio-card bundle-import">
+        <section className="studio-card bundle-import" ref={importing}>
           <h2>Import a bundle</h2>
           <div className="bundle-sources">
             <button
@@ -589,11 +622,16 @@ export function BundleSettings() {
           {installed.map((entry) => {
             const title = entry.dashboards[0]?.title ?? entry.name;
             const open = removing?.name === entry.name;
+            const update = updates?.get(entry.name);
+            const source = update?.source ?? null;
             return (
               <div key={entry.name} className="bundle">
                 <PackageOpen size={18} aria-hidden="true" />
                 <div>
                   <strong>{title}</strong>
+                  {update?.state === 'available' && (
+                    <span className="badge pending">Update available</span>
+                  )}
                   <p className="studio-muted">
                     {entry.dashboards.map((dashboard, at) => (
                       <span key={dashboard.slug}>
@@ -606,7 +644,12 @@ export function BundleSettings() {
                     {entry.dashboards.length > 0 && ' · '}
                     {entry.charts} chart{entry.charts === 1 ? '' : 's'},{' '}
                     {entry.queries} quer{entry.queries === 1 ? 'y' : 'ies'}.
-                    Importing a newer file of the same bundle updates them.
+                    {update &&
+                      (source === null
+                        ? ' Imported from a file: import it from its URL to be told when it changes.'
+                        : update.error
+                          ? ` Could not check for an update: ${update.error}`
+                          : update.state === 'current' && ' Up to date.')}
                   </p>
                   {open && removing.plan && (
                     <div className="bundle-plan">
@@ -660,14 +703,26 @@ export function BundleSettings() {
                   )}
                 </div>
                 {!open && (
-                  <button
-                    type="button"
-                    className="studio-button"
-                    disabled={removing?.busy}
-                    onClick={() => void askRemove(entry.name, title)}
-                  >
-                    <Trash2 size={13} aria-hidden="true" /> Remove…
-                  </button>
+                  <div className="bundle-buttons">
+                    {update?.state === 'available' && source && (
+                      <button
+                        type="button"
+                        className="studio-button"
+                        disabled={busy !== null}
+                        onClick={() => void review(source)}
+                      >
+                        <Download size={13} aria-hidden="true" /> Review update
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="studio-button"
+                      disabled={removing?.busy}
+                      onClick={() => void askRemove(entry.name, title)}
+                    >
+                      <Trash2 size={13} aria-hidden="true" /> Remove…
+                    </button>
+                  </div>
                 )}
               </div>
             );
