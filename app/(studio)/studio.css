@@ -4189,6 +4189,7 @@ a.settings-card {
         .studio-error,
         .studio-warning,
         .studio-banner,
+        .lineage-node,
         .tile-hidden-label,
         table,
         button,
@@ -6348,7 +6349,7 @@ a.settings-card {
   right: 100%;
 }
 
-.lineage-item > div {
+.lineage-card {
   position: relative;
   display: grid;
   gap: 10px;
@@ -6545,7 +6546,7 @@ a.settings-card {
   border-color: var(--ink);
 }
 
-[data-style='neubrutal'] .lineage-item > div {
+[data-style='neubrutal'] .lineage-card {
   background: var(--paper);
   box-shadow: var(--shadow-sm);
 }

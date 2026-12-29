@@ -200,7 +200,7 @@ function Item({ graph, node }: { graph: Graph; node: LineageNode }) {
           }`}
         >
           <h2>{node.kind}</h2>
-          <div>
+          <div className="lineage-card">
             <h3>
               <Icon size={15} aria-hidden="true" /> {node.label}
             </h3>
