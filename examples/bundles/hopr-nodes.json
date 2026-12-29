@@ -1,0 +1,1810 @@
+{
+  "format": "cairn-bundle",
+  "version": 1,
+  "name": "hopr-nodes",
+  "title": "HOPR nodes and channels",
+  "description": "One HOPR node or one payment channel on chain: openings, funding, redemptions, closings, churn and lifespans, read from the Channels contract’s events.",
+  "exportedAt": "2026-12-29T12:00:00.000Z",
+  "lists": [],
+  "queries": [
+    {
+      "slug": "hopr-uint",
+      "title": "Unsigned integer",
+      "description": "Expression fragment: a big-endian integer of up to 12 bytes, such as a channel balance in wei, as an exact numeric. {{> hopr-uint(SUBSTRING(data FROM 21 FOR 12))}}.",
+      "kind": "fragment",
+      "sql": "-- An unsigned big-endian integer of up to 12 bytes, the width of a channel's\n-- balance, as an exact numeric. Read four bytes at a time, since a bigint is\n-- signed and holds eight.\n--\n--   {{> hopr-uint(SUBSTRING(data FROM 21 FOR 12))}}   →   5000000000000000000\n(\n  ('x' || SUBSTRING(LPAD(encode({{$value = '\\x0011'::bytea}}, 'hex'), 24, '0') FROM 1 FOR 8))::bit(32)::bigint::numeric * 18446744073709551616\n  + ('x' || SUBSTRING(LPAD(encode({{$value}}, 'hex'), 24, '0') FROM 9 FOR 8))::bit(32)::bigint::numeric * 4294967296\n  + ('x' || SUBSTRING(LPAD(encode({{$value}}, 'hex'), 24, '0') FROM 17 FOR 8))::bit(32)::bigint::numeric\n)",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "hopr-hex",
+      "title": "Hex",
+      "description": "Expression fragment: bytes such as an address or a hash, as 0x-prefixed text. {{> hopr-hex(source)}}.",
+      "kind": "fragment",
+      "sql": "-- Bytes, such as an address or a hash, as text: 0x and lowercase digits.\n('0x' || encode({{$value = '\\x00'::bytea}}, 'hex'))",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "hopr-period",
+      "title": "History period",
+      "description": "Expression fragment: the day a time falls in, or the hour for the last three days. {{> hopr-period(block_time)}}.",
+      "kind": "fragment",
+      "sql": "-- The period a history counts a time in: its day, or its hour since the start\n-- of the third day back, which is as far as a chart by the hour reaches.\n(CASE\n  WHEN {{$time = now()}} >= date_trunc('day', now()) - INTERVAL '3 days' THEN date_trunc('hour', {{$time}})\n  ELSE date_trunc('day', {{$time}})\nEND)",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "hopr-channel-log",
+      "title": "Channel log",
+      "description": "Fragment: every event of the Channels contract, decoded, with the two ends of its channel and the state the event left it in. Stored and refreshed from the last block it read.",
+      "kind": "fragment",
+      "sql": "-- Every event on a payment channel, decoded: its two ends and its state after\n-- the event.\n--\n-- All six events index the channel id (topic 1) and carry the whole channel,\n-- packed into one 32-byte word:\n--\n--   bytes 0-5 padding · 6 status · 7-9 epoch · 10-13 closure time ·\n--   14-19 ticket index · 20-31 balance (wei)\n--\n-- Status is 0 closed, 1 open, 2 closing. Only ChannelOpened names the ends, as\n-- topics 2 (source, who funds it) and 3 (destination, who redeems from it), so\n-- every event takes them from its channel's opening. A channel whose opening is\n-- not in the log is left out.\n--\n-- Stored, it is refreshed from {{since_block}} rather than from the start; the\n-- openings are always all read, as later events take their ends from them.\nSELECT\n  channel_id,\n  SUBSTRING(ends FROM 13 FOR 20) AS source,\n  SUBSTRING(ends FROM 45 FOR 20) AS destination,\n  event,\n  status,\n  epoch,\n  balance,\n  block_number,\n  block_time,\n  tx_index,\n  log_index,\n  transaction_hash\nFROM (\n  SELECT\n    decoded.*,\n    FIRST_VALUE(opening) OVER (\n      PARTITION BY channel_id\n      ORDER BY opening IS NULL, block_number, tx_index, log_index\n    ) AS ends\n  FROM (\n    SELECT\n      SUBSTRING(l.topics FROM 33 FOR 32) AS channel_id,\n      CASE SUBSTRING(l.topics FROM 1 FOR 32)\n        WHEN event_topic('ChannelOpened(bytes32,address,address,bytes32)') THEN 'opened'\n        WHEN event_topic('ChannelBalanceIncreased(bytes32,bytes32)') THEN 'increased'\n        WHEN event_topic('ChannelBalanceDecreased(bytes32,bytes32)') THEN 'decreased'\n        WHEN event_topic('TicketRedeemed(bytes32,bytes32)') THEN 'redeemed'\n        WHEN event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)') THEN 'closure-initiated'\n        ELSE 'closed'\n      END AS event,\n      CASE\n        WHEN SUBSTRING(l.topics FROM 1 FOR 32) = event_topic('ChannelOpened(bytes32,address,address,bytes32)')\n          AND OCTET_LENGTH(l.topics) >= 128\n          THEN SUBSTRING(l.topics FROM 65 FOR 64)\n      END AS opening,\n      GET_BYTE(l.data, 6) AS status,\n      {{> hopr-uint(SUBSTRING(l.data FROM 8 FOR 3))}}::bigint AS epoch,\n      {{> hopr-uint(SUBSTRING(l.data FROM 21 FOR 12))}} AS balance,\n      l.block_number,\n      b.timestamp AS block_time,\n      l.tx_index,\n      l.log_index,\n      l.transaction_hash\n    FROM log AS l\n    LEFT JOIN block AS b ON b.number = l.block_number\n    WHERE l.removed = FALSE\n      AND SUBSTRING(l.topics FROM 1 FOR 32) = ANY (ARRAY[\n        event_topic('ChannelOpened(bytes32,address,address,bytes32)'),\n        event_topic('ChannelBalanceIncreased(bytes32,bytes32)'),\n        event_topic('ChannelBalanceDecreased(bytes32,bytes32)'),\n        event_topic('TicketRedeemed(bytes32,bytes32)'),\n        event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)'),\n        event_topic('ChannelClosed(bytes32,bytes32)')\n      ])\n      AND OCTET_LENGTH(l.topics) >= 64\n      AND OCTET_LENGTH(l.data) >= 32\n      AND (\n        l.block_number >= {{since_block}}\n        OR SUBSTRING(l.topics FROM 1 FOR 32) = event_topic('ChannelOpened(bytes32,address,address,bytes32)')\n      )\n  ) AS decoded\n) AS event\nWHERE ends IS NOT NULL\n  AND block_number >= {{since_block}}",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": 300
+    },
+    {
+      "slug": "hopr-channel-operations",
+      "title": "Channel operations",
+      "description": "Fragment: what was done to each channel, one row per operation, with the wxHOPR it moved in or out.",
+      "kind": "fragment",
+      "sql": "-- What was done to each channel, one row per operation, and the wxHOPR it moved.\n--\n-- The contract logs some operations as two events, which are one row here:\n--   an opening   ChannelOpened, then ChannelBalanceIncreased\n--   a redemption ChannelBalanceDecreased, then TicketRedeemed\n-- Both events of a pair carry the same balance and share a transaction, which\n-- is how the second increase or the first decrease is told apart and dropped.\n-- A source can also start the closing again and again, which only extends the\n-- notice period: the first one counts, the others are dropped.\n--\n-- A redeemed ticket is paid into the redeemer's own channel back to the payer\n-- when it has one. The contract logs that increase right after the redemption,\n-- so it reads as `credited` rather than as `funded`.\n--\n--   change           wxHOPR in (positive) or out (negative) of the channel. A\n--                    closing returns the whole balance to the source.\n--   open_change      1 when the channel became open, -1 when it stopped being\n--   standing_change  the same, a closing channel still counting until closed\n--   opened_at        when the channel was last opened\nWITH kept AS (\n  SELECT * FROM (\n    SELECT\n      e.*,\n      LAG(e.status) OVER (PARTITION BY e.channel_id ORDER BY e.block_number, e.tx_index, e.log_index) AS earlier_status\n    FROM {{> hopr-channel-log}} AS e\n  ) AS logged\n  WHERE NOT (event = 'closure-initiated' AND earlier_status IS NOT DISTINCT FROM 2)\n),\npaired AS (\n  SELECT\n    k.*,\n    LAG(k.event) OVER any_channel AS logged_before,\n    LAG(k.source) OVER any_channel AS source_before,\n    LAG(k.destination) OVER any_channel AS destination_before,\n    -- The channel's events before and after this one, in its own transaction.\n    LAG(k.event) OVER same_channel AS event_before,\n    LAG(k.balance) OVER same_channel AS balance_before,\n    LEAD(k.event) OVER same_channel AS event_after,\n    LEAD(k.balance) OVER same_channel AS balance_after\n  FROM kept AS k\n  WINDOW\n    any_channel AS (PARTITION BY k.block_number, k.tx_index ORDER BY k.log_index),\n    same_channel AS (PARTITION BY k.channel_id, k.block_number, k.tx_index ORDER BY k.log_index)\n)\nSELECT\n  channel_id,\n  source,\n  destination,\n  CASE\n    WHEN event = 'increased'\n      AND logged_before = 'redeemed'\n      AND source_before = destination\n      AND destination_before = source\n      THEN 'credited'\n    WHEN event = 'increased' THEN 'funded'\n    WHEN event = 'closure-initiated' THEN 'closing'\n    ELSE event\n  END AS operation,\n  (balance - COALESCE(LAG(balance) OVER channel, 0)) * 0.000000000000000001 AS change,\n  balance * 0.000000000000000001 AS balance,\n  (status = 1)::integer - COALESCE(LAG(status) OVER channel = 1, FALSE)::integer AS open_change,\n  (status <> 0)::integer - COALESCE(LAG(status) OVER channel <> 0, FALSE)::integer AS standing_change,\n  MAX(block_time) FILTER (WHERE event = 'opened') OVER channel AS opened_at,\n  status,\n  epoch,\n  block_number,\n  block_time,\n  tx_index,\n  log_index,\n  transaction_hash\nFROM paired\nWHERE NOT COALESCE(event = 'increased' AND event_before = 'opened' AND balance_before = balance, FALSE)\n  AND NOT COALESCE(event = 'decreased' AND event_after = 'redeemed' AND balance_after = balance, FALSE)\nWINDOW channel AS (PARTITION BY channel_id ORDER BY block_number, tx_index, log_index)",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "hopr-channels",
+      "title": "Channels",
+      "description": "Every HOPR payment channel, one row each: its ends, its state now, and all it was used for.",
+      "kind": "query",
+      "sql": "-- Every channel, one row each. A channel can be opened, closed and opened again:\n-- the times and the status are those of its latest opening, the rest is all time.\n--\n--   openings       times it was opened\n--   lifespan_days  mean of its openings that closed, opening to closing\n--   funded         wxHOPR put in by the source, openings included\n--   credited       wxHOPR paid in by tickets the source redeemed on the\n--                  channel in the other direction\n--   redeemed       wxHOPR the destination took out with tickets\nWITH operation AS (\n  SELECT\n    o.*,\n    ROW_NUMBER() OVER (PARTITION BY o.channel_id ORDER BY o.block_number DESC, o.tx_index DESC, o.log_index DESC) AS position\n  FROM {{> hopr-channel-operations}} AS o\n)\nSELECT\n  {{> hopr-hex(channel_id)}} AS channel,\n  {{> hopr-hex(source)}} AS source,\n  {{> hopr-hex(destination)}} AS destination,\n  CASE MAX(status) FILTER (WHERE position = 1)\n    WHEN 1 THEN 'open'\n    WHEN 2 THEN 'closing'\n    ELSE 'closed'\n  END AS status,\n  MAX(opened_at) AS opened_at,\n  MAX(block_time) FILTER (WHERE position = 1 AND status = 0) AS closed_at,\n  COUNT(*) FILTER (WHERE operation = 'opened') AS openings,\n  (AVG(EXTRACT(epoch FROM block_time - opened_at)) FILTER (WHERE operation = 'closed') / 86400)::float8 AS lifespan_days,\n  MAX(balance) FILTER (WHERE position = 1) AS balance,\n  COALESCE(SUM(change) FILTER (WHERE operation IN ('opened', 'funded')), 0) AS funded,\n  COALESCE(SUM(change) FILTER (WHERE operation = 'credited'), 0) AS credited,\n  COALESCE(-SUM(change) FILTER (WHERE operation = 'redeemed'), 0) AS redeemed,\n  COUNT(*) FILTER (WHERE operation = 'redeemed') AS redemptions,\n  MAX(block_time) AS last_operation_at\nFROM operation\nGROUP BY channel_id, source, destination",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": 300
+    },
+    {
+      "slug": "hopr-channel-events",
+      "title": "Channel events",
+      "description": "The latest 1,000 operations of every channel, packed in one row per channel.",
+      "kind": "query",
+      "sql": "-- The latest 1,000 operations of every channel, oldest first, packed in one row\n-- per channel. A chart reads the whole result before it keeps one channel, so\n-- a row per operation, over a million of them, would be too slow to draw.\n--\n-- Each operation is a list: time (seconds), block, operation, wxHOPR moved,\n-- wxHOPR left, epoch, transaction. Amounts are text, to keep every digit.\nSELECT\n  {{> hopr-hex(channel_id)}} AS channel,\n  JSONB_AGG(\n    JSONB_BUILD_ARRAY(\n      EXTRACT(epoch FROM block_time)::bigint,\n      block_number,\n      operation,\n      TRIM_SCALE(change)::text,\n      TRIM_SCALE(balance)::text,\n      epoch,\n      {{> hopr-hex(transaction_hash)}}\n    )\n    ORDER BY block_number, tx_index, log_index\n  ) AS operations\nFROM (\n  SELECT\n    o.*,\n    ROW_NUMBER() OVER (PARTITION BY o.channel_id ORDER BY o.block_number DESC, o.tx_index DESC, o.log_index DESC) AS position\n  FROM {{> hopr-channel-operations}} AS o\n) AS operation\nWHERE position <= 1000\nGROUP BY channel_id",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": 300
+    },
+    {
+      "slug": "hopr-node-history",
+      "title": "Node history",
+      "description": "What happened on each node’s channels, per day and direction, and per hour for the last three days.",
+      "kind": "query",
+      "sql": "-- What happened on the channels of each node: a row per node, direction and\n-- day, or hour since the start of the third day back, which is as far as a\n-- chart by the hour reaches. `outgoing` channels are the ones the node funds.\n--\n--   change, open_change, standing_change  add up, over all rows up to a time,\n--                  to the wxHOPR in the node's channels, its open channels and\n--                  those not closed yet\n--   lifespan_days  added up over the channels closed, to divide by `closed`\n--   under_1d …     the channels closed, by how long they had been open\nSELECT\n  {{> hopr-hex(ends.node)}} AS node,\n  ends.direction,\n  {{> hopr-period(o.block_time)}} AS time,\n  COUNT(*) FILTER (WHERE o.operation = 'opened') AS opened,\n  COUNT(*) FILTER (WHERE o.operation = 'funded') AS funded,\n  COUNT(*) FILTER (WHERE o.operation = 'credited') AS credited,\n  COUNT(*) FILTER (WHERE o.operation = 'redeemed') AS redeemed,\n  COUNT(*) FILTER (WHERE o.operation = 'closing') AS closing,\n  COUNT(*) FILTER (WHERE o.operation = 'closed') AS closed,\n  SUM(o.change) FILTER (WHERE o.operation IN ('opened', 'funded')) AS funded_amount,\n  -SUM(o.change) FILTER (WHERE o.operation = 'redeemed') AS redeemed_amount,\n  -SUM(o.change) FILTER (WHERE o.operation = 'closed') AS returned_amount,\n  SUM(o.change) AS change,\n  SUM(o.open_change) AS open_change,\n  SUM(o.standing_change) AS standing_change,\n  SUM(o.days) FILTER (WHERE o.operation = 'closed') AS lifespan_days,\n  COUNT(*) FILTER (WHERE o.operation = 'closed' AND o.days < 1) AS under_1d,\n  COUNT(*) FILTER (WHERE o.operation = 'closed' AND o.days >= 1 AND o.days < 7) AS under_7d,\n  COUNT(*) FILTER (WHERE o.operation = 'closed' AND o.days >= 7 AND o.days < 30) AS under_30d,\n  COUNT(*) FILTER (WHERE o.operation = 'closed' AND o.days >= 30 AND o.days < 90) AS under_90d,\n  COUNT(*) FILTER (WHERE o.operation = 'closed' AND o.days >= 90) AS over_90d\nFROM (\n  SELECT\n    operation.*,\n    (EXTRACT(epoch FROM block_time - opened_at) / 86400)::float8 AS days\n  FROM {{> hopr-channel-operations}} AS operation\n) AS o\nCROSS JOIN LATERAL (VALUES (o.source, 'outgoing'), (o.destination, 'incoming')) AS ends (node, direction)\nWHERE o.block_time IS NOT NULL\nGROUP BY 1, 2, 3",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": 300
+    },
+    {
+      "slug": "hopr-node-latest",
+      "title": "Latest node operations",
+      "description": "The latest 100 channel operations of every node, on the channels it opened and on those opened to it.",
+      "kind": "query",
+      "sql": "-- The latest 100 channel operations of every node, on either side. `time` is\n-- empty for the newest until the index has stored their block's header.\nSELECT\n  {{> hopr-hex(node)}} AS node,\n  position,\n  block_time AS time,\n  operation,\n  direction,\n  {{> hopr-hex(peer)}} AS peer,\n  change,\n  balance,\n  {{> hopr-hex(channel_id)}} AS channel,\n  {{> hopr-hex(transaction_hash)}} AS transaction\nFROM (\n  SELECT\n    o.*,\n    ends.*,\n    ROW_NUMBER() OVER (PARTITION BY ends.node ORDER BY o.block_number DESC, o.tx_index DESC, o.log_index DESC) AS position\n  FROM {{> hopr-channel-operations}} AS o\n  CROSS JOIN LATERAL (VALUES\n    (o.source, o.destination, 'outgoing'), (o.destination, o.source, 'incoming')\n  ) AS ends (node, peer, direction)\n) AS operation\nWHERE position <= 100",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": 300
+    },
+    {
+      "slug": "hopr-node-registrations",
+      "title": "Node registrations",
+      "description": "What each node did outside its channels: bound its keys, announced or withdrew its address, joined or left a Safe.",
+      "kind": "query",
+      "sql": "-- What each node did on chain outside its channels, oldest first.\n--\n--   KeyBinding            the node's chain key bound to its packet key; its\n--                         address is data word 3, the key id word 4\n--   AddressAnnouncement   where the node is reached: data word 0 is the node,\n--                         word 2 the length of the multiaddress that follows\n--   RevokeAnnouncement    the node withdraws its announcements: data word 0\n--   RegisteredNodeSafe    the Safe (topic 1) the node (topic 2) belongs to, and\n--   DeregisteredNodeSafe  its leaving. Deployed contracts spell this one\n--                         DergisteredNodeSafe, so both are read.\nWITH event AS (\n  SELECT l.*, b.timestamp AS block_time, SUBSTRING(l.topics FROM 1 FOR 32) AS signature\n  FROM log AS l\n  LEFT JOIN block AS b ON b.number = l.block_number\n  WHERE l.removed = FALSE\n    AND SUBSTRING(l.topics FROM 1 FOR 32) = ANY (ARRAY[\n      event_topic('KeyBinding(bytes32,bytes32,bytes32,address,uint256)'),\n      event_topic('AddressAnnouncement(address,string)'),\n      event_topic('RevokeAnnouncement(address)'),\n      event_topic('RegisteredNodeSafe(address,address)'),\n      event_topic('DeregisteredNodeSafe(address,address)'),\n      event_topic('DergisteredNodeSafe(address,address)')\n    ])\n),\ndecoded AS (\n  SELECT\n    event.*,\n    CASE\n      WHEN signature = event_topic('KeyBinding(bytes32,bytes32,bytes32,address,uint256)') AND OCTET_LENGTH(data) >= 160 THEN 'keys bound'\n      WHEN signature = event_topic('AddressAnnouncement(address,string)') AND OCTET_LENGTH(data) > 96 THEN 'announced'\n      WHEN signature = event_topic('RevokeAnnouncement(address)') AND OCTET_LENGTH(data) >= 32 THEN 'announcement revoked'\n      WHEN signature = event_topic('RegisteredNodeSafe(address,address)') AND OCTET_LENGTH(topics) = 96 THEN 'joined Safe'\n      WHEN OCTET_LENGTH(topics) = 96 THEN 'left Safe'\n    END AS operation\n  FROM event\n)\nSELECT\n  block_time AS time,\n  block_number AS block,\n  {{> hopr-hex(\n    CASE\n      WHEN operation = 'keys bound' THEN SUBSTRING(data FROM 109 FOR 20)\n      WHEN operation IN ('joined Safe', 'left Safe') THEN SUBSTRING(topics FROM 77 FOR 20)\n      ELSE SUBSTRING(data FROM 13 FOR 20)\n    END\n  )}} AS node,\n  operation,\n  CASE\n    WHEN operation = 'keys bound' THEN 'key ' || {{> hopr-uint(SUBSTRING(data FROM 149 FOR 12))}}\n    WHEN operation = 'announced' THEN encode(SUBSTRING(data FROM 97 FOR {{> hopr-uint(SUBSTRING(data FROM 93 FOR 4))}}::integer), 'escape')\n    WHEN operation IN ('joined Safe', 'left Safe') THEN {{> hopr-hex(SUBSTRING(topics FROM 45 FOR 20))}}\n  END AS detail,\n  {{> hopr-hex(transaction_hash)}} AS transaction\nFROM decoded\nWHERE operation IS NOT NULL\nORDER BY block_number, tx_index, log_index",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "hopr-safes",
+      "title": "Safes",
+      "description": "Which Safe each node belongs to, and the wxHOPR moved by every address: read from two data sources, for charts to join.",
+      "kind": "query",
+      "sql": "-- The Safe of every node, and the wxHOPR moved in and out of every address.\n--\n-- The two are in different data sources: the HOPR contracts' events in one, the\n-- token's transfers in the other. This runs on both, each gives the rows it has,\n-- and a chart over both sources joins them on `safe`.\n--\n--   kind 'node'      a node and the Safe it is registered to now, since `time`\n--   kind 'transfers' the wxHOPR an address received and sent in a day, or an\n--                    hour since the start of the third day back. All addresses\n--                    are here, as the token's source cannot tell a Safe.\n--\n-- The contract spells a node's leaving DergisteredNodeSafe; both are read.\nWITH registration AS (\n  SELECT DISTINCT ON (SUBSTRING(topics FROM 77 FOR 20))\n    SUBSTRING(topics FROM 77 FOR 20) AS node,\n    SUBSTRING(topics FROM 45 FOR 20) AS safe,\n    SUBSTRING(topics FROM 1 FOR 32) = event_topic('RegisteredNodeSafe(address,address)') AS joined,\n    block_number\n  FROM log\n  WHERE removed = FALSE\n    AND SUBSTRING(topics FROM 1 FOR 32) = ANY (ARRAY[\n      event_topic('RegisteredNodeSafe(address,address)'),\n      event_topic('DeregisteredNodeSafe(address,address)'),\n      event_topic('DergisteredNodeSafe(address,address)')\n    ])\n    AND OCTET_LENGTH(topics) = 96\n  ORDER BY SUBSTRING(topics FROM 77 FOR 20), block_number DESC, tx_index DESC, log_index DESC\n),\ntransfer AS (\n  SELECT\n    SUBSTRING(l.topics FROM 45 FOR 20) AS sender,\n    SUBSTRING(l.topics FROM 77 FOR 20) AS recipient,\n    {{> hopr-uint(SUBSTRING(l.data FROM 21 FOR 12))}} * 0.000000000000000001 AS amount,\n    -- The newest block's header may not be stored yet.\n    COALESCE(b.timestamp, now()) AS time\n  FROM log AS l\n  LEFT JOIN block AS b ON b.number = l.block_number\n  WHERE l.removed = FALSE\n    AND l.address = '\\xd4fdec44db9d44b8f2b6d529620f9c0c7066a2c1'::bytea\n    AND SUBSTRING(l.topics FROM 1 FOR 32) = event_topic('Transfer(address,address,uint256)')\n    AND OCTET_LENGTH(l.topics) = 96\n)\nSELECT\n  'node' AS kind,\n  {{> hopr-hex(r.safe)}} AS safe,\n  {{> hopr-hex(r.node)}} AS node,\n  b.timestamp AS time,\n  NULL::numeric AS received,\n  NULL::numeric AS sent\nFROM registration AS r\nLEFT JOIN block AS b ON b.number = r.block_number\nWHERE r.joined\nUNION ALL\nSELECT\n  'transfers',\n  {{> hopr-hex(ends.address)}},\n  NULL,\n  {{> hopr-period(t.time)}},\n  SUM(ends.received),\n  SUM(ends.sent)\nFROM transfer AS t\nCROSS JOIN LATERAL (VALUES\n  (t.recipient, t.amount, 0::numeric), (t.sender, 0::numeric, t.amount)\n) AS ends (address, received, sent)\nGROUP BY 2, 4",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod",
+        "gnosis"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": 300
+    },
+    {
+      "slug": "hopr-node-options",
+      "title": "Node options",
+      "description": "Every node with a channel, those with the most open ones first: the choices of the node variable.",
+      "kind": "query",
+      "sql": "-- The nodes to choose from on the node dashboard: every end of a channel, those\n-- with the most open channels first. Any other address can still be typed.\nWITH latest AS (\n  SELECT DISTINCT ON (e.channel_id) e.source, e.destination, e.status\n  FROM {{> hopr-channel-log}} AS e\n  ORDER BY e.channel_id, e.block_number DESC, e.tx_index DESC, e.log_index DESC\n)\nSELECT\n  {{> hopr-hex(ends.node)}} AS node,\n  COUNT(*) FILTER (WHERE ends.status = 1) AS open_channels\nFROM (\n  SELECT source AS node, status FROM latest\n  UNION ALL\n  SELECT destination, status FROM latest\n) AS ends\nGROUP BY ends.node\nORDER BY open_channels DESC, node",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
+    {
+      "slug": "hopr-channel-options",
+      "title": "Channel options",
+      "description": "The 2,000 channels used last, latest first, named by its two ends: the choices of the channel variable.",
+      "kind": "query",
+      "sql": "-- The channels to choose from on the channel dashboard, the 2,000 used last,\n-- each named by its two ends. Any other channel id can still be typed.\nSELECT\n  {{> hopr-hex(e.channel_id)}} AS channel,\n  '0x' || LEFT(encode(e.source, 'hex'), 4) || '…' || RIGHT(encode(e.source, 'hex'), 4)\n    || ' → 0x' || LEFT(encode(e.destination, 'hex'), 4) || '…' || RIGHT(encode(e.destination, 'hex'), 4) AS ends\nFROM {{> hopr-channel-log}} AS e\nGROUP BY e.channel_id, e.source, e.destination\nORDER BY MAX(e.block_number) DESC, channel\nLIMIT 2000",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": null
+    }
+  ],
+  "charts": [
+    {
+      "key": "hopr-node/open-outgoing",
+      "query": "hopr-channels",
+      "title": "Outgoing channels",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT COUNT(*) AS channels, COALESCE(SUM(balance), 0) AS balance\nFROM {{result}}\nWHERE source = lower(trim({{node}})) AND status = 'open'",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "caption": "wxHOPR, open now",
+          "formats": {
+            "balance": "decimal"
+          }
+        },
+        "encoding": {
+          "y": [
+            "channels"
+          ],
+          "note": "balance"
+        }
+      }
+    },
+    {
+      "key": "hopr-node/open-incoming",
+      "query": "hopr-channels",
+      "title": "Incoming channels",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT COUNT(*) AS channels, COALESCE(SUM(balance), 0) AS balance\nFROM {{result}}\nWHERE destination = lower(trim({{node}})) AND status = 'open'",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "caption": "wxHOPR, open now",
+          "formats": {
+            "balance": "decimal"
+          }
+        },
+        "encoding": {
+          "y": [
+            "channels"
+          ],
+          "note": "balance"
+        }
+      }
+    },
+    {
+      "key": "hopr-node/churn",
+      "query": "hopr-node-history",
+      "title": "Channel churn",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "-- Closed in the window, of every channel that stood at some point in it: those\n-- standing when it starts and those opened since. The history is by day, by\n-- hour lately, so the window starts with the day or hour it starts in.\nWITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\ncounted AS (\n  SELECT\n    SUM(closed) FILTER (WHERE time >= since AND time < last) AS closed,\n    COALESCE(SUM(opened) FILTER (WHERE time >= since AND time < last), 0)\n      + COALESCE(SUM(standing_change) FILTER (WHERE time < since), 0) AS stood\n  FROM mine, (SELECT date_trunc({{range.unit}}, first) AS since, last FROM bounds) AS b\n)\nSELECT closed::float8 / NULLIF(stood, 0) AS churn, closed FROM counted",
+        "steps": [],
+        "options": {
+          "format": "percent",
+          "caption": "closed in the window",
+          "formats": {
+            "closed": "number"
+          }
+        },
+        "encoding": {
+          "y": [
+            "churn"
+          ],
+          "note": "closed"
+        }
+      }
+    },
+    {
+      "key": "hopr-node/lifespan",
+      "query": "hopr-node-history",
+      "title": "Average lifespan, days",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "WITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n)\nSELECT SUM(lifespan_days) / NULLIF(SUM(closed), 0) AS average, SUM(closed) AS closed\nFROM mine, bounds\nWHERE time >= date_trunc({{range.unit}}, first) AND time < last",
+        "steps": [],
+        "options": {
+          "format": "decimal",
+          "caption": "closed in the window",
+          "formats": {
+            "closed": "number"
+          }
+        },
+        "encoding": {
+          "y": [
+            "average"
+          ],
+          "note": "closed"
+        }
+      }
+    },
+    {
+      "key": "hopr-node/open-age",
+      "query": "hopr-channels",
+      "title": "Average age, days",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT AVG(EXTRACT(epoch FROM now() - opened_at) / 86400)::float8 AS average,\n  MAX(EXTRACT(epoch FROM now() - opened_at) / 86400)::float8 AS oldest\nFROM {{result}}\nWHERE lower(trim({{node}})) IN (source, destination) AND status = 'open'",
+        "steps": [],
+        "options": {
+          "format": "decimal",
+          "caption": "the oldest open one",
+          "formats": {
+            "oldest": "decimal"
+          }
+        },
+        "encoding": {
+          "y": [
+            "average"
+          ],
+          "note": "oldest"
+        }
+      }
+    },
+    {
+      "key": "hopr-node/last-operation",
+      "query": "hopr-node-latest",
+      "title": "Last operation",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT time, operation\nFROM {{result}}\nWHERE node = lower(trim({{node}})) AND time IS NOT NULL\nORDER BY position\nLIMIT 1",
+        "steps": [],
+        "options": {},
+        "encoding": {
+          "y": [
+            "time"
+          ],
+          "note": "operation"
+        }
+      }
+    },
+    {
+      "key": "hopr-node/open-over-time",
+      "query": "hopr-node-history",
+      "title": "Open channels",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "-- The line is the running total of the bars, from what was open before the\n-- window. For that, a channel counts as closed once it stops being open, which\n-- is when its closing starts, or at its next opening if the log lacks one.\nWITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.opened) FILTER (WHERE m.time >= p.period) AS opened,\n  SUM(m.open_change - m.opened) FILTER (WHERE m.time >= p.period) AS closed,\n  COALESCE(SUM(m.open_change), 0) AS open\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "order": [
+            "opened",
+            "closed",
+            "open"
+          ],
+          "stacked": true,
+          "alignZero": true,
+          "rightAxis": {
+            "title": "open"
+          },
+          "step": true,
+          "format": "number",
+          "xAxis": {
+            "linear": true
+          },
+          "legend": true,
+          "legendPosition": "below",
+          "formats": {
+            "period": "date"
+          },
+          "series": {
+            "opened": {
+              "color": "#5294ff"
+            },
+            "closed": {
+              "color": "#ff4d50"
+            },
+            "open": {
+              "color": "#80838a",
+              "mark": "line",
+              "axis": "right"
+            }
+          }
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "opened",
+            "closed",
+            "open"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-node/balance",
+      "query": "hopr-node-history",
+      "title": "wxHOPR in channels",
+      "description": "",
+      "type": "line",
+      "config": {
+        "sql": "-- At the end of each period: everything added up until then.\nWITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  COALESCE(SUM(m.change) FILTER (WHERE m.direction = 'outgoing'), 0) AS outgoing,\n  COALESCE(SUM(m.change) FILTER (WHERE m.direction = 'incoming'), 0) AS incoming\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "order": [
+            "outgoing",
+            "incoming"
+          ],
+          "xAxis": {
+            "linear": true
+          },
+          "legend": true,
+          "legendPosition": "below",
+          "series": {
+            "outgoing": {
+              "color": "#5294ff"
+            },
+            "incoming": {
+              "color": "#80838a"
+            }
+          },
+          "formats": {
+            "period": "date"
+          },
+          "step": true,
+          "format": "decimal"
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "outgoing",
+            "incoming"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-node/funding",
+      "query": "hopr-node-history",
+      "title": "Put into and taken back from own channels",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "WITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.funded_amount) FILTER (WHERE m.direction = 'outgoing') AS funded,\n  -SUM(m.returned_amount) FILTER (WHERE m.direction = 'outgoing') AS returned\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time >= p.period AND m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "order": [
+            "funded",
+            "returned"
+          ],
+          "xAxis": {
+            "linear": true
+          },
+          "legend": true,
+          "legendPosition": "below",
+          "series": {
+            "funded": {
+              "color": "#5294ff"
+            },
+            "returned": {
+              "color": "#ff4d50"
+            }
+          },
+          "formats": {
+            "period": "date"
+          },
+          "stacked": true,
+          "format": "decimal"
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "funded",
+            "returned"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-node/redeemed",
+      "query": "hopr-node-history",
+      "title": "Tickets redeemed",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "WITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.redeemed_amount) FILTER (WHERE m.direction = 'incoming') AS earned,\n  -SUM(m.redeemed_amount) FILTER (WHERE m.direction = 'outgoing') AS paid\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time >= p.period AND m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "order": [
+            "earned",
+            "paid"
+          ],
+          "xAxis": {
+            "linear": true
+          },
+          "legend": true,
+          "legendPosition": "below",
+          "series": {
+            "earned": {
+              "color": "#5294ff"
+            },
+            "paid": {
+              "color": "#ff4d50"
+            }
+          },
+          "formats": {
+            "period": "date"
+          },
+          "stacked": true,
+          "format": "decimal"
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "earned",
+            "paid"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-node/channels",
+      "query": "hopr-channels",
+      "title": "Channels",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "WITH mine AS (\n  SELECT *, CASE source WHEN lower(trim({{node}})) THEN 'outgoing' ELSE 'incoming' END AS direction\n  FROM {{result}}\n  WHERE lower(trim({{node}})) IN (source, destination)\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(opened_at) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n)\nSELECT\n  CASE direction WHEN 'outgoing' THEN destination ELSE source END AS peer,\n  direction, status, opened_at,\n  (EXTRACT(epoch FROM COALESCE(closed_at, now()) - opened_at) / 86400)::float8 AS days,\n  openings, balance, redeemed, channel\nFROM mine, bounds\nWHERE opened_at < last AND (closed_at IS NULL OR closed_at >= first)\nORDER BY status = 'closed', opened_at DESC\nLIMIT 500",
+        "steps": [],
+        "options": {
+          "columns": [
+            "peer",
+            "direction",
+            "status",
+            "opened_at",
+            "days",
+            "openings",
+            "balance",
+            "redeemed",
+            "channel"
+          ],
+          "labels": {
+            "opened_at": "opened",
+            "openings": "times opened",
+            "balance": "wxHOPR in it",
+            "redeemed": "wxHOPR redeemed"
+          },
+          "formats": {
+            "opened_at": "date",
+            "days": "decimal",
+            "openings": "number",
+            "balance": "decimal",
+            "redeemed": "decimal"
+          },
+          "pageSize": 50,
+          "tableColumns": {
+            "peer": {
+              "link": "/dashboards/hopr-node?node={{peer}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            },
+            "channel": {
+              "link": "/dashboards/hopr-channel?channel={{channel}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "hopr-node/lifespans",
+      "query": "hopr-node-history",
+      "title": "How long closed channels lasted",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "WITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n)\nSELECT bucket.label AS lasted, COALESCE(SUM(bucket.channels), 0) AS channels\nFROM mine\nCROSS JOIN bounds\nCROSS JOIN LATERAL (VALUES\n  (1, '<1 d', under_1d), (2, '1–7 d', under_7d), (3, '7–30 d', under_30d),\n  (4, '30–90 d', under_90d), (5, '>90 d', over_90d)\n) AS bucket (position, label, channels)\nWHERE time >= date_trunc({{range.unit}}, first) AND time < last\nGROUP BY bucket.position, bucket.label\nORDER BY bucket.position",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "legend": false,
+          "dataLabels": true,
+          "series": {
+            "channels": {
+              "color": "#5294ff"
+            }
+          }
+        },
+        "encoding": {
+          "x": "lasted",
+          "y": [
+            "channels"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-node/operations",
+      "query": "hopr-node-history",
+      "title": "Channel operations",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "WITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.opened) AS opened,\n  SUM(m.funded) AS funded,\n  SUM(m.credited) AS credited,\n  SUM(m.redeemed) AS redeemed,\n  SUM(m.closing) AS closing,\n  SUM(m.closed) AS closed\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time >= p.period AND m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "stacked": true,
+          "format": "number",
+          "xAxis": {
+            "linear": true
+          },
+          "legend": true,
+          "legendPosition": "below",
+          "tooltipTotal": true,
+          "formats": {
+            "period": "date"
+          }
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "opened",
+            "funded",
+            "credited",
+            "redeemed",
+            "closing",
+            "closed"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-node/registrations",
+      "query": "hopr-node-registrations",
+      "title": "Registration",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "SELECT time, operation, detail, transaction\nFROM {{result}}\nWHERE node = lower(trim({{node}}))\nORDER BY block DESC\nLIMIT 100",
+        "steps": [],
+        "options": {
+          "columns": [
+            "time",
+            "operation",
+            "detail",
+            "transaction"
+          ],
+          "formats": {
+            "time": "datetime"
+          },
+          "pageSize": 20,
+          "tableColumns": {
+            "detail": {
+              "text": true,
+              "monospace": true
+            },
+            "transaction": {
+              "link": "https://gnosisscan.io/tx/{{transaction}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "hopr-node/feed",
+      "query": "hopr-node-latest",
+      "title": "Latest channel operations",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "SELECT time, operation, direction, peer, change, balance, channel, transaction\nFROM {{result}}\nWHERE node = lower(trim({{node}}))\nORDER BY position",
+        "steps": [],
+        "options": {
+          "columns": [
+            "time",
+            "operation",
+            "direction",
+            "peer",
+            "change",
+            "balance",
+            "channel",
+            "transaction"
+          ],
+          "labels": {
+            "change": "wxHOPR moved",
+            "balance": "wxHOPR left"
+          },
+          "formats": {
+            "time": "seconds",
+            "change": "decimal",
+            "balance": "decimal"
+          },
+          "pageSize": 50,
+          "tableColumns": {
+            "peer": {
+              "link": "/dashboards/hopr-node?node={{peer}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            },
+            "channel": {
+              "link": "/dashboards/hopr-channel?channel={{channel}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            },
+            "transaction": {
+              "link": "https://gnosisscan.io/tx/{{transaction}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "hopr-node/safe-balance",
+      "query": "hopr-safes",
+      "title": "wxHOPR in the Safe",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "WITH own AS (\n  SELECT safe, time AS since FROM {{result}} WHERE kind = 'node' AND node = lower(trim({{node}}))\n)\nSELECT SUM(r.received - r.sent) AS balance, SUM(r.received) AS received\nFROM own\nJOIN {{result}} AS r ON r.kind = 'transfers' AND r.safe = own.safe",
+        "steps": [],
+        "options": {
+          "format": "decimal",
+          "caption": "received, all time",
+          "formats": {
+            "received": "decimal"
+          }
+        },
+        "encoding": {
+          "y": [
+            "balance"
+          ],
+          "note": "received"
+        }
+      }
+    },
+    {
+      "key": "hopr-node/safe-sharing",
+      "query": "hopr-safes",
+      "title": "Nodes in the Safe",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "WITH own AS (\n  SELECT safe, time AS since FROM {{result}} WHERE kind = 'node' AND node = lower(trim({{node}}))\n)\nSELECT NULLIF(COUNT(r.node), 0) AS nodes, MIN(own.since) AS since\nFROM own\nJOIN {{result}} AS r ON r.kind = 'node' AND r.safe = own.safe",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "caption": "this one joined",
+          "formats": {
+            "since": "date"
+          }
+        },
+        "encoding": {
+          "y": [
+            "nodes"
+          ],
+          "note": "since"
+        }
+      }
+    },
+    {
+      "key": "hopr-node/safe-flows",
+      "query": "hopr-safes",
+      "title": "Funds of the Safe",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "-- The line is the running total of the bars, from what the Safe held before\n-- the window.\nWITH own AS (\n  SELECT safe, time AS since FROM {{result}} WHERE kind = 'node' AND node = lower(trim({{node}}))\n),\nmine AS (\n  SELECT r.time, r.received, r.sent\n  FROM own\n  JOIN {{result}} AS r ON r.kind = 'transfers' AND r.safe = own.safe\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.received) FILTER (WHERE m.time >= p.period) AS received,\n  -SUM(m.sent) FILTER (WHERE m.time >= p.period) AS sent,\n  COALESCE(SUM(m.received - m.sent), 0) AS balance\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "order": [
+            "received",
+            "sent",
+            "balance"
+          ],
+          "stacked": true,
+          "alignZero": true,
+          "rightAxis": {
+            "title": "balance"
+          },
+          "step": true,
+          "format": "decimal",
+          "xAxis": {
+            "linear": true
+          },
+          "legend": true,
+          "legendPosition": "below",
+          "formats": {
+            "period": "date"
+          },
+          "series": {
+            "received": {
+              "color": "#5294ff"
+            },
+            "sent": {
+              "color": "#ff4d50"
+            },
+            "balance": {
+              "color": "#80838a",
+              "mark": "line",
+              "axis": "right"
+            }
+          }
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "received",
+            "sent",
+            "balance"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-node/safe-nodes",
+      "query": "hopr-safes",
+      "title": "Nodes of the Safe",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "WITH own AS (\n  SELECT safe, time AS since FROM {{result}} WHERE kind = 'node' AND node = lower(trim({{node}}))\n)\nSELECT r.node, r.time AS joined, r.safe\nFROM own\nJOIN {{result}} AS r ON r.kind = 'node' AND r.safe = own.safe\nORDER BY r.node = lower(trim({{node}})) DESC, r.time DESC NULLS LAST, r.node\nLIMIT 500",
+        "steps": [],
+        "options": {
+          "columns": [
+            "node",
+            "joined",
+            "safe"
+          ],
+          "formats": {
+            "joined": "date"
+          },
+          "pageSize": 20,
+          "tableColumns": {
+            "node": {
+              "link": "/dashboards/hopr-node?node={{node}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            },
+            "safe": {
+              "link": "https://gnosisscan.io/address/{{safe}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "hopr-channel/status",
+      "query": "hopr-channels",
+      "title": "Status",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT status, last_operation_at\nFROM {{result}}\nWHERE channel = lower(trim({{channel}}))",
+        "steps": [],
+        "options": {
+          "caption": "last operation",
+          "formats": {
+            "last_operation_at": "datetime"
+          }
+        },
+        "encoding": {
+          "y": [
+            "status"
+          ],
+          "note": "last_operation_at"
+        }
+      }
+    },
+    {
+      "key": "hopr-channel/balance-now",
+      "query": "hopr-channels",
+      "title": "Balance",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT balance\nFROM {{result}}\nWHERE channel = lower(trim({{channel}}))",
+        "steps": [],
+        "options": {
+          "format": "decimal",
+          "caption": "wxHOPR now"
+        },
+        "encoding": {
+          "y": [
+            "balance"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-channel/funded",
+      "query": "hopr-channels",
+      "title": "Funded",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT funded, credited\nFROM {{result}}\nWHERE channel = lower(trim({{channel}}))",
+        "steps": [],
+        "options": {
+          "format": "decimal",
+          "caption": "more credited",
+          "formats": {
+            "credited": "decimal"
+          }
+        },
+        "encoding": {
+          "y": [
+            "funded"
+          ],
+          "note": "credited"
+        }
+      }
+    },
+    {
+      "key": "hopr-channel/redeemed",
+      "query": "hopr-channels",
+      "title": "Redeemed",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT redeemed, redemptions\nFROM {{result}}\nWHERE channel = lower(trim({{channel}}))",
+        "steps": [],
+        "options": {
+          "format": "decimal",
+          "caption": "redemptions",
+          "formats": {
+            "redemptions": "number"
+          }
+        },
+        "encoding": {
+          "y": [
+            "redeemed"
+          ],
+          "note": "redemptions"
+        }
+      }
+    },
+    {
+      "key": "hopr-channel/standing",
+      "query": "hopr-channels",
+      "title": "Open for, days",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT\n  (EXTRACT(epoch FROM COALESCE(closed_at, now()) - opened_at) / 86400)::float8 AS days,\n  CASE WHEN closed_at IS NULL THEN 'still standing' ELSE 'until it closed' END AS state\nFROM {{result}}\nWHERE channel = lower(trim({{channel}}))",
+        "steps": [],
+        "options": {
+          "format": "decimal"
+        },
+        "encoding": {
+          "y": [
+            "days"
+          ],
+          "note": "state"
+        }
+      }
+    },
+    {
+      "key": "hopr-channel/openings-count",
+      "query": "hopr-channels",
+      "title": "Times opened",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT openings, lifespan_days\nFROM {{result}}\nWHERE channel = lower(trim({{channel}}))",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "caption": "days each, on average",
+          "formats": {
+            "lifespan_days": "decimal"
+          }
+        },
+        "encoding": {
+          "y": [
+            "openings"
+          ],
+          "note": "lifespan_days"
+        }
+      }
+    },
+    {
+      "key": "hopr-channel/ends",
+      "query": "hopr-channels",
+      "title": "Ends",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "SELECT ends.role, ends.node\nFROM {{result}} AS c\nCROSS JOIN LATERAL (VALUES\n  (1, 'source', c.source), (2, 'destination', c.destination)\n) AS ends (position, role, node)\nWHERE c.channel = lower(trim({{channel}}))\nORDER BY ends.position",
+        "steps": [],
+        "options": {
+          "columns": [
+            "role",
+            "node"
+          ],
+          "tableColumns": {
+            "node": {
+              "link": "/dashboards/hopr-node?node={{node}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "hopr-channel/balance",
+      "query": "hopr-channel-events",
+      "title": "Balance over time",
+      "description": "",
+      "type": "line",
+      "config": {
+        "sql": "-- The balance after every operation, from what the channel held when the window\n-- starts to what it holds when it ends.\nWITH mine AS (\n  SELECT\n    to_timestamp((o.item->>0)::bigint) AS time,\n    (o.item->>1)::bigint AS block,\n    o.item->>2 AS operation,\n    (o.item->>3)::numeric AS change,\n    (o.item->>4)::numeric AS balance,\n    (o.item->>5)::bigint AS epoch,\n    o.item->>6 AS transaction,\n    o.position\n  FROM {{result}} AS r\n  CROSS JOIN LATERAL jsonb_array_elements(r.operations) WITH ORDINALITY AS o (item, position)\n  WHERE r.channel = lower(trim({{channel}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nsettled AS (\n  -- Operations of one block share a time: the last one says what is left.\n  SELECT DISTINCT ON (time) time, balance FROM mine WHERE time IS NOT NULL ORDER BY time, position DESC\n)\nSELECT s.time, s.balance FROM settled AS s, bounds WHERE s.time >= first AND s.time < last\nUNION\nSELECT edge.at, held.balance\nFROM bounds\nCROSS JOIN LATERAL (VALUES (first), (last)) AS edge (at)\nCROSS JOIN LATERAL (\n  SELECT s.balance FROM settled AS s WHERE s.time <= edge.at ORDER BY s.time DESC LIMIT 1\n) AS held\nORDER BY time",
+        "steps": [],
+        "options": {
+          "step": true,
+          "format": "decimal",
+          "legend": false,
+          "xAxis": {
+            "linear": true
+          },
+          "series": {
+            "balance": {
+              "color": "#5294ff"
+            }
+          },
+          "formats": {
+            "time": "datetime"
+          }
+        },
+        "encoding": {
+          "x": "time",
+          "y": [
+            "balance"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-channel/flows",
+      "query": "hopr-channel-events",
+      "title": "In and out",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "WITH mine AS (\n  SELECT\n    to_timestamp((o.item->>0)::bigint) AS time,\n    (o.item->>1)::bigint AS block,\n    o.item->>2 AS operation,\n    (o.item->>3)::numeric AS change,\n    (o.item->>4)::numeric AS balance,\n    (o.item->>5)::bigint AS epoch,\n    o.item->>6 AS transaction,\n    o.position\n  FROM {{result}} AS r\n  CROSS JOIN LATERAL jsonb_array_elements(r.operations) WITH ORDINALITY AS o (item, position)\n  WHERE r.channel = lower(trim({{channel}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.change) FILTER (WHERE m.operation IN ('opened', 'funded')) AS funded,\n  SUM(m.change) FILTER (WHERE m.operation = 'credited') AS credited,\n  SUM(m.change) FILTER (WHERE m.operation = 'redeemed') AS redeemed,\n  SUM(m.change) FILTER (WHERE m.operation = 'closed') AS returned\nFROM periods AS p\nLEFT JOIN mine AS m\n  ON m.time >= GREATEST(p.period, p.first) AND m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "stacked": true,
+          "format": "decimal",
+          "legend": true,
+          "legendPosition": "below",
+          "xAxis": {
+            "linear": true
+          },
+          "formats": {
+            "period": "date"
+          },
+          "order": [
+            "funded",
+            "credited",
+            "redeemed",
+            "returned"
+          ],
+          "series": {
+            "funded": {
+              "color": "#5294ff"
+            },
+            "credited": {
+              "color": "#9cc2ff"
+            },
+            "redeemed": {
+              "color": "#ff4d50"
+            },
+            "returned": {
+              "color": "#80838a"
+            }
+          }
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "funded",
+            "credited",
+            "redeemed",
+            "returned"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-channel/openings",
+      "query": "hopr-channel-events",
+      "title": "Every time it was opened",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "-- The contract counts a channel's openings as its epoch.\nWITH mine AS (\n  SELECT\n    to_timestamp((o.item->>0)::bigint) AS time,\n    (o.item->>1)::bigint AS block,\n    o.item->>2 AS operation,\n    (o.item->>3)::numeric AS change,\n    (o.item->>4)::numeric AS balance,\n    (o.item->>5)::bigint AS epoch,\n    o.item->>6 AS transaction,\n    o.position\n  FROM {{result}} AS r\n  CROSS JOIN LATERAL jsonb_array_elements(r.operations) WITH ORDINALITY AS o (item, position)\n  WHERE r.channel = lower(trim({{channel}}))\n),\nopening AS (\n  SELECT epoch,\n    MIN(time) FILTER (WHERE operation = 'opened') AS opened_at,\n    MIN(time) FILTER (WHERE operation = 'closing') AS closing_at,\n    MIN(time) FILTER (WHERE operation = 'closed') AS closed_at,\n    SUM(change) FILTER (WHERE operation IN ('opened', 'funded')) AS funded,\n    SUM(change) FILTER (WHERE operation = 'credited') AS credited,\n    -SUM(change) FILTER (WHERE operation = 'redeemed') AS redeemed,\n    -SUM(change) FILTER (WHERE operation = 'closed') AS returned\n  FROM mine\n  GROUP BY epoch\n)\nSELECT *, (EXTRACT(epoch FROM COALESCE(closed_at, now()) - opened_at) / 86400)::float8 AS days\nFROM opening\nORDER BY epoch DESC",
+        "steps": [],
+        "options": {
+          "columns": [
+            "epoch",
+            "opened_at",
+            "closing_at",
+            "closed_at",
+            "days",
+            "funded",
+            "credited",
+            "redeemed",
+            "returned"
+          ],
+          "labels": {
+            "opened_at": "opened",
+            "closing_at": "closing started",
+            "closed_at": "closed"
+          },
+          "formats": {
+            "epoch": "number",
+            "opened_at": "datetime",
+            "closing_at": "datetime",
+            "closed_at": "datetime",
+            "days": "decimal",
+            "funded": "decimal",
+            "credited": "decimal",
+            "redeemed": "decimal",
+            "returned": "decimal"
+          },
+          "pageSize": 20
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "hopr-channel/events",
+      "query": "hopr-channel-events",
+      "title": "On-chain events",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "WITH mine AS (\n  SELECT\n    to_timestamp((o.item->>0)::bigint) AS time,\n    (o.item->>1)::bigint AS block,\n    o.item->>2 AS operation,\n    (o.item->>3)::numeric AS change,\n    (o.item->>4)::numeric AS balance,\n    (o.item->>5)::bigint AS epoch,\n    o.item->>6 AS transaction,\n    o.position\n  FROM {{result}} AS r\n  CROSS JOIN LATERAL jsonb_array_elements(r.operations) WITH ORDINALITY AS o (item, position)\n  WHERE r.channel = lower(trim({{channel}}))\n)\nSELECT time, block, operation, change, balance, epoch, transaction\nFROM mine\nORDER BY position DESC",
+        "steps": [],
+        "options": {
+          "columns": [
+            "time",
+            "block",
+            "operation",
+            "change",
+            "balance",
+            "epoch",
+            "transaction"
+          ],
+          "labels": {
+            "change": "wxHOPR moved",
+            "balance": "wxHOPR left"
+          },
+          "formats": {
+            "time": "seconds",
+            "change": "decimal",
+            "balance": "decimal"
+          },
+          "pageSize": 50,
+          "tableColumns": {
+            "block": {
+              "text": true
+            },
+            "transaction": {
+              "link": "https://gnosisscan.io/tx/{{transaction}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    }
+  ],
+  "dashboards": [
+    {
+      "slug": "hopr-node",
+      "title": "HOPR node",
+      "description": "One HOPR node on chain: the channels it opened and those opened to it, how long they last, and what moves through them.",
+      "visibility": "public",
+      "variables": [
+        {
+          "name": "network",
+          "type": "network",
+          "label": "Network",
+          "hidden": true,
+          "default": "all",
+          "networks": [
+            "piz-palu-prod",
+            "gnosis"
+          ],
+          "showLabel": false
+        },
+        {
+          "name": "node",
+          "type": "text",
+          "label": "Node",
+          "lowercase": true,
+          "showLabel": false,
+          "source": {
+            "query": "hopr-node-options",
+            "value": "node"
+          }
+        },
+        {
+          "name": "range",
+          "type": "range",
+          "label": "Window",
+          "labels": {
+            "1d": "1 day",
+            "7d": "7 days",
+            "30d": "30 days"
+          },
+          "default": "1d",
+          "options": [
+            "1d",
+            "7d",
+            "30d"
+          ],
+          "showLabel": false
+        }
+      ],
+      "widgets": [
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/open-outgoing",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/open-incoming",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 2
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/churn",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 4
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/lifespan",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 6
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/open-age",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 8
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/last-operation",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 10
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/open-over-time",
+          "width": 12,
+          "height": 240,
+          "options": {
+            "note": "Both directions. Bars: channels opened, and closed (counted when closing starts). Line, right axis: how many are open at the end of each period.",
+            "layout": {
+              "row": 2,
+              "rows": 4,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "text",
+          "text": "Funds",
+          "width": 12,
+          "height": 80,
+          "options": {
+            "layout": {
+              "row": 6,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/balance",
+          "width": 4,
+          "height": 240,
+          "options": {
+            "note": "At the end of each period.",
+            "layout": {
+              "row": 7,
+              "rows": 4,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/funding",
+          "width": 4,
+          "height": 240,
+          "options": {
+            "note": "wxHOPR put into the channels this node funds, and what closing them gave back.",
+            "layout": {
+              "row": 7,
+              "rows": 4,
+              "unit": "cells",
+              "column": 4
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/redeemed",
+          "width": 4,
+          "height": 240,
+          "options": {
+            "note": "wxHOPR this node redeemed from incoming channels, and what its peers redeemed from outgoing ones.",
+            "layout": {
+              "row": 7,
+              "rows": 4,
+              "unit": "cells",
+              "column": 8
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "text",
+          "text": "Safe",
+          "width": 12,
+          "height": 80,
+          "options": {
+            "layout": {
+              "row": 11,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/safe-balance",
+          "width": 3,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 12,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/safe-sharing",
+          "width": 3,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 14,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/safe-flows",
+          "width": 5,
+          "height": 240,
+          "options": {
+            "note": "wxHOPR in and out, bars. Balance at the end of each period, line, right axis. All the nodes of the Safe draw on it.",
+            "layout": {
+              "row": 12,
+              "rows": 4,
+              "unit": "cells",
+              "column": 3
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/safe-nodes",
+          "width": 4,
+          "height": 240,
+          "options": {
+            "note": "Nodes registered to the same Safe now, this one first.",
+            "layout": {
+              "row": 12,
+              "rows": 4,
+              "unit": "cells",
+              "column": 8
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "text",
+          "text": "Channels",
+          "width": 12,
+          "height": 80,
+          "options": {
+            "layout": {
+              "row": 16,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/channels",
+          "width": 8,
+          "height": 300,
+          "options": {
+            "note": "Channels that stood at some point in the window, open ones first, up to 500, each with its latest opening. Pick a channel or a peer to open its record.",
+            "layout": {
+              "row": 17,
+              "rows": 5,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/lifespans",
+          "width": 4,
+          "height": 300,
+          "options": {
+            "note": "Channels closed in the window, by the days from opening to closing.",
+            "layout": {
+              "row": 17,
+              "rows": 5,
+              "unit": "cells",
+              "column": 8
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "text",
+          "text": "On-chain activity",
+          "width": 12,
+          "height": 80,
+          "options": {
+            "layout": {
+              "row": 22,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/operations",
+          "width": 6,
+          "height": 240,
+          "options": {
+            "note": "A redemption or an opening counts once, although the contract logs two events for each. So does a closing, however often it is started again.",
+            "layout": {
+              "row": 23,
+              "rows": 4,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/registrations",
+          "width": 6,
+          "height": 240,
+          "options": {
+            "note": "Key binding, announcements and Safe, all time.",
+            "layout": {
+              "row": 23,
+              "rows": 4,
+              "unit": "cells",
+              "column": 6
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/feed",
+          "width": 12,
+          "height": 300,
+          "options": {
+            "note": "The latest 100, whatever the window. Credited: a ticket redeemed on the channel in the other direction was paid into this one.",
+            "layout": {
+              "row": 27,
+              "rows": 5,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "node"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "hopr-channel",
+      "title": "HOPR channel",
+      "description": "One HOPR payment channel on chain: when it was opened, funded, redeemed from and closed, and its balance over time.",
+      "visibility": "public",
+      "variables": [
+        {
+          "name": "network",
+          "type": "network",
+          "label": "Network",
+          "hidden": true,
+          "default": "piz-palu-prod",
+          "networks": [
+            "piz-palu-prod"
+          ],
+          "showLabel": false
+        },
+        {
+          "name": "channel",
+          "type": "text",
+          "label": "Channel",
+          "lowercase": true,
+          "showLabel": false,
+          "source": {
+            "query": "hopr-channel-options",
+            "value": "channel",
+            "label": "ends"
+          }
+        },
+        {
+          "name": "range",
+          "type": "range",
+          "label": "Window",
+          "labels": {
+            "1d": "1 day",
+            "7d": "7 days",
+            "30d": "30 days",
+            "all": "All time"
+          },
+          "default": "all",
+          "options": [
+            "1d",
+            "7d",
+            "30d",
+            "all"
+          ],
+          "showLabel": false
+        }
+      ],
+      "widgets": [
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/status",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "channel"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/balance-now",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 2
+            },
+            "requires": "channel"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/funded",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 4
+            },
+            "requires": "channel"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/redeemed",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 6
+            },
+            "requires": "channel"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/standing",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 8
+            },
+            "requires": "channel"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/openings-count",
+          "width": 2,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 10
+            },
+            "requires": "channel"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/balance",
+          "width": 9,
+          "height": 240,
+          "options": {
+            "note": "After every operation in the window.",
+            "layout": {
+              "row": 2,
+              "rows": 4,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "channel"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/ends",
+          "width": 3,
+          "height": 240,
+          "options": {
+            "note": "The source funds the channel, the destination redeems from it.",
+            "layout": {
+              "row": 2,
+              "rows": 4,
+              "unit": "cells",
+              "column": 9
+            },
+            "requires": "channel"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/flows",
+          "width": 5,
+          "height": 240,
+          "options": {
+            "note": "wxHOPR. Credited: tickets the source redeemed on the channel in the other direction, paid into this one. Returned: what closing gave back to the source.",
+            "layout": {
+              "row": 6,
+              "rows": 4,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "channel"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/openings",
+          "width": 7,
+          "height": 240,
+          "options": {
+            "note": "By epoch, from the latest 1,000 operations. Funds in wxHOPR.",
+            "layout": {
+              "row": 6,
+              "rows": 4,
+              "unit": "cells",
+              "column": 5
+            },
+            "requires": "channel"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-channel/events",
+          "width": 12,
+          "height": 360,
+          "options": {
+            "note": "The latest 1,000, whatever the window. A closing started again only extends its notice period, and is listed once.",
+            "layout": {
+              "row": 10,
+              "rows": 6,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "channel"
+          }
+        }
+      ]
+    }
+  ]
+}
