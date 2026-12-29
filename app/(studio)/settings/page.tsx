@@ -14,7 +14,7 @@ export default function SettingsPage() {
         <div>
           <h1>Settings</h1>
           <p className="studio-muted">
-            What the queries need to know that is not on chain.
+            What keeps the queries running, and who may use them.
           </p>
         </div>
       </header>

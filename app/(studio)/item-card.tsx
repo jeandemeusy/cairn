@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 import { Favorite, type PersonalItem } from "./personal";
 
@@ -65,7 +65,7 @@ export function ItemCard({
       {description && <p className="item-card-text">{description}</p>}
       <footer className="item-card-foot">
         <span>{meta}</span>
-        <ArrowUpRight size={15} aria-hidden="true" />
+        <ArrowRight size={15} aria-hidden="true" />
       </footer>
       {extra}
     </article>

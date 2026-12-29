@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeft, RefreshCw } from 'lucide-react';
 
 import { api, ApiError } from '../../api';
+import { SearchBox } from '../../search-box';
 import { useSession } from '../../session';
 import { ago, took } from '../../time';
 import {
@@ -119,15 +120,8 @@ export function StoredData() {
           <p className="studio-muted">Nothing is stored yet.</p>
         ) : (
           <>
-            <div className="stored-filter">
-              <input
-                type="search"
-                className="studio-input"
-                placeholder="Filter by name"
-                aria-label="Filter stored data by name"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-              />
+            <div className="list-controls">
+              <SearchBox label="Search stored data" value={text} onChange={setText} />
               <fieldset className="segmented">
                 <legend className="sr-only">Show</legend>
                 <button

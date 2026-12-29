@@ -6,12 +6,18 @@ import { ArrowLeft, Database } from 'lucide-react';
 
 import { api, ApiError } from '../../../api';
 import { useSession } from '../../../session';
-import { took } from '../../../time';
+import { ago, took } from '../../../time';
 import type { Run } from '../run-times';
 
 type Filter = { query: string; network: string; status: string };
 
 const PAGE = 50;
+
+const RUN_STATUS: Record<string, { text: string; badge: string }> = {
+  succeeded: { text: 'Succeeded', badge: 'ready' },
+  failed: { text: 'Failed', badge: 'failed' },
+  running: { text: 'Running', badge: 'pending' },
+};
 
 /** The filter's non-empty values, as the address and the API both take them. */
 function searchOf(filter: Filter): URLSearchParams {
@@ -167,7 +173,7 @@ export function RunHistory({ initial }: { initial: Filter }) {
             </label>
           </div>
           {error && <p className="studio-error">{error}</p>}
-          {!runs && !error && <p className="studio-muted">Loading runs…</p>}
+          {!runs && !error && <p className="studio-muted">Loading…</p>}
           {runs &&
             (runs.length === 0 ? (
               <p className="studio-muted">No runs match.</p>
@@ -192,11 +198,22 @@ export function RunHistory({ initial }: { initial: Filter }) {
                           <Link href={`/queries/${run.slug}`}>{run.title}</Link>
                         </td>
                         <td>{run.network}</td>
-                        <td>{new Date(run.startedAt).toLocaleString()}</td>
+                        <td
+                          className="nowrap"
+                          title={new Date(run.startedAt).toLocaleString()}
+                        >
+                          {ago(run.startedAt)}
+                        </td>
                         <td>{run.trigger ?? '—'}</td>
                         <td title={run.error ?? undefined}>
-                          {run.status}
-                          {run.error ? `: ${run.error}` : ''}
+                          <span
+                            className={`badge ${RUN_STATUS[run.status]?.badge ?? ''}`}
+                          >
+                            {RUN_STATUS[run.status]?.text ?? run.status}
+                          </span>
+                          {run.error && (
+                            <small className="run-error">{run.error}</small>
+                          )}
                         </td>
                         <td>
                           {run.durationMs === null ? '—' : took(run.durationMs)}

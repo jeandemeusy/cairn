@@ -299,7 +299,7 @@ export function SearchPalette() {
             aria-activedescendant={
               flat.length ? `search-option-${current}` : undefined
             }
-            placeholder="Search dashboards, queries, charts, tables…"
+            placeholder="Search dashboards, queries, charts, tables"
             value={text}
             onChange={(event) => {
               setText(event.target.value);

@@ -133,7 +133,7 @@ export function RunTimes() {
         query to see its runs over time. Previews are not recorded.
       </p>
       {error && <p className="studio-error">{error}</p>}
-      {!queries && !error && <p className="studio-muted">Loading run times…</p>}
+      {!queries && !error && <p className="studio-muted">Loading…</p>}
       {queries &&
         (timed.length === 0 ? (
           <p className="studio-muted">
@@ -469,7 +469,7 @@ function QueryRuns({
         </p>
       )}
       {error && <p className="studio-error">{error}</p>}
-      {!runs && !error && <p className="studio-muted">Loading runs…</p>}
+      {!runs && !error && <p className="studio-muted">Loading…</p>}
       {runs && (
         <VisualizationBody
           type="line"
