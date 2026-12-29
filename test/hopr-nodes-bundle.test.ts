@@ -37,11 +37,14 @@ const load = async () =>
 const A = 'a1'.repeat(20);
 const B = 'b2'.repeat(20);
 const C = 'c3'.repeat(20);
+const D = 'd4'.repeat(20);
+const E = 'e5'.repeat(20);
 const SAFE = '5a'.repeat(20);
 const X = '01'.repeat(32); // A to B
 const Y = '02'.repeat(32); // B to A
 const Z = '03'.repeat(32); // C to B
 const W = '05'.repeat(32); // A to C
+const BUSY = '06'.repeat(32); // D to E
 const ORPHAN = '04'.repeat(32);
 
 const word = (hex: string) => hex.padStart(64, '0');
@@ -147,6 +150,19 @@ const TRANSACTIONS: Transaction[] = [
   [13, [['RegisteredNodeSafe(address,address)', word(SAFE) + word(C), '']]],
   [12, [['RegisteredNodeSafe(address,address)', word(SAFE) + word(A), '']]],
   [11, [['DergisteredNodeSafe(address,address)', word(SAFE) + word(A), '']]],
+  // More operations than are kept one by one: D pays E 1,200 times, one wxHOPR
+  // each, over 24 days.
+  [30, open(BUSY, D, E, 1, 2000)],
+  ...Array.from(
+    { length: 1200 },
+    (_, index): Transaction => [
+      29 - index * 0.02,
+      [
+        [decreased, BUSY, state(1, 1, 1999 - index)],
+        [redeemed, BUSY, state(1, 1, 1999 - index)],
+      ],
+    ],
+  ),
   // A channel whose opening is not in the log.
   [2, [[increased, ORPHAN, state(1, 1, 99)]]],
 ];
@@ -354,6 +370,46 @@ describe('hopr nodes bundle', () => {
           balance: 2.5,
           closed_at: null,
         });
+      });
+
+      it('covers the whole life of a channel with over 1,000 operations', async () => {
+        const events = await channel('events', BUSY);
+        assert.equal(events.length, 1000);
+        assert.ok(events.every((row) => row.transaction && row.block));
+        assert.ok(events.every((row) => Number(row.change) === -1));
+
+        const [opening, ...others] = await channel('openings', BUSY);
+        assert.deepEqual(others, []);
+        assert.deepEqual(
+          [opening.days, opening.funded, opening.redeemed].map((value) =>
+            Math.round(Number(value)),
+          ),
+          [30, 2000, 1200],
+        );
+
+        const total = (list: Row[], column: string) =>
+          list.reduce((sum, row) => sum + Number(row[column] ?? 0), 0);
+        const flows = await channel('flows', BUSY);
+        assert.deepEqual(
+          [total(flows, 'funded'), total(flows, 'redeemed')],
+          [2000, -1200],
+        );
+
+        // Every balance shown is one the channel had, down from the first.
+        const line = (await channel('balance', BUSY)).map((row) =>
+          Number(row.balance),
+        );
+        assert.equal(line[0], 2000);
+        assert.equal(line.at(-1), 800);
+        assert.deepEqual(
+          line,
+          line.toSorted((a, b) => b - a),
+        );
+        const [kept] = await rows(
+          `SELECT jsonb_array_length(operations) AS entries FROM result_hopr_channel_events WHERE channel = $1`,
+          [`0x${BUSY}`],
+        );
+        assert.ok(Number(kept.entries) < 1010, `${kept.entries} entries`);
       });
 
       it('counts a channel once when the log lacks a closing', async () => {
