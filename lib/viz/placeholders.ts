@@ -9,11 +9,14 @@ import { parseRange } from './range';
  *   {{range.unit}}       'hour' up to 2 days, 'day' up to 62, 'week' beyond
  *   {{range.first_day}}  the first and last day of the window, as dates;
  *   {{range.last_day}}   infinite on a side the window leaves open
+ *   {{range.start}}      where the window starts and ends, as times: from
+ *   {{range.end}}        `start` on and before `end`. '-infinity' when it has
+ *                        no start; it never ends later than now
  */
 export const PLACEHOLDER =
-  /\{\{\s*([a-z_][a-z0-9_]*)(?:\.(unit|first_day|last_day))?\s*\}\}/g;
+  /\{\{\s*([a-z_][a-z0-9_]*)(?:\.(unit|first_day|last_day|start|end))?\s*\}\}/g;
 
-export type RangePart = 'unit' | 'first_day' | 'last_day';
+export type RangePart = 'unit' | 'first_day' | 'last_day' | 'start' | 'end';
 
 /** The variables some chart SQL reads, `{{result}}` aside. */
 export function sqlVariables(sql: string): string[] {
@@ -55,6 +58,16 @@ export function rangePartSql(
       return range?.kind === 'absolute'
         ? `${bind(range.to)}::date`
         : "'infinity'::date";
+    case 'start':
+      if (range?.kind === 'absolute')
+        return `${bind(range.from)}::date::timestamptz`;
+      if (range?.kind === 'relative')
+        return `(now() - ${bind(rangeInterval(value) ?? '')}::interval)`;
+      return "'-infinity'::timestamptz";
+    case 'end':
+      return range?.kind === 'absolute'
+        ? `LEAST(now(), (${bind(range.to)}::date + 1)::timestamptz)`
+        : 'now()';
     default:
       throw badRequest(`Unknown range part ${String(part)}`);
   }

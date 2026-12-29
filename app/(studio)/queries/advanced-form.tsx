@@ -62,6 +62,8 @@ export function AdvancedForm({
           { part: 'unit', detail: "'day' or 'week', by range" },
           { part: 'first_day', detail: 'date: the range starts' },
           { part: 'last_day', detail: 'date: the range ends' },
+          { part: 'start', detail: 'time: the range starts' },
+          { part: 'end', detail: 'time: the range ends, now at the latest' },
         ].map(({ part, detail }) => ({
           label: `${name}.${part}`,
           detail,

@@ -391,7 +391,8 @@ describe('what the SQL looks like', () => {
       [...variablesOf({ steps: [], encoding: {}, options: {}, sql })],
       ['client', 'range'],
     );
-    assert.throws(() => rangePartSql('unit', 'soon', String));
+    for (const part of ['unit', 'start', 'end'] as const)
+      assert.throws(() => rangePartSql(part, 'soon', String));
   });
 });
 

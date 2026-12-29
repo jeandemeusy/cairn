@@ -577,6 +577,30 @@ describe(
         assert.equal((await read('2d'))[0], 'hour');
         const [unit, , ends] = await read('2026-01-01..2026-03-31');
         assert.deepEqual([unit, ends], ['week', true]);
+        const bounds = async (range: string) => {
+          const { status, data } = await preview(
+            {
+              sql: `SELECT CASE WHEN isfinite({{range.start}}) THEN extract(epoch FROM now() - {{range.start}})::float8 / 3600 END AS hours,
+                      {{range.start}}::text AS start, {{range.end}}::text AS "end", {{range.end}} = now() AS ends_now`,
+            },
+            'jura',
+            { range },
+          );
+          assert.equal(status, 200, JSON.stringify(data));
+          return data.rows[0];
+        };
+        assert.equal((await bounds('12h'))[0], 12);
+        assert.equal((await bounds('7d'))[0], 7 * 24);
+        assert.equal((await bounds('7d'))[3], true);
+        const all = await bounds('all');
+        assert.deepEqual([all[1], all[3]], ['-infinity', true]);
+        assert.deepEqual((await bounds('2026-01-01..2026-01-31')).slice(1), [
+          '2026-01-01 00:00:00+00',
+          '2026-02-01 00:00:00+00',
+          false,
+        ]);
+        // Today is not over: a window up to it ends now.
+        assert.equal((await bounds('2026-01-01..'))[3], true);
         const bad = await preview({ sql: 'SELECT {{result.unit}}' });
         assert.equal(bad.status, 400);
         const unread = await preview({ sql: 'SELECT {{range.unit}}' }, 'jura', {

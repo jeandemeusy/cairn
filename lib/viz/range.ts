@@ -131,7 +131,7 @@ export function parseRange(value: unknown, now?: Date): Range | null {
  * dashboard's variables. Chained range steps intersect, so this is the
  * earliest end among absolute ranges; a trailing window, a preset, `all` and a
  * since range end today, which no day can precede, so they never lower it. SQL
- * that reads `{{range.last_day}}` ends there too.
+ * that reads `{{range.last_day}}` or `{{range.end}}` ends there too.
  * Undefined when nothing ends before today. The day is as written, unchecked.
  */
 export function rangeEndDay(
@@ -140,7 +140,7 @@ export function rangeEndDay(
   sql = '',
 ): string | undefined {
   let end: string | undefined;
-  const read = [...sql.matchAll(/\{\{\s*(\w+)\.last_day\s*\}\}/g)].map(
+  const read = [...sql.matchAll(/\{\{\s*(\w+)\.(?:last_day|end)\s*\}\}/g)].map(
     ([, name]) => ({ op: 'range', window: undefined, var: name }),
   );
   for (const step of [...(steps ?? []), ...read]) {
