@@ -14,8 +14,10 @@ describes the format.
   downloads URLs itself (the page's CSP keeps the browser to its own origin), so
   it only fetches https, from public addresses, at most 5 MB in 10 seconds,
   and checks every redirect again.
-- **What it does:** the import first shows, item by item, what it would create,
-  update or replace. Everything it creates is marked with the bundle's name, so
+- **What it does:** the import first lists what it would create, change, replace
+  or remove, a line an item. Opening one shows its settings before and after, and
+  the lines of its SQL that change. What was edited here since, or came from
+  elsewhere, is listed first as a conflict, your lines against the bundle's. Everything it creates is marked with the bundle's name, so
   importing a newer file of the same bundle updates what the last one created.
   A query, chart or dashboard that came from elsewhere (a chart is matched by
   its key, which can name another bundle's chart) is a conflict, overwritten
