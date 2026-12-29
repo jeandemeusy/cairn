@@ -4734,8 +4734,19 @@ a.settings-card {
   font-weight: 600;
 }
 
+.bundle strong + .badge {
+  margin-left: 8px;
+}
+
 .bundle p {
   margin: 2px 0 0;
+}
+
+.bundle-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .filter-row > select:first-child {
@@ -6874,131 +6885,9 @@ a.settings-card {
   font-weight: 600;
 }
 
-.plan-action.create {
-  background: var(--ok-halo);
-  color: var(--ok-ink);
-}
-
-.plan-action.replace {
+.plan-action.archive {
   background: var(--warn-halo);
   color: var(--warn-ink);
-}
-
-.plan-action.archive,
-.plan-action.restore {
-  background: var(--warn-halo);
-  color: var(--warn-ink);
-}
-
-.plan-action.update {
-  background: var(--surface-alt);
-  color: inherit;
-}
-
-.bundle-plan li.local-edit {
-  padding-inline: 8px;
-  border-radius: var(--tile-radius);
-  background: var(--warn-halo);
-}
-
-.plan-choice {
-  grid-column: 2 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font-size: 12px;
-}
-
-/* The legend names the item for assistive technology; the row already shows it. */
-.plan-choice legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-.plan-choice label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-}
-
-.plan-changes {
-  display: grid;
-  gap: 4px;
-  margin: 6px 0 0;
-  font-size: 12px;
-}
-
-.plan-changes div {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  gap: 8px;
-}
-
-.plan-changes dt {
-  color: var(--muted);
-}
-
-.plan-changes dd {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.plan-changes dd span {
-  padding: 1px 6px;
-  border-radius: var(--radius-control);
-}
-
-.plan-unchanged ul {
-  margin-top: 6px;
-}
-
-.plan-flag {
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--warn-halo);
-  color: var(--warn-ink);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.plan-detail {
-  grid-column: 2 / -1;
-  min-width: 0;
-}
-
-.plan-detail summary {
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.plan-detail .diff {
-  max-height: 260px;
-  margin-top: 6px;
-}
-
-/* Someone else's SQL is read, not scrolled sideways. */
-.plan-detail .diff span {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.bundle-warning {
-  padding: 8px 10px;
-  border-radius: var(--tile-radius);
-  background: var(--warn-halo);
-  color: var(--warn-ink);
-  font-size: 13px;
 }
 
 .bundle .bundle-plan {
@@ -7016,16 +6905,391 @@ a.settings-card {
   white-space: nowrap;
 }
 
-.bundle-replace {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 13px;
-}
-
 .bundle-actions {
   display: flex;
   gap: 8px;
+}
+
+/* What an import would do: a line an item, opening on the change itself. */
+.bundle-review {
+  --gone: color-mix(in srgb, var(--danger) 13%, transparent);
+  --gone-word: color-mix(in srgb, var(--danger) 32%, transparent);
+  --come: color-mix(in srgb, var(--ok) 13%, transparent);
+  --come-word: color-mix(in srgb, var(--ok) 34%, transparent);
+
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.bundle-review :is(h2, h3, p, ul, dl, dd) {
+  margin: 0;
+}
+
+.bundle-review p,
+.bundle-review small {
+  color: var(--muted);
+}
+
+.bundle-review > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.bundle-review > header h2 {
+  font-size: 17px;
+}
+
+.bundle-review > header p {
+  margin-top: 4px;
+}
+
+.review-source {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.review-link {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.review-link:hover {
+  color: var(--ink);
+}
+
+.review-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-note svg {
+  flex: 0 0 auto;
+  color: var(--warn-ink);
+}
+
+.bundle-review section {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.bundle-review h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bundle-review h3 span {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.bundle-review ul {
+  justify-self: stretch;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--tile-radius);
+  list-style: none;
+}
+
+.bundle-review li + li {
+  border-top: 1px solid var(--line);
+}
+
+.review-row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+
+button.review-row {
+  cursor: pointer;
+}
+
+button.review-row:hover {
+  background: var(--hover);
+}
+
+.review-row svg {
+  color: var(--muted);
+  transition: transform 120ms ease;
+}
+
+.bundle-review li.open .review-row svg {
+  transform: rotate(90deg);
+}
+
+.review-title {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-kind,
+.review-summary {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.review-summary {
+  text-align: right;
+}
+
+.review-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 0 14px 10px 38px;
+  color: var(--warn-ink);
+}
+
+.review-detail {
+  display: grid;
+  gap: 14px;
+  padding: 4px 14px 16px 38px;
+}
+
+.review-detail dl {
+  display: grid;
+  gap: 8px;
+}
+
+.review-detail dl > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.review-detail dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.review-detail dd {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.bundle-review :is(ins, del) {
+  text-decoration: none;
+}
+
+.review-summary ins {
+  color: var(--ok-ink);
+  font-weight: 600;
+}
+
+.review-summary del {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+
+.review-detail :is(ins, del) {
+  padding-block: 1px;
+  border-radius: 3px;
+}
+
+.review-detail ins {
+  background: var(--come-word);
+}
+
+.review-detail del {
+  background: var(--gone-word);
+}
+
+.review-detail dd :is(ins, del) {
+  padding-inline: 3px;
+}
+
+/* A file's diff: numbers on each side, whole lines tinted, words marked. */
+.code-diff {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.code-head {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.code-lines {
+  max-height: 460px;
+  overflow: hidden auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.code-line {
+  display: flex;
+}
+
+.code-line i {
+  flex: 0 0 38px;
+  padding-right: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+  text-align: right;
+  user-select: none;
+}
+
+.code-line b {
+  flex: 0 0 20px;
+  font-weight: 400;
+  text-align: center;
+  user-select: none;
+}
+
+/* Someone else's SQL is read, not scrolled sideways. */
+.code-line code {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-right: 12px;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-line.removed {
+  background: var(--gone);
+}
+
+.code-line.added {
+  background: var(--come);
+}
+
+.code-side {
+  padding: 3px 12px;
+  font-family: var(--font-sans, inherit);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.code-side.removed {
+  background: var(--gone-word);
+}
+
+.code-side.added {
+  background: var(--come-word);
+}
+
+.code-gap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 12px;
+  border: 0;
+  background: var(--surface-alt);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.code-gap:hover {
+  color: var(--ink);
+}
+
+.review-same summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.review-same p {
+  margin-top: 8px;
+  line-height: 1.7;
+}
+
+.review-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.review-option label {
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.review-option small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+/* Always at hand, however many items there are to read. */
+.bundle-review > footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -20px -18px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--tile-radius) var(--tile-radius);
+  background: var(--surface);
+}
+
+[data-style='neubrutal'] .bundle-review > footer {
+  background: var(--paper);
+}
+
+.bundle-review > footer span {
+  flex: 1 1 auto;
+  color: var(--warn-ink);
+}
+
+@media (width <= 700px) {
+  .review-row {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+  }
+
+  .review-summary {
+    grid-column: 2 / -1;
+    text-align: left;
+  }
+
+  .review-detail dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }
 
 .share-bundle {

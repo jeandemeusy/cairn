@@ -645,9 +645,10 @@ async function install(
   }
 
   await db.query(
-    `INSERT INTO bundle_sources (name, source) VALUES ($1, $2)
-     ON CONFLICT (name) DO UPDATE SET source = $2, updated_at = now()`,
-    [bundle.name, options.source ?? INLINE_SOURCE],
+    `INSERT INTO bundle_sources (name, source, digest) VALUES ($1, $2, $3)
+     ON CONFLICT (name) DO UPDATE
+       SET source = $2, digest = $3, updated_at = now()`,
+    [bundle.name, options.source ?? INLINE_SOURCE, plan.digest],
   );
 
   // The last transaction of the import: what it retires and its audit entry

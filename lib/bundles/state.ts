@@ -188,9 +188,12 @@ export async function storedDashboardState(slug: string): Promise<State | null> 
 
 export type Change = { field: string; before: string; after: string };
 
+/** Long enough for a description or a tile, so that what differs is in it. */
+const MAX_VALUE = 2_000;
+
 const short = (value: unknown): string => {
   const text = typeof value === 'string' ? value : (stable(value) ?? 'none');
-  return text.length > 160 ? `${text.slice(0, 157)}...` : text;
+  return text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE - 3)}...` : text;
 };
 
 /**
