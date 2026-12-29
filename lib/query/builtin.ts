@@ -77,11 +77,11 @@ decode(regexp_replace({{$text = '0x00ff'}}, '^0[xX]', ''), 'hex')`,
     description:
       'Expression fragment: a big-endian integer of up to 7 bytes as a bigint. {{> uint56(SUBSTRING(data FROM 1 FOR 4))}}.',
     version: 1,
-    sql: String.raw`-- An unsigned big-endian integer of up to 7 bytes as a bigint: an epoch, an
+    sql: String.raw`-- An unsigned big-endian integer of up to 7 bytes as a bigint: a time, an
 -- index, a length, an id. Seven bytes is the most a bigint holds unsigned; an
 -- amount is wider, and is uint256's.
 --
---   {{> uint56(SUBSTRING(data FROM 157 FOR 4))}}   →   17
+--   {{> uint56(SUBSTRING(data FROM 29 FOR 4))}}   →   17
 ('0x0' || encode({{$value = '\x0011'::bytea}}, 'hex'))::bigint`,
   },
   {
@@ -133,7 +133,7 @@ decode(regexp_replace({{$text = '0x00ff'}}, '^0[xX]', ''), 'hex')`,
     sql: String.raw`-- An indexed argument of an event, all 32 bytes of it: topic 1 is the first,
 -- topic 0 the event's signature.
 --
---   {{> topic(topics, 1)}} AS channel_id
+--   {{> topic(topics, 1)}} AS order_id
 SUBSTRING({{$topics = decode(repeat('11', 128), 'hex')}} FROM 32 * {{$index = 1}} + 1 FOR 32)`,
   },
   {
@@ -169,7 +169,7 @@ SUBSTRING({{$topics = decode(repeat('11', 128), 'hex')}} FROM 32 * {{$index = 1}
     sql: String.raw`-- A 32-byte word of ABI-encoded data, counted from 0: each argument that is
 -- not indexed takes one, in order.
 --
---   {{> data-word(data, 0)}} AS note_id
+--   {{> data-word(data, 0)}} AS document_hash
 SUBSTRING({{$data = decode(repeat('00', 31) || '20' || repeat('00', 31) || '02' || '6869' || repeat('00', 30), 'hex')}} FROM 32 * {{$index = 0}} + 1 FOR 32)`,
   },
   {
