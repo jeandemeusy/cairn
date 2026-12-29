@@ -275,7 +275,7 @@
       "kind": "fragment",
       "sql": "-- The last block the index has read: the head every block window counts back from.\n-- One row, or none while the index has read nothing.\nSELECT last_indexed_block AS indexed_block\nFROM chain_info\nORDER BY id\nLIMIT 1",
       "parameters": [],
-      "refreshSeconds": 300,
+      "refreshSeconds": 3600,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
