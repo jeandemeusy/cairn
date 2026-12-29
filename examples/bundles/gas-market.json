@@ -4,9 +4,21 @@
   "name": "gas-market",
   "title": "Gnosis gas market",
   "description": "Base fee, tips and block use on Gnosis, block by block, from blokli-light's fee collector.",
-  "exportedAt": "2026-12-21T16:59:23.794Z",
+  "exportedAt": "2026-12-29T21:16:15.793Z",
   "lists": [],
   "queries": [
+    {
+      "slug": "hex",
+      "title": "Hex",
+      "description": "Expression fragment: bytes as a 0x-prefixed hex string. {{> hex(address)}}.",
+      "kind": "fragment",
+      "sql": "-- Bytes as 0x-prefixed hex text, the way addresses are read everywhere.\n--\n--   {{> hex(account.chain_key)}}   →   '0x6b3c…'\n'0x' || encode({{$value = '\\x00ff'::bytea}}, 'hex')",
+      "parameters": [],
+      "refreshSeconds": null,
+      "rowLimit": null,
+      "combine": "concat",
+      "timeoutSeconds": null
+    },
     {
       "slug": "gas-market-recent-blocks",
       "title": "Gas market: recent blocks",
@@ -30,18 +42,6 @@
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
-    },
-    {
-      "slug": "gas-market-coverage",
-      "title": "Gas market: coverage",
-      "description": "Stored block range, missing blocks and lag of the block_fee table.",
-      "kind": "query",
-      "sql": "-- How much of the chain block_fee holds. Missing blocks inside the stored range\n-- mean the backfill has not reached them yet or a batch failed.\nSELECT\n  count(*) AS blocks,\n  min(number) AS first_block,\n  max(number) AS last_block,\n  max(number) - min(number) + 1 - count(*) AS missing_blocks,\n  min(timestamp) AS first_time,\n  max(timestamp) AS last_time,\n  extract(epoch FROM now() - max(timestamp))::bigint AS lag_seconds\nFROM block_fee",
-      "parameters": [],
-      "refreshSeconds": 300,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
     }
   ],
   "charts": [
@@ -59,7 +59,9 @@
           "caption": "wei per gas"
         },
         "encoding": {
-          "y": ["tip"],
+          "y": [
+            "tip"
+          ],
           "note": "gwei"
         }
       }
@@ -71,15 +73,17 @@
       "description": "Base fee of the latest stored block.",
       "type": "number",
       "config": {
+        "sql": "SELECT *\nFROM {{result}}\nORDER BY block DESC NULLS LAST\nLIMIT 1",
         "steps": [],
         "options": {
           "format": "compact",
           "caption": "wei per gas"
         },
         "encoding": {
-          "y": ["base_fee_wei"]
-        },
-        "sql": "SELECT *\nFROM {{result}}\nORDER BY block DESC NULLS LAST\nLIMIT 1"
+          "y": [
+            "base_fee_wei"
+          ]
+        }
       }
     },
     {
@@ -89,15 +93,17 @@
       "description": "Gas used over gas limit across the latest 720 blocks.",
       "type": "number",
       "config": {
+        "sql": "WITH grouped AS (\n  SELECT\n    sum(gas_used) AS gas_used,\n    sum(gas_limit) AS gas_limit\n  FROM {{result}}\n)\nSELECT\n  *,\n  gas_used::numeric / NULLIF(gas_limit::numeric, 0) AS utilization\nFROM grouped",
         "steps": [],
         "options": {
           "format": "percent",
           "caption": "of the gas limit"
         },
         "encoding": {
-          "y": ["utilization"]
-        },
-        "sql": "WITH grouped AS (\n  SELECT\n    sum(gas_used) AS gas_used,\n    sum(gas_limit) AS gas_limit\n  FROM {{result}}\n)\nSELECT\n  *,\n  gas_used::numeric / NULLIF(gas_limit::numeric, 0) AS utilization\nFROM grouped"
+          "y": [
+            "utilization"
+          ]
+        }
       }
     },
     {
@@ -113,15 +119,26 @@
             "groupBy": [],
             "measures": [
               {
+                "as": "transactions",
                 "fn": "sum",
-                "columns": ["transactions"],
-                "as": "transactions"
+                "columns": [
+                  "transactions"
+                ]
               }
             ]
           }
         ],
-        "encoding": {
-          "y": ["transactions"]
+        "builder": {
+          "measures": [
+            {
+              "as": "transactions",
+              "fn": "sum",
+              "format": "compact",
+              "columns": [
+                "transactions"
+              ]
+            }
+          ]
         },
         "options": {
           "format": "compact",
@@ -130,15 +147,9 @@
             "transactions": "compact"
           }
         },
-        "builder": {
-          "groups": [],
-          "measures": [
-            {
-              "as": "transactions",
-              "fn": "sum",
-              "columns": ["transactions"],
-              "format": "compact"
-            }
+        "encoding": {
+          "y": [
+            "transactions"
           ]
         }
       }
@@ -153,7 +164,11 @@
         "sql": "SELECT date_trunc('minute', time) AS minute,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY tip_p50_wei))::numeric AS tip_p50_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY tip_p75_wei))::numeric AS tip_p75_wei,\n  (percentile_cont(0.5) WITHIN GROUP (ORDER BY tip_p90_wei))::numeric AS tip_p90_wei\nFROM {{result}}\nGROUP BY 1\nORDER BY 1",
         "steps": [],
         "options": {
-          "order": ["tip_p90_wei", "tip_p75_wei", "tip_p50_wei"],
+          "order": [
+            "tip_p90_wei",
+            "tip_p75_wei",
+            "tip_p50_wei"
+          ],
           "xAxis": {
             "linear": true
           },
@@ -182,7 +197,11 @@
         },
         "encoding": {
           "x": "minute",
-          "y": ["tip_p50_wei", "tip_p75_wei", "tip_p90_wei"]
+          "y": [
+            "tip_p50_wei",
+            "tip_p75_wei",
+            "tip_p90_wei"
+          ]
         }
       }
     },
@@ -193,6 +212,7 @@
       "description": "Per hour, the median of each block's gas-weighted tip percentiles.",
       "type": "line",
       "config": {
+        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour",
         "steps": [
           {
             "op": "range",
@@ -202,7 +222,11 @@
           }
         ],
         "options": {
-          "order": ["tip_p90_wei", "tip_p75_wei", "tip_p50_wei"],
+          "order": [
+            "tip_p90_wei",
+            "tip_p75_wei",
+            "tip_p50_wei"
+          ],
           "xAxis": {
             "linear": true
           },
@@ -231,9 +255,12 @@
         },
         "encoding": {
           "x": "hour",
-          "y": ["tip_p50_wei", "tip_p75_wei", "tip_p90_wei"]
-        },
-        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour"
+          "y": [
+            "tip_p50_wei",
+            "tip_p75_wei",
+            "tip_p90_wei"
+          ]
+        }
       }
     },
     {
@@ -243,6 +270,7 @@
       "description": "Average and highest base fee per hour.",
       "type": "line",
       "config": {
+        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour",
         "steps": [
           {
             "op": "range",
@@ -277,9 +305,11 @@
         },
         "encoding": {
           "x": "hour",
-          "y": ["base_fee_wei", "base_fee_max_wei"]
-        },
-        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour"
+          "y": [
+            "base_fee_wei",
+            "base_fee_max_wei"
+          ]
+        }
       }
     },
     {
@@ -289,6 +319,7 @@
       "description": "Gas used over gas limit per hour. EIP-1559 targets 50%.",
       "type": "area",
       "config": {
+        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour",
         "steps": [
           {
             "op": "range",
@@ -315,9 +346,10 @@
         },
         "encoding": {
           "x": "hour",
-          "y": ["utilization"]
-        },
-        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour"
+          "y": [
+            "utilization"
+          ]
+        }
       }
     },
     {
@@ -327,6 +359,7 @@
       "description": "Per hour.",
       "type": "area",
       "config": {
+        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour",
         "steps": [
           {
             "op": "range",
@@ -350,51 +383,10 @@
         },
         "encoding": {
           "x": "hour",
-          "y": ["transactions"]
-        },
-        "sql": "SELECT *\nFROM {{result}}\nORDER BY hour"
-      }
-    },
-    {
-      "key": "gas-market/coverage",
-      "query": "gas-market-coverage",
-      "title": "Coverage",
-      "description": "What block_fee holds so far.",
-      "type": "table",
-      "config": {
-        "steps": [],
-        "encoding": {},
-        "options": {
-          "labels": {
-            "last_time": "to",
-            "first_time": "from",
-            "last_block": "last block",
-            "first_block": "first block",
-            "lag_seconds": "lag (s)",
-            "missing_blocks": "missing"
-          },
-          "columns": [
-            "blocks",
-            "first_block",
-            "last_block",
-            "missing_blocks",
-            "first_time",
-            "last_time",
-            "lag_seconds"
-          ],
-          "pageSize": 5,
-          "tableColumns": {
-            "last_block": {
-              "text": true,
-              "monospace": true
-            },
-            "first_block": {
-              "text": true,
-              "monospace": true
-            }
-          }
-        },
-        "builder": {}
+          "y": [
+            "transactions"
+          ]
+        }
       }
     }
   ],
@@ -423,7 +415,12 @@
             "90d": "90 days"
           },
           "default": "7d",
-          "options": ["1d", "7d", "30d", "90d"],
+          "options": [
+            "1d",
+            "7d",
+            "30d",
+            "90d"
+          ],
           "showLabel": false
         }
       ],
@@ -588,35 +585,6 @@
               "rows": 4,
               "unit": "cells",
               "column": 6
-            }
-          }
-        },
-        {
-          "kind": "text",
-          "text": "Data",
-          "width": 12,
-          "height": 80,
-          "options": {
-            "note": "Rows of block_fee. Until the backfill reaches its start block, the oldest hours are missing.",
-            "layout": {
-              "row": 14,
-              "unit": "cells",
-              "column": 0
-            }
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "gas-market/coverage",
-          "width": 12,
-          "height": 80,
-          "options": {
-            "note": "Stored range and how far the table lags the chain.",
-            "layout": {
-              "row": 15,
-              "rows": 3,
-              "unit": "cells",
-              "column": 0
             }
           }
         }
