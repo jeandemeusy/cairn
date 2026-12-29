@@ -3,9 +3,11 @@ import 'server-only';
 import type { PoolClient } from 'pg';
 
 import { appDb, transaction } from '../db/app';
+import { builtinFragment } from '../query/builtin';
 import { archiveQuery } from '../query/store';
 import { archiveDashboard, archiveVisualization } from '../viz/store';
 import { fragmentsNamed } from './format';
+import { hashState, storedQueryState } from './state';
 
 /**
  * Retiring what a bundle created: everything it marked, or — when a newer file
@@ -17,7 +19,9 @@ import { fragmentsNamed } from './format';
  *
  * Something still in use outside what is retired is kept, with the reason: a
  * fragment that a query of yours inlines, a query a chart of yours reads, a
- * chart on a dashboard of yours. Keeping it keeps what it needs in turn.
+ * chart on a dashboard of yours. Keeping it keeps what it needs in turn. A
+ * fragment Cairn has built in under the same name is not kept for that: its
+ * readers go on with the built-in. One edited here is, as it may do more.
  */
 
 export type RetireItem = {
@@ -42,6 +46,7 @@ export type Kept = {
 type QueryRow = {
   slug: string;
   kind: 'query' | 'fragment';
+  installed: string | null;
   title: string;
   sql: string | null;
   bundle: string | null;
@@ -63,7 +68,7 @@ export async function planRetirement(
   const db = await appDb();
   // One after the other: inside a transaction they share a single connection.
   const queries = await db.query<QueryRow>(
-    `SELECT q.slug, q.kind, q.title, v.sql, q.bundle
+    `SELECT q.slug, q.kind, q.title, v.sql, q.bundle, q.installed_hash AS installed
      FROM queries q
      LEFT JOIN query_versions v ON v.id = q.current_version_id
      WHERE q.archived_at IS NULL`,
@@ -107,6 +112,15 @@ export async function planRetirement(
       .map((row) => row.slug),
   );
 
+  // What a built-in takes over from: as the bundle left it, not edited since.
+  const superseded = new Set<string>();
+  for (const row of queries.rows) {
+    if (row.kind !== 'fragment' || !goingQueries.has(row.slug)) continue;
+    if (!builtinFragment(row.slug) || row.installed === null) continue;
+    const stored = await storedQueryState(row.slug);
+    if (stored && hashState(stored) === row.installed) superseded.add(row.slug);
+  }
+
   const reasons = new Map<string, string>();
   const reads = new Map(
     queries.rows.map((row) => [row.slug, fragmentsNamed(row.sql ?? '')]),
@@ -133,6 +147,7 @@ export async function planRetirement(
       }
     }
     for (const slug of goingQueries) {
+      if (superseded.has(slug)) continue;
       const chart = charts.rows.find(
         (row) => row.query === slug && !goingCharts.has(row.id),
       );

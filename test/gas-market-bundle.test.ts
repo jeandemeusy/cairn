@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
 import pg from 'pg';
+import { builtinSource } from './builtin-source';
 import { adminUrl } from './support';
 import { parseBundle } from '../lib/bundles/format';
+import { compile } from '../lib/query/compile';
 import type { ColumnType } from '../lib/query/columns';
 import { parseConfig, parseType } from '../lib/viz/config';
 import { buildSql, parseSteps } from '../lib/viz/transform';
@@ -100,7 +102,10 @@ describe('gas market bundle', () => {
         };
         for (const query of raw.queries as Query[]) {
           const table = `result_${query.slug.replaceAll('-', '_')}`;
-          await client.query(`CREATE TEMP TABLE ${table} AS ${query.sql}`);
+          const { text } = await compile(query.sql, [], async (slug) =>
+            builtinSource(slug),
+          );
+          await client.query(`CREATE TEMP TABLE ${table} AS ${text}`);
           const fields = (await client.query(`SELECT * FROM ${table} LIMIT 0`))
             .fields;
           results.set(query.slug, {

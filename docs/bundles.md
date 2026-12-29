@@ -31,6 +31,10 @@ describes the format.
   reads, a chart on a dashboard of yours. Nothing is deleted: archived queries
   are under **Queries → Show archived**, and importing the bundle again brings
   everything back.
+- **Built-in fragments** (see [Writing queries](./queries.md)) are not part of a
+  bundle, so one that uses them needs a Cairn that has them. A copy an earlier
+  file of the bundle brought under such a name is archived, even when something
+  else uses it, which then reads the built-in; one edited here is kept.
 
 An example ships in [`examples/bundles`](../examples/bundles):
 [`gnosis-vpn.json`](../examples/bundles/gnosis-vpn.json), the Gnosis VPN

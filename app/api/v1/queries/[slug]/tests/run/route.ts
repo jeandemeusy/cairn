@@ -13,7 +13,12 @@ export const POST = route(async (request: Request, context: Context) => {
   const principal = await requireEditor(request);
   const { slug } = await context.params;
   const fragment = await requireQuery(slug, 'editor');
-  if (fragment.kind !== 'fragment' || fragment.archivedAt || !fragment.current)
+  if (
+    fragment.kind !== 'fragment' ||
+    fragment.archivedAt ||
+    fragment.builtin ||
+    !fragment.current
+  )
     throw notFound('Fragment not found');
   const body = await readBody(request);
   if (

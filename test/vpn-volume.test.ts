@@ -14,6 +14,7 @@ import { Client } from 'pg';
 
 import { compile, type FragmentSource } from '../lib/query/compile';
 import { adminUrl } from './support';
+import { builtinSource } from './builtin-source';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -111,7 +112,7 @@ describe(
         async (slug): Promise<FragmentSource | null> => {
           const sql = stubs[slug] ?? bundled.get(slug);
           return sql === undefined
-            ? null
+            ? builtinSource(slug)
             : {
                 slug,
                 versionId: slug,

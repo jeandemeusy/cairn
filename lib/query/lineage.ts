@@ -179,5 +179,15 @@ export async function lineage(audience: Audience): Promise<Lineage> {
     edge(`chart:${row.visualization}`, `dashboard:${row.slug}`);
   }
 
-  return { nodes, edges };
+  // A built-in nothing reads is no part of this Cairn's lineage.
+  const read = new Set(edges.map(({ from }) => from));
+  const unused = new Set(
+    queries
+      .filter((query) => query.builtin && !read.has(`fragment:${query.slug}`))
+      .map((query) => `fragment:${query.slug}`),
+  );
+  return {
+    nodes: nodes.filter(({ id }) => !unused.has(id)),
+    edges: edges.filter(({ to }) => !unused.has(to)),
+  };
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import pg from 'pg';
+import { builtinSource } from './builtin-source';
 import { adminUrl } from './support';
 import { compile } from '../lib/query/compile';
 
@@ -26,7 +27,12 @@ test('token address history reconstructs balances and counts events', { skip: !a
       await client.query("INSERT INTO mock_transfers VALUES ($1, $2, decode($3, 'hex'), decode($4, 'hex'), $5)", [token, block, sender, recipient, amount]);
     }
     const query = bundle.queries.find((entry: { slug: string }) => entry.slug === 'hopr-token-address-activity');
-    await client.query(`CREATE TEMP TABLE address_result AS ${query.sql.replace('{{> hopr-token-transfers}}', '(SELECT * FROM mock_transfers)')}`);
+    const activity = await compile(
+      query.sql.replace('{{> hopr-token-transfers}}', '(SELECT * FROM mock_transfers)'),
+      [],
+      async (slug) => builtinSource(slug),
+    );
+    await client.query(`CREATE TEMP TABLE address_result AS ${activity.text}`);
     const chart = async (key: string) => {
       const entry = bundle.charts.find((item: { key: string }) => item.key === `hopr-tokens/${key}`);
       const sql: string = entry.config.sql.replaceAll('{{result}}', 'address_result').replaceAll('{{address}}', '$1::text');
@@ -54,7 +60,7 @@ test('token address history reconstructs balances and counts events', { skip: !a
       )`, [contract, index, signature, hex]);
     }
     const fragment = bundle.queries.find((entry: { slug: string }) => entry.slug === 'hopr-token-transfers');
-    const compiled = await compile(fragment.sql, [], async () => null);
+    const compiled = await compile(fragment.sql, [], async (slug) => builtinSource(slug));
     const decoded = await client.query<{ amount: string }>(`SELECT amount FROM (${compiled.text}) t ORDER BY tx_index`);
     for (let index = 0; index < amounts.length; index++) {
       const same = await client.query<{ equal: boolean }>(

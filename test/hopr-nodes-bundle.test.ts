@@ -19,6 +19,7 @@ import { parseConfig, parseType } from '../lib/viz/config';
 import { buildSql, parseSteps } from '../lib/viz/transform';
 import { parseVariables } from '../lib/viz/variables';
 import { parseWidgetOptions } from '../lib/viz/widgets';
+import { builtinSource } from './builtin-source';
 import { expandChartSql } from './chart-sql';
 import { adminUrl } from './support';
 
@@ -264,7 +265,7 @@ describe('hopr nodes bundle', () => {
           const compiled = await compile(query.sql, [], async (slug) => {
             const sql = bundled.get(slug);
             return sql === undefined
-              ? null
+              ? builtinSource(slug)
               : {
                   slug,
                   versionId: slug,

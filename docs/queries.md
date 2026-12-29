@@ -22,6 +22,26 @@ and comments:
 expression and stands in for a value, so the same mechanism covers a shared
 population and a shared formula. A fragment cannot use itself, directly or not.
 
+**Built-in fragments** come with Cairn, for reading an event log such as
+Blokli's or blokli-light's, so a query does not have to repeat them:
+
+| Fragment | Gives |
+| --- | --- |
+| `event-logs(signatures)` | The logs of the given events with their block time, less those a reorg removed: `FROM {{> event-logs(ARRAY[event_topic('Transfer(address,address,uint256)')])}} AS e`. |
+| `topic(topics, n)`, `topic-address(topics, n)`, `topic-uint(topics, n)` | An indexed argument: its 32 bytes, an address, a number. 1 is the first. |
+| `data-word(data, n)`, `data-address(data, n)`, `data-uint(data, n)`, `data-bool(data, n)`, `data-bytes(data, n)` | An argument that is not indexed, by its 32-byte word: its bytes, an address, a number, a boolean, a `bytes` or `string`. 0 is the first. |
+| `uint56(bytes)`, `uint256(bytes)`, `int256(word)` | A number: up to 7 bytes as a `bigint`, up to 32 as an exact `numeric`, a signed word. |
+| `token-amount(bytes, decimals)` | An amount in whole tokens, exactly; 18 decimals unless given. |
+| `hex(bytes)`, `short-hex(bytes)`, `from-hex(text)` | Bytes as `0x…` text, as a short label, and back. |
+| `zero-address` | The address mints come from and burns go to. |
+
+They are listed with the other fragments, marked as built in, and are read only:
+fork one to change it. A fragment saved under the same name is used instead,
+until it is archived. The ones that read numbers need a data source on
+PostgreSQL 16 or newer. They are in
+[`lib/query/builtin.ts`](../lib/query/builtin.ts); an upgrade that changes one
+reruns the queries that use it.
+
 **Stored fragments.** A fragment of kind query that takes no arguments or
 parameters can be given a refresh interval, like a query. Cairn then computes
 it once per data source on that schedule into a table of its own, and the

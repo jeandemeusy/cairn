@@ -1228,9 +1228,9 @@ describe(
     it('removes a bundle, keeping what something else still uses', async () => {
       // A query of one's own that inlines one of the bundle's fragments.
       const mine = await post(routes.queries, '/api/v1/queries', {
-        slug: 'uses-hex',
-        title: 'Uses hex',
-        sql: "SELECT {{> hex('\\x01'::bytea)}} AS h",
+        slug: 'counts-keys',
+        title: 'Counts keys',
+        sql: 'SELECT COUNT(*) AS n FROM {{> key-bindings}} AS k',
       });
       assert.equal(mine.status, 201);
       const where = context({ name: 'gnosis-vpn' });
@@ -1242,7 +1242,7 @@ describe(
       );
       assert.deepEqual(
         plan.keep.map((item) => [item.name, item.reason]),
-        [['hex', 'read by the query uses-hex']],
+        [['key-bindings', 'read by the query counts-keys']],
       );
       assert.ok(
         plan.archive.some(
