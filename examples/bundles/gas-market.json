@@ -8,18 +8,6 @@
   "lists": [],
   "queries": [
     {
-      "slug": "hex",
-      "title": "Hex",
-      "description": "Expression fragment: bytes as a 0x-prefixed hex string. {{> hex(address)}}.",
-      "kind": "fragment",
-      "sql": "-- Bytes as 0x-prefixed hex text, the way addresses are read everywhere.\n--\n--   {{> hex(account.chain_key)}}   →   '0x6b3c…'\n'0x' || encode({{$value = '\\x00ff'::bytea}}, 'hex')",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
       "slug": "gas-market-recent-blocks",
       "title": "Gas market: recent blocks",
       "description": "Fee data of the latest 720 blocks (about an hour).",

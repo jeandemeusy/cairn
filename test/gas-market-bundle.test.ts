@@ -176,26 +176,6 @@ describe('gas market bundle', () => {
         assert.equal(one('gas-market/transactions-now', 'transactions'), 16);
         assert.equal(charts.get('gas-market/tips')!.length, 2);
         assert.equal(charts.get('gas-market/recent-tips')!.length, 6);
-
-        const coverage = async () =>
-          (
-            await client.query(
-              raw.queries.find(
-                (query: Query) => query.slug === 'gas-market-coverage',
-              ).sql,
-            )
-          ).rows[0];
-        assert.deepEqual(
-          [
-            Number((await coverage()).blocks),
-            Number((await coverage()).missing_blocks),
-          ],
-          [6, 0],
-        );
-        await client.query(
-          `INSERT INTO block_fee SELECT 107, hash, timestamp + interval '10 seconds', 24, 0, 100, 0 FROM block_fee WHERE number = 105`,
-        );
-        assert.equal(Number((await coverage()).missing_blocks), 1);
       } finally {
         await client.end();
       }

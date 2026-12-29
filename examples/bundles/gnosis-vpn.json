@@ -8,30 +8,6 @@
   "lists": [],
   "queries": [
     {
-      "slug": "uint56",
-      "title": "uint56",
-      "description": "Expression fragment: a big-endian integer of up to 7 bytes as a bigint. {{> uint56(SUBSTRING(data FROM 1 FOR 4))}}.",
-      "kind": "fragment",
-      "sql": "-- An unsigned big-endian integer of up to 7 bytes as a bigint: an epoch, a\n-- ticket index, a length, a key id. Seven bytes is the most a bigint holds\n-- unsigned; an amount is wider, and is uint256's.\n--\n--   {{> uint56(SUBSTRING(data FROM 157 FOR 4))}}   →   17\n('x' || LPAD(encode({{$value = '\\x0011'::bytea}}, 'hex'), 14, '0'))::bit(56)::bigint",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "event-logs",
-      "title": "Event logs",
-      "description": "Fragment: every stored log of the given events, by signature hash — the raw rows Blokli keeps in `log`, less those a reorg removed. FROM {{> event-logs(ARRAY['\\x…'::bytea])}} AS e.",
-      "kind": "fragment",
-      "sql": "-- Every stored log of the given events, by signature hash: the raw rows\n-- Blokli keeps in `log` for the contracts it watches, less those a reorg\n-- removed. The other fragments read the chain through this one.\n--\n--   FROM {{> event-logs(ARRAY[event_topic('TicketRedeemed(bytes32,bytes32)')])}} AS e\n--\n-- `topics` is the event's topics concatenated, 32 bytes each, the signature\n-- first; an indexed address is the last 20 bytes of its topic. `data` is the\n-- ABI encoding of the arguments that are not indexed, a 32-byte word each.\n-- `transaction_hash` is the transaction that emitted it.\n--\n-- `block_time` is when the block was mined, from the `block` table the index\n-- fills with the headers of the blocks that hold logs. The headers arrive a\n-- little after the logs, so the newest logs can have no time yet: the join is\n-- a LEFT JOIN and `block_time` is NULL until the header is stored.\nSELECT l.block_number, l.tx_index, l.log_index, b.timestamp AS block_time, l.transaction_hash, l.address, l.topics, l.data\nFROM log AS l\nLEFT JOIN block AS b ON b.number = l.block_number\nWHERE l.removed = FALSE\n  AND SUBSTRING(l.topics FROM 1 FOR 32) = ANY ({{$signatures = ARRAY[event_topic('ChannelOpened(bytes32,address,address,bytes32)')]}})",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
       "slug": "key-bindings",
       "title": "Key bindings",
       "description": "Fragment: every account — a chain key bound to a packet key — once, at its first KeyBinding event, with its key id.",
@@ -75,30 +51,6 @@
       "sql": "-- The Gnosis VPN exits the service registry has ever listed: one row per node\n-- that registered a gvpn:exit entry, whether or not it still stands. The exit\n-- is the registered node: its address is what pays relays for the return path.\n-- A node that deregistered stays, with `standing` false: the downstream\n-- traffic it paid while registered still has to count.\n--\n-- An entry stands from its latest event on (registry-events): Updated replaces\n-- the metadata, Deregistered ends it. The name and server fields come from the\n-- latest event that carried metadata, so a deregistered exit keeps them.\nWITH latest AS (\n  SELECT DISTINCT ON (node) node, safe, deregistered\n  FROM {{> registry-events}} AS event\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n),\ndescribed AS (\n  SELECT DISTINCT ON (node) node, name, vpn_server, wireguard_server, metadata\n  FROM {{> registry-events}} AS event\n  WHERE NOT deregistered\n  ORDER BY node, block_number DESC, tx_index DESC, log_index DESC\n)\nSELECT\n  latest.node AS address,\n  latest.safe,\n  NOT latest.deregistered AS standing,\n  described.name,\n  described.vpn_server,\n  described.wireguard_server,\n  described.metadata\nFROM latest\nLEFT JOIN described ON described.node = latest.node",
       "parameters": [],
       "refreshSeconds": 3600,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "short-hex",
-      "title": "Short hex",
-      "description": "Expression fragment: bytes as a short 0x label, their first and last two bytes. {{> short-hex(address)}}.",
-      "kind": "fragment",
-      "sql": "-- Bytes as a short 0x-prefixed label, their first and last two bytes: how a\n-- node that has no name is shown.\n--\n--   {{> short-hex(x.node)}}   →   '0x6b3c…9f01'\n'0x' || LEFT(encode({{$value = '\\x00ff'::bytea}}, 'hex'), 4) || '…' || RIGHT(encode({{$value}}, 'hex'), 4)",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
-    },
-    {
-      "slug": "hex",
-      "title": "Hex",
-      "description": "Expression fragment: bytes as a 0x-prefixed hex string. {{> hex(address)}}.",
-      "kind": "fragment",
-      "sql": "-- Bytes as 0x-prefixed hex text, the way addresses are read everywhere.\n--\n--   {{> hex(account.chain_key)}}   →   '0x6b3c…'\n'0x' || encode({{$value = '\\x00ff'::bytea}}, 'hex')",
-      "parameters": [],
-      "refreshSeconds": null,
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": null
@@ -186,18 +138,6 @@
       "rowLimit": null,
       "combine": "concat",
       "timeoutSeconds": 300
-    },
-    {
-      "slug": "uint256",
-      "title": "uint256",
-      "description": "Expression fragment: a 32-byte big-endian integer as an exact numeric. {{> uint256(balance)}}.",
-      "kind": "fragment",
-      "sql": "-- An unsigned big-endian integer of up to 32 bytes — how Blokli stores token\n-- amounts — as an exact numeric. Read four bytes at a time, since no integer\n-- type holds 256 bits.\n--\n--   {{> uint256(balance)}}   →   171260453116000000000000\n(\n  SELECT SUM(\n    ('x' || SUBSTRING(LPAD(encode({{$value = '\\x0de0b6b3a7640000'::bytea}}, 'hex'), 64, '0') FROM 8 * i + 1 FOR 8))::bit(32)::bigint::numeric\n    * (4294967296::numeric ^ (7 - i))\n  )\n  FROM generate_series(0, 7) AS i\n)",
-      "parameters": [],
-      "refreshSeconds": null,
-      "rowLimit": null,
-      "combine": "concat",
-      "timeoutSeconds": null
     },
     {
       "slug": "vpn-redemptions",

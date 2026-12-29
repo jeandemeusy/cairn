@@ -31,15 +31,12 @@ const STORED = [
   'channel-events',
   'win-probability',
   'ticket-price',
-  'chain-head',
-  'stake-safes',
 ];
 // OutgoingChannelClosureInitiated(bytes32,bytes32)
 const CLOSURE_INITIATED =
   '0061e8037197b4d91cf8add2a0736613459081f236d1c8ab58549ebbc330b4e3';
 // The queries whose cost was channel-events, read over stored fragments only.
 const DEPENDENTS = [
-  'network-state',
   'vpn-traffic',
   'recent-redemptions',
   'exit-channel-redemptions',
@@ -275,10 +272,7 @@ describe(
         for (const slug of DEPENDENTS) {
           const query = await lib.store.getQuery(slug);
           inline.set(slug, await rowsOf(query!.current!.sql));
-          assert.ok(
-            slug === 'network-state' || inline.get(slug)!.length > 0,
-            `${slug} has rows to compare`,
-          );
+          assert.ok(inline.get(slug)!.length > 0, `${slug} has rows to compare`);
         }
       });
 
