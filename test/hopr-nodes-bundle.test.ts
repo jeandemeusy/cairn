@@ -45,6 +45,7 @@ const Y = '02'.repeat(32); // B to A
 const Z = '03'.repeat(32); // C to B
 const W = '05'.repeat(32); // A to C
 const BUSY = '06'.repeat(32); // D to E
+const STUCK = '07'.repeat(32); // D to E, closing
 const ORPHAN = '04'.repeat(32);
 
 const word = (hex: string) => hex.padStart(64, '0');
@@ -163,6 +164,11 @@ const TRANSACTIONS: Transaction[] = [
       ],
     ],
   ),
+  // D starts closing another channel to E, twice too often.
+  [9, open(STUCK, D, E, 1, 1)],
+  [0.3, [[closing, STUCK, state(2, 1, 1)]]],
+  [0.2, [[closing, STUCK, state(2, 1, 1)]]],
+  [0.1, [[closing, STUCK, state(2, 1, 1)]]],
   // A channel whose opening is not in the log.
   [2, [[increased, ORPHAN, state(1, 1, 99)]]],
 ];
@@ -389,6 +395,27 @@ describe('hopr nodes bundle', () => {
           );
           assert.deepEqual(different, [], `from block ${since}`);
         }
+      });
+
+      it('lists the nodes that start a closing again', async () => {
+        const list = async (range: string) =>
+          (await node('repeated-closings', B, range)).map((row) => [
+            row.node,
+            Number(row.in_window),
+            Number(row.repeats),
+            Number(row.channels),
+            Number(row.pending),
+          ]);
+        // A started X three times, 40 days ago, then closed it. D's channel is
+        // still closing, after two more starts in the last hours.
+        assert.deepEqual(await list('all'), [
+          [`0x${A}`, 2, 2, 1, 0],
+          [`0x${D}`, 2, 2, 1, 1],
+        ]);
+        assert.deepEqual(await list('1d'), [
+          [`0x${D}`, 2, 2, 1, 1],
+          [`0x${A}`, 0, 2, 1, 0],
+        ]);
       });
 
       it('tells the openings of a channel apart', async () => {

@@ -104,6 +104,21 @@
       "timeoutSeconds": 300
     },
     {
+      "slug": "hopr-repeated-closings",
+      "title": "Repeated closings",
+      "description": "How often each node started closing a channel that was already closing, per channel and day, and per hour for the last three days.",
+      "kind": "query",
+      "sql": "-- Closings started again on a channel that was already closing, per channel and\n-- day (hour, for the last three days). The contract accepts each one and starts\n-- the notice period over, so a node that repeats it pays gas to close later.\n--\n-- Between its opening and its closing a channel changes status only by these\n-- three events, so a repeat is a closing right after another one.\n--\n--   pending  the channel's latest closing is a repeat, and nothing followed it\nWITH step AS (\n  SELECT\n    {{> topic(l.topics, 1)}} AS channel_id,\n    SUBSTRING(l.topics FROM 1 FOR 32) = event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)') AS closing,\n    CASE SUBSTRING(l.topics FROM 1 FOR 32)\n      WHEN event_topic('ChannelOpened(bytes32,address,address,bytes32)') THEN {{> topic-address(l.topics, 2)}}\n    END AS source,\n    l.block_number,\n    l.block_time,\n    l.tx_index,\n    l.log_index\n  FROM {{> event-logs(ARRAY[\n    event_topic('ChannelOpened(bytes32,address,address,bytes32)'),\n    event_topic('OutgoingChannelClosureInitiated(bytes32,bytes32)'),\n    event_topic('ChannelClosed(bytes32,bytes32)')\n  ])}} AS l\n  WHERE OCTET_LENGTH(l.topics) >= 64\n),\nrepeated AS (\n  SELECT\n    channel_id,\n    {{> history-period(block_time)}} AS time,\n    COUNT(*) AS repeats,\n    MAX(block_time) AS last_at,\n    BOOL_OR(latest) AS pending\n  FROM (\n    SELECT\n      s.channel_id,\n      s.block_time,\n      s.closing AND LAG(s.closing) OVER channel AS repeat,\n      LEAD(s.closing) OVER channel IS NULL AS latest\n    FROM step AS s\n    WINDOW channel AS (PARTITION BY s.channel_id ORDER BY s.block_number, s.tx_index, s.log_index)\n  ) AS ordered\n  WHERE repeat\n    AND block_time IS NOT NULL\n  GROUP BY channel_id, 2\n)\nSELECT\n  {{> hex(o.source)}} AS node,\n  {{> hex(r.channel_id)}} AS channel,\n  r.time,\n  r.repeats,\n  r.last_at,\n  BOOL_OR(r.pending) OVER (PARTITION BY r.channel_id) AS pending\nFROM repeated AS r\nJOIN (SELECT DISTINCT channel_id, source FROM step WHERE source IS NOT NULL) AS o USING (channel_id)",
+      "parameters": [],
+      "refreshSeconds": 21600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": 300
+    },
+    {
       "slug": "hopr-node-registrations",
       "title": "Node registrations",
       "description": "What each node did outside its channels: bound its keys, announced or withdrew its address, joined or left a Safe.",
@@ -680,6 +695,51 @@
             },
             "transaction": {
               "link": "https://gnosisscan.io/tx/{{transaction}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "hopr-node/repeated-closings",
+      "query": "hopr-repeated-closings",
+      "title": "Nodes that repeat closings",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "SELECT\n  node,\n  COALESCE(SUM(repeats) FILTER (\n    WHERE time >= date_trunc({{range.unit}}, {{range.start}}) AND time < {{range.end}}\n  ), 0) AS in_window,\n  SUM(repeats) AS repeats,\n  COUNT(DISTINCT channel) AS channels,\n  COUNT(DISTINCT channel) FILTER (WHERE pending) AS pending,\n  MAX(last_at) AS last_at\nFROM {{result}}\nGROUP BY node\nORDER BY in_window DESC, repeats DESC, node\nLIMIT 500",
+        "steps": [],
+        "options": {
+          "columns": [
+            "node",
+            "in_window",
+            "repeats",
+            "channels",
+            "pending",
+            "last_at"
+          ],
+          "labels": {
+            "in_window": "in the window",
+            "repeats": "all time",
+            "channels": "channels",
+            "pending": "still closing",
+            "last_at": "last"
+          },
+          "formats": {
+            "in_window": "number",
+            "repeats": "number",
+            "channels": "number",
+            "pending": "number",
+            "last_at": "date"
+          },
+          "pageSize": 50,
+          "tableColumns": {
+            "node": {
+              "link": "/dashboards/hopr-node?node={{node}}",
               "text": true,
               "condensed": true,
               "monospace": true
@@ -1556,6 +1616,34 @@
               "column": 0
             },
             "requires": "node"
+          }
+        },
+        {
+          "kind": "text",
+          "text": "All nodes",
+          "width": 12,
+          "height": 80,
+          "options": {
+            "layout": {
+              "row": 32,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/repeated-closings",
+          "width": 12,
+          "height": 300,
+          "options": {
+            "note": "Every node, not only the one above. A closing started again on a channel that is already closing starts its notice period over. Updated every 6 hours.",
+            "layout": {
+              "row": 33,
+              "rows": 5,
+              "unit": "cells",
+              "column": 0
+            }
           }
         }
       ]
