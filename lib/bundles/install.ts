@@ -92,6 +92,11 @@ export type PlanItem = {
    * bundle installed it. `keep` in the import leaves such an item as it is.
    */
   localEdit?: boolean;
+  /**
+   * With `localEdit`: the bundle still has the item as it was installed, so
+   * the edit is the only difference and there is nothing new to take.
+   */
+  onlyHere?: boolean;
 };
 
 export type Plan = {
@@ -153,7 +158,10 @@ function classify(
   stored: State | null,
   incoming: State,
   skip: string[],
-): Pick<PlanItem, 'action' | 'from' | 'changes' | 'localEdit'> {
+): Pick<
+  PlanItem,
+  'action' | 'from' | 'changes' | 'localEdit' | 'onlyHere'
+> {
   if (!existing) return { action: 'create' };
   const other = existing.bundle !== bundle.name;
   const same = stored !== null && sameState(stored, incoming);
@@ -172,7 +180,12 @@ function classify(
     ...(action === 'update' &&
     stored &&
     (existing.installed === null || hashState(stored) !== existing.installed)
-      ? { localEdit: true }
+      ? {
+          localEdit: true,
+          ...(hashState(incoming) === existing.installed
+            ? { onlyHere: true }
+            : {}),
+        }
       : {}),
   };
 }
@@ -426,6 +439,18 @@ async function install(
   };
   const db = await appDb();
   const note = `Imported with the bundle ${bundle.title}`;
+  // A kept edit was weighed against this version of the item: it is asked
+  // about again when the bundle changes the item once more, not before.
+  const seen = (
+    table: 'queries' | 'visualizations' | 'dashboards',
+    column: 'slug' | 'id',
+    key: string,
+    state: State,
+  ) =>
+    db.query(`UPDATE ${table} SET installed_hash = $2 WHERE ${column} = $1`, [
+      key,
+      hashState(state),
+    ]);
 
   // Lists first: queries that read them do not compile without them. They
   // are created empty; their values are for this Cairn's editors to keep.
@@ -442,6 +467,7 @@ async function install(
   for (const query of bundle.queries) {
     const label = `${query.kind} ${query.slug}`;
     if (keeping.has(`${query.kind}:${query.slug}`)) {
+      await seen('queries', 'slug', query.slug, queryState(query));
       report.unchanged.push(`${label} (kept)`);
       continue;
     }
@@ -517,6 +543,7 @@ async function install(
     const label = `chart ${chart.title}`;
     if (rows[0] && keeping.has(`chart:${chart.key}`)) {
       ids.set(chart.key, rows[0].id);
+      await seen('visualizations', 'id', rows[0].id, chartState(chart));
       report.unchanged.push(`${label} (kept)`);
       continue;
     }
@@ -567,6 +594,12 @@ async function install(
   for (const dashboard of bundle.dashboards) {
     const label = `dashboard ${dashboard.slug}`;
     if (keeping.has(`dashboard:${dashboard.slug}`)) {
+      await seen(
+        'dashboards',
+        'slug',
+        dashboard.slug,
+        dashboardState(bundle, dashboard),
+      );
       report.unchanged.push(`${label} (kept)`);
       continue;
     }

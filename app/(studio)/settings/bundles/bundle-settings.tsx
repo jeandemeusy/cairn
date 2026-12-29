@@ -7,6 +7,7 @@ import { Download, FileUp, Link2, PackageOpen, Trash2 } from 'lucide-react';
 
 import { api, ApiError } from '../../api';
 import { useNav } from '../../nav';
+import { loadBundleUpdates, useBundleUpdates } from '../../bundle-updates';
 import { useSession } from '../../session';
 import type { Plan } from './bundle-plan';
 import { BundleReview } from './bundle-review';
@@ -19,12 +20,6 @@ type Installed = {
 };
 
 /** Whether the file a bundle was imported from has changed since. */
-type Update = {
-  name: string;
-  source: string | null;
-  state: 'current' | 'available' | 'unknown';
-  error?: string;
-};
 
 type RetireItem = {
   kind: 'query' | 'fragment' | 'chart' | 'dashboard';
@@ -50,7 +45,7 @@ export function BundleSettings() {
   const router = useRouter();
   const [installed, setInstalled] = useState<Installed[] | null>(null);
   /** Null while the files are downloaded, which can take some seconds. */
-  const [updates, setUpdates] = useState<Map<string, Update> | null>(null);
+  const updates = useBundleUpdates(Boolean(user));
   const [revision, setRevision] = useState(0);
   const [url, setUrl] = useState('');
   const [bundle, setBundle] = useState<unknown>(null);
@@ -117,17 +112,8 @@ export function BundleSettings() {
 
   useEffect(() => {
     if (!user) return;
-    let live = true;
-    api<{ updates: Update[] }>('/api/v1/bundles/updates')
-      .then(
-        ({ updates: list }) =>
-          live && setUpdates(new Map(list.map((entry) => [entry.name, entry]))),
-      )
-      // The page works without: a bundle can still be imported by hand.
-      .catch(() => live && setUpdates(new Map()));
-    return () => {
-      live = false;
-    };
+    // The page works without: a bundle can still be imported by hand.
+    loadBundleUpdates(true).catch(() => undefined);
   }, [user, revision]);
 
   /** Shows what the update would change, where any import shows it. */
@@ -315,7 +301,7 @@ export function BundleSettings() {
           {installed.map((entry) => {
             const title = entry.dashboards[0]?.title ?? entry.name;
             const open = removing?.name === entry.name;
-            const update = updates?.get(entry.name);
+            const update = updates?.find((known) => known.name === entry.name);
             const source = update?.source ?? null;
             return (
               <div key={entry.name} className="bundle">

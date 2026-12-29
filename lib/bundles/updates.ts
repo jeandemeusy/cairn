@@ -21,8 +21,8 @@ export type BundleUpdate = {
  *
  * What was edited here is not an update: the file is compared with the one
  * that was imported, not with what became of it. Only when that says they
- * differ, or was not recorded, is it asked what importing would change, so a
- * file that would change nothing is not announced.
+ * differ, or was not recorded, is it asked what importing would change, and
+ * an item that differs only by an edit made here does not count.
  */
 export async function bundleUpdates(
   download: (url: string) => Promise<unknown> = fetchBundle,
@@ -50,7 +50,10 @@ export async function bundleUpdates(
           return { name, source, state: 'current' };
         const { items } = await planInstall(bundle, source);
         const changes = items.some(
-          (item) => item.action !== 'unchanged' && item.action !== 'keep',
+          (item) =>
+            item.action !== 'unchanged' &&
+            item.action !== 'keep' &&
+            !item.onlyHere,
         );
         return { name, source, state: changes ? 'available' : 'current' };
       } catch (error) {
@@ -63,4 +66,28 @@ export async function bundleUpdates(
       }
     }),
   );
+}
+
+/** How long an answer is good for a badge, which is asked for on every visit. */
+const RECENT_MS = 30 * 60_000;
+
+let last: { at: number; updates: Promise<BundleUpdate[]> } | null = null;
+
+/** Looks again, for whoever opened the page that is about them. */
+export function checkBundleUpdates(): Promise<BundleUpdate[]> {
+  const updates = bundleUpdates();
+  const entry = { at: Date.now(), updates };
+  last = entry;
+  // A failure is not an answer to keep.
+  updates.catch(() => {
+    if (last === entry) last = null;
+  });
+  return updates;
+}
+
+/** The last answer when it is recent, so a badge does not download files. */
+export function recentBundleUpdates(): Promise<BundleUpdate[]> {
+  return last && Date.now() - last.at < RECENT_MS
+    ? last.updates
+    : checkBundleUpdates();
 }

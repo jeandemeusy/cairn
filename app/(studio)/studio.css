@@ -190,7 +190,8 @@
 }
 
 /* How many queries keep failing, at the end of the link that leads to them. */
-.nav-failing {
+.nav-failing,
+.nav-update {
   flex: 0 0 auto;
   min-width: 18px;
   margin-left: auto;
@@ -202,6 +203,17 @@
   font-weight: 600;
   line-height: 18px;
   text-align: center;
+}
+
+.nav-update {
+  padding: 0 7px;
+  background: color-mix(in srgb, var(--accent-2) 14%, var(--surface));
+  color: color-mix(in srgb, var(--accent-2) 70%, var(--ink));
+}
+
+[data-style='neubrutal'] .nav-update {
+  background: var(--yellow);
+  color: var(--ink);
 }
 
 .nav-link:hover svg,
@@ -3699,7 +3711,7 @@ a.settings-card {
   color: var(--muted);
 }
 
-.settings-card .nav-failing {
+.settings-card :is(.nav-failing, .nav-update) {
   padding-inline: 8px;
 }
 
@@ -3713,7 +3725,7 @@ a.settings-card {
     transform 140ms ease;
 }
 
-.settings-card .nav-failing ~ .settings-card-arrow {
+.settings-card :is(.nav-failing, .nav-update) ~ .settings-card-arrow {
   margin-left: 0;
 }
 

@@ -68,7 +68,7 @@ A token reads what its account reads, private items included, and only that:
 | `GET·POST /api/v1/dashboards/:slug/embeds` · `DELETE …/embeds/:id` | Embed links for one chart of the dashboard: list, make (`{visualization, label?, expiresInDays?, filters?}`, where `filters` fixes dashboard filter values into the link; the link is in the answer once), revoke. Editors only. See [Embeds](./embeds.md). |
 | `GET /api/v1/dashboards/:slug/bundle` | The dashboard as a bundle file. Editors only. |
 | `GET·POST /api/v1/bundles` `{bundle \| url, replace?}` · `POST /api/v1/bundles/preview` | Imported bundles; import one; what an import would do. |
-| `GET /api/v1/bundles/updates` | Which imported bundles' files have changed at their URL since. |
+| `GET /api/v1/bundles/updates` | Which imported bundles' files have changed at their URL since. `?recent=1` takes an answer up to half an hour old. |
 | `GET·DELETE /api/v1/bundles/{name}` | What removing a bundle would archive and keep; remove it. |
 
 In the API a data source is a `network` (the name it had first). `network=all`

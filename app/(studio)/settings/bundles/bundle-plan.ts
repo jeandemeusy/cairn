@@ -20,6 +20,8 @@ export type PlanItem = {
   runsSql?: boolean;
   changes?: Array<{ field: string; before: string; after: string }>;
   localEdit?: boolean;
+  /** With `localEdit`: the bundle has not changed the item since. */
+  onlyHere?: boolean;
 };
 
 export type Plan = {
@@ -35,11 +37,11 @@ export type Plan = {
 export const itemKey = (item: PlanItem) => `${item.kind}:${item.name}`;
 
 /**
- * Whether an item here is not what the bundle last left: edited since, or
- * made by something else. Taking the bundle's version loses it.
+ * Whether both sides changed an item, here and in the bundle, or it was made
+ * by something else. One edited only here is no conflict: it can just stay.
  */
 export const isConflict = (item: PlanItem): boolean =>
-  item.localEdit === true || item.action === 'replace';
+  (item.localEdit === true && !item.onlyHere) || item.action === 'replace';
 
 /** `3600` → "every hour", for a query's refresh schedule. */
 export function every(seconds: number | null | undefined): string {

@@ -22,6 +22,7 @@ import {
 import { Logo } from '../logo';
 import { StyleSwitch, ThemeSwitch } from '../style';
 import { api } from './api';
+import { updatesText, useBundleUpdateCount } from './bundle-updates';
 import { useFailingBadge } from './failing';
 import { SearchButton } from './search';
 import { setFolded, useFolded, useNav } from './nav';
@@ -52,6 +53,7 @@ function NavLink({
   onNavigate,
   locked = false,
   failing,
+  updates = 0,
 }: {
   href: string;
   icon?: LucideIcon;
@@ -62,13 +64,19 @@ function NavLink({
   locked?: boolean;
   /** What keeps failing, shown as a count on the link. */
   failing?: { count: number; text: string };
+  /** How many bundles have a newer file, shown as a tag on the link. */
+  updates?: number;
 }) {
   const problem = failing && failing.count > 0 ? failing : null;
   return (
     <LockedLink
       href={href}
       className={`nav-link ${className ?? ''}`}
-      title={problem ? `${label}. ${problem.text}` : label}
+      title={
+        [label, problem?.text, updates > 0 && updatesText(updates)]
+          .filter(Boolean)
+          .join('. ')
+      }
       onClick={onNavigate}
       locked={locked}
       active={active}
@@ -82,6 +90,11 @@ function NavLink({
           </b>
           <span className="sr-only">{problem.text}</span>
         </>
+      )}
+      {updates > 0 && (
+        <b className="nav-update">
+          {updates === 1 ? 'Update' : `${updates} updates`}
+        </b>
       )}
     </LockedLink>
   );
@@ -125,6 +138,7 @@ export function Sidebar() {
   const { dashboard, dashboardsRevision } = useNav();
   const folded = useFolded();
   const failing = useFailingBadge(Boolean(user));
+  const updates = useBundleUpdateCount(Boolean(user));
   const [open, setOpen] = useState(false);
   // Set when the drawer is dismissed with Escape or its close button, which is
   // when focus goes back to the menu button; following a link leaves it where
@@ -362,6 +376,7 @@ export function Sidebar() {
                         active={within(page.href)}
                         onNavigate={close}
                         failing={page.href === '/settings/runs' ? failing : undefined}
+                        updates={page.href === '/settings/bundles' ? updates : 0}
                         locked={
                           page.adminOnly
                             ? member?.role !== 'admin'
