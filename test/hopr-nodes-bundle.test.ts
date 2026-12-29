@@ -339,6 +339,58 @@ describe('hopr nodes bundle', () => {
         assert.deepEqual(await of(ORPHAN), []);
       });
 
+      it('stores a closing once, and reads the same after an incremental refresh', async () => {
+        const bundled = new Map(
+          raw.queries.map((query) => [query.slug, query.sql]),
+        );
+        const sqlOf = async (slug: string, since: number, log?: string) =>
+          (
+            await compile(bundled.get(slug)!, [], async (name) => {
+              const sql =
+                name === 'hopr-channel-log' && log
+                  ? `SELECT * FROM ${log}`
+                  : bundled.get(name);
+              return sql === undefined
+                ? builtinSource(name)
+                : {
+                    slug: name,
+                    versionId: name,
+                    sql,
+                    parameters: [],
+                    refreshSeconds: null,
+                  };
+            })
+          ).text.replace(/\$\d+/g, String(since));
+        await client.query(
+          `CREATE TEMP TABLE log_full AS ${await sqlOf('hopr-channel-log', 0)}`,
+        );
+        const closings = await rows(
+          `SELECT block_number::int AS block FROM log_full WHERE channel_id = decode($1, 'hex') AND operation = 'closing'`,
+          [X],
+        );
+        assert.equal(closings.length, 1, 'started three times, stored once');
+
+        // From every block on, the first and the repeated closings included.
+        const operations = async (log: string) =>
+          `SELECT * FROM (${await sqlOf('hopr-channel-operations', 0, log)}) AS o`;
+        const full = await operations('log_full');
+        const first = Number(closings[0].block);
+        for (const since of [first - 3, first, first + 1, first + 2, first + 3]) {
+          await client.query(`DROP TABLE IF EXISTS log_refreshed`);
+          await client.query(
+            `CREATE TEMP TABLE log_refreshed AS
+             SELECT * FROM log_full WHERE block_number < ${since}
+             UNION ALL
+             SELECT * FROM (${await sqlOf('hopr-channel-log', since)}) AS fresh WHERE block_number >= ${since}`,
+          );
+          const refreshed = await operations('log_refreshed');
+          const different = await rows(
+            `(${full} EXCEPT ALL ${refreshed}) UNION ALL (${refreshed} EXCEPT ALL ${full})`,
+          );
+          assert.deepEqual(different, [], `from block ${since}`);
+        }
+      });
+
       it('tells the openings of a channel apart', async () => {
         const list = await channel('openings', X);
         assert.deepEqual(
