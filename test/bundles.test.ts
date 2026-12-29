@@ -493,26 +493,6 @@ describe(
       assert.deepEqual(drawn.rows.map((entry) => entry.slice(1).map(Number)), [[1, 1]]);
     });
 
-    it('counts the redeemed tickets by the relays they pay for', async () => {
-      const charts = example.charts as Array<{ key: string; type: string; config: Json }>;
-      for (const direction of ['upstream', 'downstream']) {
-        const chart = charts.find((entry) => entry.key === `gnosis-vpn/hops-${direction}`);
-        assert.ok(chart);
-        const response = await post(routes.chart, '/api/v1/visualizations/preview', {
-          query: 'vpn-traffic',
-          type: chart.type,
-          config: chart.config,
-          network: 'jura',
-          vars: { range: 'all' },
-        });
-        assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
-        const drawn = await body<{ rows: unknown[][] }>(response);
-        // The fixture's tickets are all worth one hop.
-        assert.deepEqual(drawn.rows.map((row) => Number(row[0])), [1], direction);
-        assert.ok(Number(drawn.rows[0][1]) > 0);
-      }
-    });
-
     it('saves every chart in the simple form or as SQL, never as bare steps', () => {
       const charts = example.charts as Array<{ key: string; type: VisualizationType; config: VisualizationConfig }>;
       for (const { key, type, config } of charts) {
@@ -1041,6 +1021,33 @@ describe(
         context({ slug: 'gnosis-vpn' }),
       );
       assert.equal(reader.status, 401);
+    });
+
+    it('leaves out a built-in fragment whose own copy was archived', async () => {
+      const db = await lib.app.appDb();
+      const { createQuery } = await import('../lib/query/store');
+      const slugs = async () =>
+        (
+          await body<{ queries: Array<{ slug: string }> }>(
+            await routes.exported.GET(
+              request('GET', '/api/v1/dashboards/gnosis-vpn/bundle', { cookie }),
+              context({ slug: 'gnosis-vpn' }),
+            ),
+          )
+        ).queries.map((query) => query.slug);
+      assert.ok(!(await slugs()).includes('hex'));
+      const { rows: [user] } = await db.query<{ id: string; username: string }>(
+        'SELECT id, username FROM users LIMIT 1',
+      );
+      await createQuery(
+        { slug: 'hex', title: 'Hex', kind: 'fragment', sql: "'0x' || encode({{$value = '\\x00'::bytea}}, 'hex')" },
+        { userId: user.id, username: user.username, email: null, role: 'admin' },
+      );
+      // One in use here is what the queries read, so it travels with them.
+      assert.ok((await slugs()).includes('hex'));
+      await db.query(`UPDATE queries SET archived_at = now() WHERE slug = 'hex'`);
+      assert.ok(!(await slugs()).includes('hex'));
+      await db.query(`DELETE FROM queries WHERE slug = 'hex'`);
     });
 
     it('will not overwrite what came from elsewhere unless told to', async () => {

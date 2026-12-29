@@ -2,6 +2,7 @@ import 'server-only';
 
 import { notFound } from '../api/errors';
 import { appDb } from '../db/app';
+import { builtinFragment } from '../query/builtin';
 import { getQuery } from '../query/store';
 import { getDashboard, type Dashboard } from '../viz/store';
 import {
@@ -98,6 +99,9 @@ export async function exportDashboard(slug: string): Promise<Bundle> {
     if (queries.has(name) || trail.has(name)) return;
     const query = await getQuery(name);
     if (!query?.current) return;
+    // An archived copy of a built-in is not what the queries here read: they
+    // read the built-in, which every Cairn has.
+    if (query.archivedAt && builtinFragment(name)) return;
     trail.add(name);
     for (const fragment of fragmentsNamed(query.current.sql))
       await visit(fragment, trail);
