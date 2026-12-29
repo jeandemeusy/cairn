@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 
+import { builtinFragment } from '../lib/query/builtin';
 import {
   adminUrl,
   context,
@@ -244,7 +245,14 @@ describe(
       const as = { bearer: secret };
       assert.deepEqual((await call('list_sources', {}, as)).value, [{ id: 'jura', label: 'Jura' }]);
       const queries = (await call('list_queries', {}, as)).value as unknown as Json[];
-      assert.deepEqual(queries.map((query) => query.slug).sort(), ['hush', 'open', 'tabled']);
+      assert.deepEqual(
+        queries
+          .map((query) => query.slug)
+          .filter((slug) => !builtinFragment(slug))
+          .sort(),
+        ['hush', 'open', 'tabled'],
+      );
+      assert.ok(queries.some((query) => query.slug === 'hex'));
       assert.equal((await call('list_queries', { search: 'hush' }, as)).value!.length, 1);
       assert.match((await call('get_query', { slug: 'hush' }, as)).value!.sql, /SELECT 1/);
       const result = (await call('get_query_result', { slug: 'open', network: 'jura', limit: 5 }, as)).value!;

@@ -12,7 +12,7 @@
       "title": "Gas market: recent blocks",
       "description": "Fee data of the latest 720 blocks (about an hour).",
       "kind": "query",
-      "sql": "-- The latest 720 stored blocks, about an hour of Gnosis, read through the\n-- primary key.\nSELECT\n  number AS block,\n  timestamp AS time,\n  base_fee_per_gas AS base_fee_wei,\n  priority_fee_p10 AS tip_p10_wei,\n  priority_fee_p25 AS tip_p25_wei,\n  priority_fee_p50 AS tip_p50_wei,\n  priority_fee_p75 AS tip_p75_wei,\n  priority_fee_p90 AS tip_p90_wei,\n  tx_count AS transactions,\n  gas_used,\n  gas_limit,\n  gas_used::numeric / NULLIF(gas_limit, 0) AS utilization,\n  '0x' || encode(hash, 'hex') AS hash\nFROM block_fee\nWHERE number > (SELECT max(number) FROM block_fee) - 720\nORDER BY number",
+      "sql": "-- The latest 720 stored blocks, about an hour of Gnosis, read through the\n-- primary key.\nSELECT\n  number AS block,\n  timestamp AS time,\n  base_fee_per_gas AS base_fee_wei,\n  priority_fee_p10 AS tip_p10_wei,\n  priority_fee_p25 AS tip_p25_wei,\n  priority_fee_p50 AS tip_p50_wei,\n  priority_fee_p75 AS tip_p75_wei,\n  priority_fee_p90 AS tip_p90_wei,\n  tx_count AS transactions,\n  gas_used,\n  gas_limit,\n  gas_used::numeric / NULLIF(gas_limit, 0) AS utilization,\n  {{> hex(hash)}} AS hash\nFROM block_fee\nWHERE number > (SELECT max(number) FROM block_fee) - 720\nORDER BY number",
       "parameters": [],
       "refreshSeconds": 300,
       "rowLimit": null,

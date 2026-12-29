@@ -80,7 +80,11 @@ describe(
       body: Json,
     ) => handler.POST(request('POST', url, { cookie, body }), undefined);
 
-    /** Rows a statement returns, in an order that does not matter. */
+    /**
+     * Rows a statement returns, in an order that does not matter. A sum of
+     * floats depends on the order its rows are read in, which a stored table
+     * does not keep, so fractions are compared to 12 significant digits.
+     */
     const rowsOf = async (sql: string, options: { inline?: boolean } = {}) => {
       if (options.inline) delete process.env.APP_FRAGMENTS_DATABASE_URL;
       try {
@@ -90,7 +94,15 @@ describe(
           [network()],
           1_000_000,
         );
-        return shown.rows.map((row) => JSON.stringify(row)).sort();
+        return shown.rows
+          .map((row) =>
+            JSON.stringify(row, (_key, value: unknown) =>
+              typeof value === 'number' && !Number.isInteger(value)
+                ? Number(value.toPrecision(12))
+                : value,
+            ),
+          )
+          .sort();
       } finally {
         process.env.APP_FRAGMENTS_DATABASE_URL = fragmentsUrl;
       }
@@ -388,7 +400,7 @@ describe(
         assert.equal(prepared.runOn.id, 'jura');
       });
 
-      it('returns exactly what the data source returns', async () => {
+      it('returns what the data source returns', async () => {
         for (const slug of DEPENDENTS) {
           const query = await lib.store.getQuery(slug);
           assert.deepEqual(

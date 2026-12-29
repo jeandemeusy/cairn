@@ -169,10 +169,13 @@ export function QueryList() {
                   title={query.kind === 'fragment' ? FRAGMENT_HINT : undefined}
                 >
                   {query.kind}
+                  {query.builtin && ', built in'}
                 </td>
                 <td>{every(query.refreshSeconds)}</td>
                 <td>{query.version ? `v${query.version}` : '—'}</td>
-                <td className="quiet-cell nowrap">{age(query.updatedAt)}</td>
+                <td className="quiet-cell nowrap">
+                  {query.builtin ? '—' : age(query.updatedAt)}
+                </td>
               </tr>
             ))}
           </tbody>

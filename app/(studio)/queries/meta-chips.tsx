@@ -189,7 +189,7 @@ export function MetaChips({
           {lastRun.durationMs !== null && ` in ${took(lastRun.durationMs)}`}
         </button>
       )}
-      {query?.current && (
+      {query?.current && !query.builtin && (
         <span
           className="chip quiet"
           title={`Saved ${when(query.current.createdAt)}`}
@@ -205,6 +205,14 @@ export function MetaChips({
         </Link>
       )}
       {query?.archivedAt && <span className="chip warn">Archived</span>}
+      {query?.builtin && (
+        <span
+          className="chip quiet"
+          title="Comes with Cairn. Fork it to make a copy you can change."
+        >
+          Built in
+        </span>
+      )}
     </div>
   );
 }

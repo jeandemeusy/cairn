@@ -16,8 +16,11 @@ type Context = { params: Promise<{ slug: string }> };
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
   const audience = await audienceFor(request);
-  await requireQuery(slug, audience);
-  return noStore(request, { versions: await listVersions(slug) });
+  const query = await requireQuery(slug, audience);
+  // A built-in has no history; an archived fragment of its name may have one.
+  return noStore(request, {
+    versions: query.builtin ? [] : await listVersions(slug),
+  });
 });
 
 /**

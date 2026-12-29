@@ -734,7 +734,9 @@ export function Workbench({
     );
   }
 
-  const readOnly = !editor || Boolean(query?.archivedAt);
+  // Archived, or built in: not to be changed here.
+  const locked = Boolean(query?.archivedAt || query?.builtin);
+  const readOnly = !editor || locked;
   const missing = undeclared(draft.sql, draft.parameters);
   const selected =
     versions.find((version) => version.version === selectedVersion) ?? null;
@@ -851,7 +853,7 @@ export function Workbench({
                 viewLabel={
                   openChart ? `the chart “${openChart.title}” open` : undefined
                 }
-                canEdit={editor && !query.archivedAt}
+                canEdit={!readOnly}
                 onVisibility={async (visibility) => {
                   const { query: updated } = await api<{
                     query: QueryRecord;
@@ -864,7 +866,7 @@ export function Workbench({
                 }}
               />
             )}
-            {editor && !query?.archivedAt && (
+            {!readOnly && (
               <>
                 {dirty && !creating && (
                   <span className="dirty-mark">
@@ -924,7 +926,7 @@ export function Workbench({
                 onFork={() => void fork()}
                 confirmArchive={confirmArchive}
                 onConfirmArchive={setConfirmArchive}
-                onArchive={() => void archive()}
+                onArchive={query?.builtin ? undefined : () => void archive()}
               />
             )}
           </div>
@@ -1207,7 +1209,7 @@ export function Workbench({
             )}
           </div>
         </section>
-        {editor && isFragment && slug && !query?.archivedAt && (
+        {!readOnly && isFragment && slug && (
           <FragmentTests
             slug={slug}
             sql={draft.sql}

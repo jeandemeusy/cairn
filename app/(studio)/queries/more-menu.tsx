@@ -20,7 +20,8 @@ export function MoreMenu({
   onFork: () => void;
   confirmArchive: boolean;
   onConfirmArchive: (confirm: boolean) => void;
-  onArchive: () => void;
+  /** Absent for what cannot be archived. */
+  onArchive?: () => void;
 }) {
   return (
     <div className="menu-anchor">
@@ -53,7 +54,7 @@ export function MoreMenu({
               Fork
             </button>
           </span>
-          {confirmArchive ? (
+          {!onArchive ? null : confirmArchive ? (
             <span className="inline-field">
               <span>Archive this query? Its history is kept.</span>
               <button

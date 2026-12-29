@@ -7,6 +7,12 @@ import { seesEverything, seesPrivate, type Audience } from '../auth/audience';
 import type { Principal } from '../auth/session';
 import { actorFor, recordAudit } from '../auth/audit';
 import { appDb, transaction } from '../db/app';
+import {
+  BUILTIN_FRAGMENTS,
+  builtinFragment,
+  builtinId,
+  type BuiltinFragment,
+} from './builtin';
 import { compile, fragmentArguments, type ResolveFragment } from './compile';
 import { isRelation } from './scan';
 import { parseDefinitions, type ParameterDefinition } from './params';
@@ -58,6 +64,8 @@ export type QueryRecord = {
   updatedAt: string;
   archivedAt: string | null;
   current: QueryVersion | null;
+  /** A fragment that comes with Cairn (builtin.ts): in no table, read only. */
+  builtin?: true;
 };
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -153,11 +161,54 @@ export async function getQuery(slug: string): Promise<QueryRecord | null> {
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
+/** A built-in fragment as the record a saved one has. */
+function builtinRecord(fragment: BuiltinFragment): QueryRecord {
+  const id = builtinId(fragment);
+  // It has no date of its own; readers show none.
+  const never = new Date(0).toISOString();
+  return {
+    id,
+    slug: fragment.slug,
+    title: fragment.title,
+    description: fragment.description,
+    kind: 'fragment',
+    visibility: 'private',
+    combine: 'concat',
+    networks: null,
+    refreshSeconds: null,
+    timeoutSeconds: null,
+    rowLimit: null,
+    forkedFrom: null,
+    createdBy: null,
+    createdAt: never,
+    updatedAt: never,
+    archivedAt: null,
+    current: {
+      id,
+      version: fragment.version,
+      sql: fragment.sql,
+      parameters: [],
+      note: '',
+      createdBy: null,
+      createdAt: never,
+    },
+    builtin: true,
+  };
+}
+
+/**
+ * A query to read, a built-in fragment when nothing live here has its name.
+ * What changes queries goes through `getQuery`, which knows the saved ones
+ * only, so a built-in is never written to.
+ */
 export async function requireQuery(
   slug: string,
   audience: Audience,
 ): Promise<QueryRecord> {
-  const query = await getQuery(slug);
+  const saved = await getQuery(slug);
+  const builtin = builtinFragment(slug);
+  const query =
+    builtin && (!saved || saved.archivedAt) ? builtinRecord(builtin) : saved;
   // A private query answers exactly as a missing one, so its slug is not
   // confirmed to anyone who cannot read it.
   if (!query || !canRead(query, audience)) throw notFound(`No query "${slug}"`);
@@ -187,11 +238,23 @@ export async function listQueries(options: {
     `${SELECT} ${where} ORDER BY q.updated_at DESC`,
     values,
   );
-  return rows.map(toRecord);
+  const saved = rows.map(toRecord);
+  if (options.kind === 'query' || !seesPrivate(options.audience)) return saved;
+  // A live one of the same name hides the built-in; an archived one is hidden.
+  const live = new Set(
+    saved.filter((query) => !query.archivedAt).map((query) => query.slug),
+  );
+  const builtins = BUILTIN_FRAGMENTS.filter(({ slug }) => !live.has(slug));
+  const shown = new Set(builtins.map(({ slug }) => slug));
+  return [
+    ...saved.filter((query) => !shown.has(query.slug)),
+    ...builtins.map(builtinRecord),
+  ];
 }
 
 /**
- * Loads fragments for the compiler: the current version of a live fragment.
+ * Loads fragments for the compiler: the current version of a live fragment, or
+ * the built-in of that name when there is none.
  * `fragmentResolver(client)` reads inside the caller's transaction.
  */
 export function fragmentResolver(client?: PoolClient): ResolveFragment {
@@ -209,13 +272,22 @@ export function fragmentResolver(client?: PoolClient): ResolveFragment {
       [slug],
     );
     const row = rows[0];
-    return row
+    if (row)
+      return {
+        slug,
+        versionId: row.version_id,
+        sql: row.sql,
+        parameters: row.parameters,
+        refreshSeconds: row.refresh_seconds,
+      };
+    const builtin = builtinFragment(slug);
+    return builtin
       ? {
           slug,
-          versionId: row.version_id,
-          sql: row.sql,
-          parameters: row.parameters,
-          refreshSeconds: row.refresh_seconds,
+          versionId: builtinId(builtin),
+          sql: builtin.sql,
+          parameters: [],
+          refreshSeconds: null,
         }
       : null;
   };
@@ -634,7 +706,7 @@ export async function forkQuery(
       note: `Forked from ${slug} v${source.current.version}`,
     },
     principal,
-    source.id,
+    source.builtin ? undefined : source.id,
   );
 }
 

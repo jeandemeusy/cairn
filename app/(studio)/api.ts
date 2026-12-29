@@ -158,6 +158,8 @@ export type QueryRecord = {
   updatedAt: string;
   archivedAt: string | null;
   current: QueryVersion | null;
+  /** A fragment that comes with Cairn: read only. */
+  builtin?: true;
 };
 
 export type QuerySummary = Omit<QueryRecord, 'current'> & {
