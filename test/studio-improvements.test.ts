@@ -25,6 +25,7 @@ describe(
       health: typeof import('../app/api/v1/runs/health/route');
       times: typeof import('../app/api/v1/runs/times/route');
       history: typeof import('../app/api/v1/runs/history/route');
+      failing: typeof import('../app/api/v1/runs/failing/route');
     };
     before(async () => {
       const databases = await createTestDatabases('cairn_improve');
@@ -48,6 +49,7 @@ describe(
         health: await import('../app/api/v1/runs/health/route'),
         times: await import('../app/api/v1/runs/times/route'),
         history: await import('../app/api/v1/runs/history/route'),
+        failing: await import('../app/api/v1/runs/failing/route'),
       };
       const login = await (
         await import('../app/api/v1/auth/login/route')
@@ -300,6 +302,77 @@ describe(
       await db.query(`DELETE FROM query_results WHERE query_version_id = (SELECT current_version_id FROM queries WHERE slug = 'run-history')`);
       const preserved = await db.query<{ count: string }>(`SELECT count(*)::text AS count FROM query_run_history h JOIN query_versions v ON v.id = h.query_version_id JOIN queries q ON q.id = v.query_id WHERE q.slug = 'run-history'`);
       assert.equal(preserved.rows[0].count, '2');
+    });
+
+    it('lists what failed twice in a row, to editors only', async () => {
+      const get = (headers: { cookie?: string }) =>
+        routes.failing.GET(
+          request('GET', '/api/v1/runs/failing', headers),
+          undefined,
+        );
+      assert.equal((await get({})).status, 401);
+      const failing = async () => {
+        const response = await get({ cookie });
+        assert.equal(response.status, 200, await response.clone().text());
+        return ((await response.json()) as { failing: unknown[] }).failing;
+      };
+      const created = await routes.queries.POST(
+        request('POST', '/api/v1/queries', {
+          cookie,
+          body: {
+            slug: 'keeps-failing',
+            title: 'Keeps failing',
+            sql: 'SELECT 1 AS n',
+            refreshSeconds: 3600,
+          },
+        }),
+        undefined,
+      );
+      assert.equal(created.status, 201, await created.clone().text());
+      const db = await app.appDb();
+      // Each attempt moves the stored result, which records it in the history.
+      const attempt = async (
+        status: 'running' | 'succeeded' | 'failed',
+        minutesAgo: number,
+        trigger = 'schedule',
+      ) => {
+        await db.query(
+          `INSERT INTO query_results
+             (query_version_id, network, parameters_hash, attempt_status,
+              attempt_started_at, attempt_trigger, attempt_error)
+           SELECT current_version_id, 'jura', 'default', $1,
+                  now() - make_interval(mins => $2), $3,
+                  CASE WHEN $1 = 'failed' THEN 'no table ' || $2 END
+           FROM queries WHERE slug = 'keeps-failing'
+           ON CONFLICT (query_version_id, network, parameters_hash) DO UPDATE
+             SET attempt_status = EXCLUDED.attempt_status,
+                 attempt_started_at = EXCLUDED.attempt_started_at,
+                 attempt_trigger = EXCLUDED.attempt_trigger,
+                 attempt_error = EXCLUDED.attempt_error`,
+          [status, minutesAgo, trigger],
+        );
+      };
+      await attempt('succeeded', 60);
+      await attempt('failed', 50);
+      assert.deepEqual(await failing(), [], 'one failure can be a restart');
+      await attempt('failed', 40);
+      const listed = [
+        {
+          slug: 'keeps-failing',
+          title: 'Keeps failing',
+          kind: 'query',
+          network: 'jura',
+          error: 'no table 40',
+        },
+      ];
+      assert.deepEqual(await failing(), listed);
+      await attempt('running', 30);
+      assert.deepEqual(await failing(), listed, 'still so while it is retried');
+      await attempt('succeeded', 30);
+      assert.deepEqual(await failing(), []);
+      await attempt('failed', 20, 'editor');
+      await attempt('failed', 10, 'editor');
+      assert.deepEqual(await failing(), [], 'no scheduled run failed');
     });
   },
 );

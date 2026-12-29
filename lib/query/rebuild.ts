@@ -54,6 +54,45 @@ function refreshMode(row: {
     : 'full';
 }
 
+/**
+ * The rows on a source their query or fragment still runs on. A result left on
+ * one it no longer does (its dashboards stopped offering it, or an editor
+ * limited it) is not part of what is stored.
+ */
+export async function offeredHere<
+  Row extends {
+    slug: string;
+    kind: 'query' | 'fragment';
+    network: string;
+    networks: string[] | null;
+  },
+>(rows: Row[]): Promise<Row[]> {
+  const configured = configuredSources().map((entry) => entry.id);
+  const offered = new Map<string, string[]>();
+  const readOn = rows.some((row) => row.kind === 'fragment')
+    ? await fragmentSources()
+    : new Map<string, string[]>();
+  const kept: Row[] = [];
+  for (const row of rows) {
+    if (row.kind === 'fragment' && !storedOn(readOn, row.slug, row.network))
+      continue;
+    if (row.kind === 'query') {
+      let sources = offered.get(row.slug);
+      if (!sources) {
+        sources = sourcesOffered(
+          await dashboardsShowing(row.slug, 'editor'),
+          configured,
+          row.networks,
+        );
+        offered.set(row.slug, sources);
+      }
+      if (!sources.includes(row.network)) continue;
+    }
+    kept.push(row);
+  }
+  return kept;
+}
+
 /** Every stored result of a scheduled query or fragment's current version. */
 export async function listStored(): Promise<StoredEntry[]> {
   const db = await appDb();
@@ -80,32 +119,7 @@ export async function listStored(): Promise<StoredEntry[]> {
      WHERE q.refresh_seconds IS NOT NULL AND q.archived_at IS NULL
      ORDER BY q.kind DESC, q.slug, r.network`,
   );
-  // A result left on a source the query no longer runs on (its dashboards
-  // stopped offering it, or an editor limited it) is not part of what is stored.
-  const configured = configuredSources().map((entry) => entry.id);
-  const offered = new Map<string, string[]>();
-  const readOn = rows.some((row) => row.kind === 'fragment')
-    ? await fragmentSources()
-    : new Map<string, string[]>();
-  const kept: typeof rows = [];
-  for (const row of rows) {
-    if (row.kind === 'fragment' && !storedOn(readOn, row.slug, row.network))
-      continue;
-    if (row.kind === 'query') {
-      let sources = offered.get(row.slug);
-      if (!sources) {
-        sources = sourcesOffered(
-          await dashboardsShowing(row.slug, 'editor'),
-          configured,
-          row.networks,
-        );
-        offered.set(row.slug, sources);
-      }
-      if (!sources.includes(row.network)) continue;
-    }
-    kept.push(row);
-  }
-  return kept.map((row) => ({
+  return (await offeredHere(rows)).map((row) => ({
     id: row.id,
     slug: row.slug,
     title: row.title,

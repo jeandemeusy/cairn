@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../../api';
+import { useFailing } from '../../failing';
 import { RunTimes } from './run-times';
 
 type Source = {
@@ -99,6 +100,10 @@ function CauseGroup({ cause, open }: { cause: Cause; open: boolean }) {
 export function QueryHealth({ enabled }: { enabled: boolean }) {
   const [data, setData] = useState<{ health: Health[] } | null>(null);
   const [error, setError] = useState('');
+  // The groups below are queries only; a fragment that fails is nowhere in them.
+  const fragments = useFailing(enabled).filter(
+    (entry) => entry.kind === 'fragment',
+  );
   useEffect(() => {
     if (!enabled) return;
     let live = true;
@@ -146,6 +151,15 @@ export function QueryHealth({ enabled }: { enabled: boolean }) {
         Status of default parameter values on each configured data source. Other
         parameter combinations can have different results.
       </p>
+      {fragments.length > 0 && (
+        <div className="studio-error">
+          Stored fragments that keep failing:{' '}
+          {fragments
+            .map((entry) => `${entry.title} on ${entry.network}`)
+            .join(', ')}
+          . The errors are under <Link href="/settings/runs/stored">Stored data</Link>.
+        </div>
+      )}
       {error && <p className="studio-error">{error}</p>}
       {!data && !error && <p className="studio-muted">Checking results…</p>}
       {data &&
