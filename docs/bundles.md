@@ -56,15 +56,16 @@ hour. It reads the `block_fee` table that blokli-light fills when its fee
 collector is enabled (`[fees]`), one row per block, so it needs a data source
 whose blokli-light runs with it, `gnosis` by default.
 
-[`hopr-nodes.json`](../examples/bundles/hopr-nodes.json) follows one HOPR node
-or one payment channel on chain. The node dashboard takes a node's address and
+[`hopr-nodes.json`](../examples/bundles/hopr-nodes.json) follows the HOPR
+network, one node or one payment channel on chain. The node dashboard takes a node's address and
 shows its open channels, those opened and closed, churn, lifespans, the wxHOPR
 in them, redemptions, its key binding and announcements, and its Safe: the
 wxHOPR in it, what moved, and the nodes that share it. The channel
 dashboard takes a channel id and shows its balance over time and every opening,
-funding, redemption and closing. Each links to the other. The node dashboard
-ends with every node that started closing a channel again while it was already
-closing, which only puts the closing off. It reads the same
+funding, redemption and closing. Each links to the other. The network
+dashboard covers every channel and node: how many are open, the wxHOPR in them,
+a table of the nodes, and those that started closing a channel again while it was
+already closing, which only puts the closing off. It reads the same
 Blokli `log` and blokli-light `block` tables as the Gnosis VPN bundle, from
 `piz-palu-prod` by default, and shares no query with it, so either can be
 imported or removed alone.

@@ -3,7 +3,7 @@
   "version": 1,
   "name": "hopr-nodes",
   "title": "HOPR nodes and channels",
-  "description": "One HOPR node or one payment channel on chain: openings, funding, redemptions, closings, churn and lifespans, read from the Channels contract’s events.",
+  "description": "The HOPR network, one node or one payment channel on chain: openings, funding, redemptions, closings, churn and lifespans, read from the Channels contract’s events.",
   "exportedAt": "2026-12-29T12:00:00.000Z",
   "lists": [],
   "queries": [
@@ -705,51 +705,6 @@
       }
     },
     {
-      "key": "hopr-node/repeated-closings",
-      "query": "hopr-repeated-closings",
-      "title": "Nodes that repeat closings",
-      "description": "",
-      "type": "table",
-      "config": {
-        "sql": "SELECT\n  node,\n  COALESCE(SUM(repeats) FILTER (\n    WHERE time >= date_trunc({{range.unit}}, {{range.start}}) AND time < {{range.end}}\n  ), 0) AS in_window,\n  SUM(repeats) AS repeats,\n  COUNT(DISTINCT channel) AS channels,\n  COUNT(DISTINCT channel) FILTER (WHERE pending) AS pending,\n  MAX(last_at) AS last_at\nFROM {{result}}\nGROUP BY node\nORDER BY in_window DESC, repeats DESC, node\nLIMIT 500",
-        "steps": [],
-        "options": {
-          "columns": [
-            "node",
-            "in_window",
-            "repeats",
-            "channels",
-            "pending",
-            "last_at"
-          ],
-          "labels": {
-            "in_window": "in the window",
-            "repeats": "all time",
-            "channels": "channels",
-            "pending": "still closing",
-            "last_at": "last"
-          },
-          "formats": {
-            "in_window": "number",
-            "repeats": "number",
-            "channels": "number",
-            "pending": "number",
-            "last_at": "date"
-          },
-          "pageSize": 50,
-          "tableColumns": {
-            "node": {
-              "link": "/dashboards/hopr-node?node={{node}}",
-              "text": true,
-              "condensed": true,
-              "monospace": true
-            }
-          }
-        },
-        "encoding": {}
-      }
-    },
-    {
       "key": "hopr-node/safe-balance",
       "query": "hopr-safes",
       "title": "wxHOPR in the Safe",
@@ -1219,9 +1174,584 @@
         },
         "encoding": {}
       }
+    },
+    {
+      "key": "hopr-network/channels-open",
+      "query": "hopr-channels",
+      "title": "Open channels",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT COUNT(*) FILTER (WHERE status = 'open') AS channels, COUNT(*) AS ever\nFROM {{result}}",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "caption": "opened so far",
+          "formats": {
+            "ever": "number"
+          }
+        },
+        "encoding": {
+          "y": [
+            "channels"
+          ],
+          "note": "ever"
+        }
+      }
+    },
+    {
+      "key": "hopr-network/closing",
+      "query": "hopr-channels",
+      "title": "Channels still closing",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT COUNT(*) AS closing, COALESCE(SUM(balance), 0) AS balance\nFROM {{result}}\nWHERE status = 'closing'",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "caption": "wxHOPR left in them",
+          "formats": {
+            "balance": "decimal"
+          }
+        },
+        "encoding": {
+          "y": [
+            "closing"
+          ],
+          "note": "balance"
+        }
+      }
+    },
+    {
+      "key": "hopr-network/nodes-connected",
+      "query": "hopr-channels",
+      "title": "Nodes with an open channel",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT COUNT(DISTINCT node) FILTER (WHERE status = 'open') AS nodes, COUNT(DISTINCT node) AS ever\nFROM {{result}}\nCROSS JOIN LATERAL (VALUES (source), (destination)) AS ends (node)",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "caption": "ever had a channel",
+          "formats": {
+            "ever": "number"
+          }
+        },
+        "encoding": {
+          "y": [
+            "nodes"
+          ],
+          "note": "ever"
+        }
+      }
+    },
+    {
+      "key": "hopr-network/held",
+      "query": "hopr-channels",
+      "title": "wxHOPR in channels",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "SELECT COALESCE(SUM(balance), 0) AS held, AVG(balance) FILTER (WHERE status = 'open') AS average\nFROM {{result}}",
+        "steps": [],
+        "options": {
+          "format": "decimal",
+          "caption": "per open channel, on average",
+          "formats": {
+            "average": "decimal"
+          }
+        },
+        "encoding": {
+          "y": [
+            "held"
+          ],
+          "note": "average"
+        }
+      }
+    },
+    {
+      "key": "hopr-network/open-over-time",
+      "query": "hopr-node-history",
+      "title": "Open channels",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "-- The line is the running total of the bars, from what was open before the\n-- window. For that, a channel counts as closed once it stops being open, which\n-- is when its closing starts, or at its next opening if the log lacks one.\nWITH mine AS (\n  -- Every channel is in the history of both its ends: read it from its source's.\n  SELECT * FROM {{result}} WHERE direction = 'outgoing'\n),\nbounds AS (\n  SELECT\n    CASE WHEN isfinite({{range.start}}) THEN {{range.start}} ELSE earliest END AS first,\n    {{range.end}} AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest < {{range.end}}\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.opened) FILTER (WHERE m.time >= p.period) AS opened,\n  SUM(m.open_change - m.opened) FILTER (WHERE m.time >= p.period) AS closed,\n  COALESCE(SUM(m.open_change), 0) AS open\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "order": [
+            "opened",
+            "closed",
+            "open"
+          ],
+          "stacked": true,
+          "alignZero": true,
+          "rightAxis": {
+            "title": "open"
+          },
+          "step": true,
+          "format": "number",
+          "xAxis": {
+            "linear": true
+          },
+          "legend": true,
+          "legendPosition": "below",
+          "formats": {
+            "period": "date"
+          },
+          "series": {
+            "opened": {
+              "color": "#5294ff"
+            },
+            "closed": {
+              "color": "#ff4d50"
+            },
+            "open": {
+              "color": "#80838a",
+              "mark": "line",
+              "axis": "right"
+            }
+          }
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "opened",
+            "closed",
+            "open"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-network/funds",
+      "query": "hopr-node-history",
+      "title": "wxHOPR through channels",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "WITH mine AS (\n  -- Every channel is in the history of both its ends: read it from its source's.\n  SELECT * FROM {{result}} WHERE direction = 'outgoing'\n),\nbounds AS (\n  SELECT\n    CASE WHEN isfinite({{range.start}}) THEN {{range.start}} ELSE earliest END AS first,\n    {{range.end}} AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest < {{range.end}}\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.funded_amount) AS funded,\n  -SUM(m.redeemed_amount) AS redeemed,\n  -SUM(m.returned_amount) AS returned\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time >= p.period AND m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "order": [
+            "funded",
+            "redeemed",
+            "returned"
+          ],
+          "xAxis": {
+            "linear": true
+          },
+          "legend": true,
+          "legendPosition": "below",
+          "series": {
+            "funded": {
+              "color": "#5294ff"
+            },
+            "redeemed": {
+              "color": "#ff4d50"
+            },
+            "returned": {
+              "color": "#80838a"
+            }
+          },
+          "formats": {
+            "period": "date"
+          },
+          "stacked": true,
+          "format": "decimal"
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "funded",
+            "redeemed",
+            "returned"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-network/nodes",
+      "query": "hopr-channels",
+      "title": "Nodes",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "SELECT\n  ends.node,\n  COUNT(*) FILTER (WHERE ends.direction = 'outgoing' AND c.status = 'open') AS outgoing,\n  COUNT(*) FILTER (WHERE ends.direction = 'incoming' AND c.status = 'open') AS incoming,\n  COALESCE(SUM(c.balance) FILTER (WHERE ends.direction = 'outgoing'), 0) AS held,\n  COALESCE(SUM(c.redeemed) FILTER (WHERE ends.direction = 'incoming'), 0) AS redeemed,\n  MAX(c.last_operation_at) AS last_at\nFROM {{result}} AS c\nCROSS JOIN LATERAL (VALUES (c.source, 'outgoing'), (c.destination, 'incoming')) AS ends (node, direction)\nGROUP BY ends.node\nORDER BY COUNT(*) FILTER (WHERE c.status = 'open') DESC, ends.node\nLIMIT 1000",
+        "steps": [],
+        "options": {
+          "columns": [
+            "node",
+            "outgoing",
+            "incoming",
+            "held",
+            "redeemed",
+            "last_at"
+          ],
+          "labels": {
+            "outgoing": "open out",
+            "incoming": "open in",
+            "held": "wxHOPR in its channels",
+            "redeemed": "wxHOPR redeemed",
+            "last_at": "last operation"
+          },
+          "formats": {
+            "outgoing": "number",
+            "incoming": "number",
+            "held": "decimal",
+            "redeemed": "decimal",
+            "last_at": "date"
+          },
+          "pageSize": 50,
+          "tableColumns": {
+            "node": {
+              "link": "/dashboards/hopr-node?node={{node}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
+      "key": "hopr-network/lifespans",
+      "query": "hopr-node-history",
+      "title": "How long closed channels lasted",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "WITH mine AS (\n  -- Every channel is in the history of both its ends: read it from its source's.\n  SELECT * FROM {{result}} WHERE direction = 'outgoing'\n),\nbounds AS (\n  SELECT\n    CASE WHEN isfinite({{range.start}}) THEN {{range.start}} ELSE earliest END AS first,\n    {{range.end}} AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest < {{range.end}}\n)\nSELECT bucket.label AS lasted, COALESCE(SUM(bucket.channels), 0) AS channels\nFROM mine\nCROSS JOIN bounds\nCROSS JOIN LATERAL (VALUES\n  (1, '<1 d', under_1d), (2, '1–7 d', under_7d), (3, '7–30 d', under_30d),\n  (4, '30–90 d', under_90d), (5, '>90 d', over_90d)\n) AS bucket (position, label, channels)\nWHERE time >= date_trunc({{range.unit}}, first) AND time < last\nGROUP BY bucket.position, bucket.label\nORDER BY bucket.position",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "legend": false,
+          "dataLabels": true,
+          "series": {
+            "channels": {
+              "color": "#5294ff"
+            }
+          }
+        },
+        "encoding": {
+          "x": "lasted",
+          "y": [
+            "channels"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-network/repeats-over-time",
+      "query": "hopr-repeated-closings",
+      "title": "Closings started again",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "WITH bounds AS (\n  SELECT\n    CASE WHEN isfinite({{range.start}}) THEN {{range.start}} ELSE earliest END AS first,\n    {{range.end}} AS last\n  FROM (SELECT MIN(time) AS earliest FROM {{result}}) AS start\n  WHERE earliest < {{range.end}}\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period, COALESCE(SUM(r.repeats), 0) AS repeats, COUNT(DISTINCT r.node) AS nodes\nFROM periods AS p\nLEFT JOIN {{result}} AS r ON r.time >= p.period AND r.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "order": [
+            "repeats",
+            "nodes"
+          ],
+          "stacked": true,
+          "alignZero": true,
+          "rightAxis": {
+            "title": "nodes"
+          },
+          "step": true,
+          "format": "number",
+          "xAxis": {
+            "linear": true
+          },
+          "legend": true,
+          "legendPosition": "below",
+          "formats": {
+            "period": "date"
+          },
+          "series": {
+            "repeats": {
+              "color": "#ff4d50"
+            },
+            "nodes": {
+              "color": "#80838a",
+              "mark": "line",
+              "axis": "right"
+            }
+          }
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "repeats",
+            "nodes"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-network/repeated-closings",
+      "query": "hopr-repeated-closings",
+      "title": "Nodes that repeat closings",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "SELECT\n  node,\n  COALESCE(SUM(repeats) FILTER (\n    WHERE time >= date_trunc({{range.unit}}, {{range.start}}) AND time < {{range.end}}\n  ), 0) AS in_window,\n  SUM(repeats) AS repeats,\n  COUNT(DISTINCT channel) AS channels,\n  COUNT(DISTINCT channel) FILTER (WHERE pending) AS pending,\n  MAX(last_at) AS last_at\nFROM {{result}}\nGROUP BY node\nORDER BY in_window DESC, repeats DESC, node\nLIMIT 500",
+        "steps": [],
+        "options": {
+          "columns": [
+            "node",
+            "in_window",
+            "repeats",
+            "channels",
+            "pending",
+            "last_at"
+          ],
+          "labels": {
+            "in_window": "in the window",
+            "repeats": "all time",
+            "channels": "channels",
+            "pending": "still closing",
+            "last_at": "last"
+          },
+          "formats": {
+            "in_window": "number",
+            "repeats": "number",
+            "channels": "number",
+            "pending": "number",
+            "last_at": "date"
+          },
+          "pageSize": 50,
+          "tableColumns": {
+            "node": {
+              "link": "/dashboards/hopr-node?node={{node}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
     }
   ],
   "dashboards": [
+    {
+      "slug": "hopr-network",
+      "title": "HOPR network",
+      "description": "All HOPR payment channels on chain: how many are open, what they hold, who runs them, and how they are closed.",
+      "visibility": "public",
+      "variables": [
+        {
+          "name": "network",
+          "type": "network",
+          "label": "Network",
+          "hidden": true,
+          "default": "piz-palu-prod",
+          "networks": [
+            "piz-palu-prod"
+          ],
+          "showLabel": false
+        },
+        {
+          "name": "range",
+          "type": "range",
+          "label": "Window",
+          "labels": {
+            "1d": "1 day",
+            "7d": "7 days",
+            "30d": "30 days",
+            "all": "All time"
+          },
+          "default": "30d",
+          "options": [
+            "1d",
+            "7d",
+            "30d",
+            "all"
+          ],
+          "showLabel": false
+        }
+      ],
+      "widgets": [
+        {
+          "kind": "visualization",
+          "chart": "hopr-network/channels-open",
+          "width": 3,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-network/nodes-connected",
+          "width": 3,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 3
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-network/held",
+          "width": 3,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 6
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-network/closing",
+          "width": 3,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 0,
+              "rows": 2,
+              "unit": "cells",
+              "column": 9
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-network/open-over-time",
+          "width": 7,
+          "height": 240,
+          "options": {
+            "note": "Bars: channels opened, and closed (counted when closing starts). Line, right axis: how many are open at the end of each period.",
+            "layout": {
+              "row": 2,
+              "rows": 4,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-network/funds",
+          "width": 5,
+          "height": 240,
+          "options": {
+            "note": "wxHOPR put in by the sources, taken out with tickets, and given back by closing. Tickets paid into another channel are not counted as funding.",
+            "layout": {
+              "row": 2,
+              "rows": 4,
+              "unit": "cells",
+              "column": 7
+            }
+          }
+        },
+        {
+          "kind": "text",
+          "text": "Nodes",
+          "width": 12,
+          "height": 80,
+          "options": {
+            "layout": {
+              "row": 6,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-network/nodes",
+          "width": 12,
+          "height": 360,
+          "options": {
+            "note": "Whatever the window, most open channels first, up to 1,000. Pick a node to open its dashboard.",
+            "layout": {
+              "row": 7,
+              "rows": 6,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "text",
+          "text": "Closings",
+          "width": 12,
+          "height": 80,
+          "options": {
+            "layout": {
+              "row": 13,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-network/lifespans",
+          "width": 4,
+          "height": 240,
+          "options": {
+            "note": "Channels closed in the window, by the days from opening to closing.",
+            "layout": {
+              "row": 14,
+              "rows": 4,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-network/repeats-over-time",
+          "width": 8,
+          "height": 240,
+          "options": {
+            "note": "Bars: closings started on a channel that was already closing, which starts its notice period over. Line, right axis: how many nodes did so.",
+            "layout": {
+              "row": 14,
+              "rows": 4,
+              "unit": "cells",
+              "column": 4
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-network/repeated-closings",
+          "width": 12,
+          "height": 300,
+          "options": {
+            "note": "Counts by node. Still closing: channels whose last event is such a repeat. Updated every 6 hours.",
+            "layout": {
+              "row": 18,
+              "rows": 5,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        }
+      ]
+    },
     {
       "slug": "hopr-node",
       "title": "HOPR node",
@@ -1616,34 +2146,6 @@
               "column": 0
             },
             "requires": "node"
-          }
-        },
-        {
-          "kind": "text",
-          "text": "All nodes",
-          "width": 12,
-          "height": 80,
-          "options": {
-            "layout": {
-              "row": 32,
-              "unit": "cells",
-              "column": 0
-            }
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "hopr-node/repeated-closings",
-          "width": 12,
-          "height": 300,
-          "options": {
-            "note": "Every node, not only the one above. A closing started again on a channel that is already closing starts its notice period over. Updated every 6 hours.",
-            "layout": {
-              "row": 33,
-              "rows": 5,
-              "unit": "cells",
-              "column": 0
-            }
           }
         }
       ]

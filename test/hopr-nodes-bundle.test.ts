@@ -243,6 +243,8 @@ describe('hopr nodes bundle', () => {
       };
       const node = (key: string, address: string, range = 'all') =>
         chart(`hopr-node/${key}`, { node: `0x${address}`, range });
+      const network = (key: string, range = 'all') =>
+        chart(`hopr-network/${key}`, { range });
       const channel = (key: string, id: string, range = 'all') =>
         chart(`hopr-channel/${key}`, { channel: `0x${id}`, range });
 
@@ -399,7 +401,7 @@ describe('hopr nodes bundle', () => {
 
       it('lists the nodes that start a closing again', async () => {
         const list = async (range: string) =>
-          (await node('repeated-closings', B, range)).map((row) => [
+          (await network('repeated-closings', range)).map((row) => [
             row.node,
             Number(row.in_window),
             Number(row.repeats),
@@ -416,6 +418,51 @@ describe('hopr nodes bundle', () => {
           [`0x${D}`, 2, 2, 1, 1],
           [`0x${A}`, 0, 2, 1, 0],
         ]);
+      });
+
+      it('counts every channel of the network once', async () => {
+        const one = async (key: string) =>
+          Object.fromEntries(
+            Object.entries((await network(key))[0]).map(([name, value]) => [
+              name,
+              Number(value),
+            ]),
+          );
+        // X 2.5, Y 8.5, W 1 and D's busy one 800 are open; D's other is closing.
+        assert.deepEqual(await one('channels-open'), { channels: 4, ever: 6 });
+        assert.deepEqual(await one('closing'), { closing: 1, balance: 1 });
+        assert.deepEqual(await one('nodes-connected'), { nodes: 5, ever: 5 });
+        assert.equal((await one('held')).held, 813);
+        for (const range of ['7d', '30d', 'all'])
+          assert.equal(
+            Number((await network('open-over-time', range)).at(-1)!.open),
+            4,
+            range,
+          );
+        const sum = (list: Row[], column: string) =>
+          list.reduce((total, row) => total + Number(row[column] ?? 0), 0);
+        const funds = await network('funds');
+        // Opened and funded: X 19, Y 5, Z 1, W 1 (opened again with what it
+        // held), D 2,001. Closed: X 13, Z 1.
+        assert.deepEqual(
+          ['funded', 'redeemed', 'returned'].map((name) => sum(funds, name)),
+          [2027, -1203.5, -14],
+        );
+        assert.equal(sum(await network('lifespans'), 'channels'), 2);
+        const repeats = await network('repeats-over-time');
+        assert.equal(sum(repeats, 'repeats'), 4);
+        const nodes = await network('nodes');
+        assert.deepEqual(
+          nodes
+            .filter((row) => row.node === `0x${B}`)
+            .map((row) =>
+              ['outgoing', 'incoming', 'held', 'redeemed'].map((name) =>
+                Number(row[name]),
+              ),
+            ),
+          [[1, 1, 8.5, 3.5]],
+        );
+        assert.equal(nodes.length, 5);
       });
 
       it('tells the openings of a channel apart', async () => {
@@ -640,7 +687,13 @@ describe('hopr nodes bundle', () => {
       it('draws every chart, also for an address the chain never saw', async () => {
         for (const { key, config } of raw.charts) {
           const [dashboard, name] = key.split('/');
-          const run = dashboard === 'hopr-node' ? node : channel;
+          const run =
+            dashboard === 'hopr-network'
+              ? (chart: string, _: string, range?: string) =>
+                  network(chart, range)
+              : dashboard === 'hopr-node'
+                ? node
+                : channel;
           const known = dashboard === 'hopr-node' ? B : X;
           for (const range of ['7d', '90d', 'all', '2026-01-31..']) {
             const got = await run(name, known, range);
