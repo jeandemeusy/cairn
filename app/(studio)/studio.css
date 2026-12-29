@@ -6185,6 +6185,9 @@ a.settings-card {
 /* Lineage: one item, what it reads on its left, what reads it on its right. */
 .lineage-page {
   max-width: none;
+
+  /* Its columns follow the room there is, whatever the sidebar takes. */
+  container: lineage / inline-size;
 }
 
 .lineage-filter {
@@ -6223,7 +6226,7 @@ a.settings-card {
 }
 
 .lineage-flow {
-  --lineage-gap: 56px;
+  --lineage-gap: 40px;
   --lineage-line: var(--line-strong);
 
   /* The middle of a row's first line, where the links between columns run. */
@@ -6261,7 +6264,7 @@ a.settings-card {
 }
 
 .lineage-far {
-  flex: 0 1 180px;
+  flex: 0 0 150px;
   min-width: 0;
 }
 
@@ -6284,8 +6287,8 @@ a.settings-card {
 
 /* Each row has a stub to a line shared by its column, and the item one too. */
 .lineage-side > ul > li::after,
-.lineage-item.has-inputs > div::before,
-.lineage-item.has-users > div::after {
+.lineage-item.has-inputs > .lineage-card::before,
+.lineage-item.has-users > .lineage-card::after {
   position: absolute;
   top: var(--lineage-mid);
   width: calc(var(--lineage-gap) / 2);
@@ -6317,12 +6320,12 @@ a.settings-card {
   right: calc(100% + var(--lineage-gap) / 2);
 }
 
-.lineage-item.has-inputs > div::before {
+.lineage-item.has-inputs > .lineage-card::before {
   top: calc(var(--lineage-mid) - 1px);
   right: 100%;
 }
 
-.lineage-item.has-users > div::after {
+.lineage-item.has-users > .lineage-card::after {
   top: calc(var(--lineage-mid) - 1px);
   left: 100%;
 }
@@ -6352,6 +6355,7 @@ a.settings-card {
 .lineage-card {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   justify-items: start;
   padding: 9px 16px 16px;
@@ -6551,12 +6555,33 @@ a.settings-card {
   box-shadow: var(--shadow-sm);
 }
 
-/* Too narrow for columns: one above the other, in the same order. */
-@media (width <= 1100px) {
+/* No room for five columns: the ends go above and below the other three. */
+@container lineage (width < 1080px) {
+  .lineage-flow {
+    flex-wrap: wrap;
+    row-gap: 28px;
+  }
+
+  .lineage-far {
+    flex: 0 0 100%;
+  }
+
+  .lineage-far > ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .lineage-far > ul::after {
+    display: none;
+  }
+}
+
+/* Nor for three: one above the other, in the same order. */
+@container lineage (width < 660px) {
   .lineage-flow {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
-    gap: 24px;
   }
 
   .lineage-side,
@@ -6566,11 +6591,15 @@ a.settings-card {
     max-width: none;
   }
 
-  .lineage-flow :is(li, ul, div)::before,
-  .lineage-flow :is(li, ul, div)::after {
+  .lineage-side > ul > li:not(:last-child)::before,
+  .lineage-side > ul > li::after,
+  .lineage-item.has-inputs > .lineage-card::before,
+  .lineage-item.has-users > .lineage-card::after {
     display: none;
   }
+}
 
+@container lineage (width < 760px) {
   .lineage-overview {
     grid-template-columns: minmax(0, 1fr);
   }
