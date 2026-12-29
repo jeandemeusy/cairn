@@ -39,6 +39,8 @@ export type LineageNode = {
   detail: string;
   description: string;
   href: string;
+  /** A fragment that comes with Cairn: a helper, not a source of figures. */
+  builtin?: true;
 };
 
 export type LineageEdge = { from: string; to: string };
@@ -112,6 +114,7 @@ export async function lineage(audience: Audience): Promise<Lineage> {
       detail: query.slug,
       description: query.description,
       href: `/queries/${query.slug}`,
+      ...(query.builtin ? { builtin: true as const } : {}),
     });
     if (!query.current) continue;
     const code = codeOf(query.current.sql);
@@ -172,6 +175,13 @@ export async function lineage(audience: Audience): Promise<Lineage> {
       description: dashboard.description,
       href: `/dashboards/${dashboard.slug}`,
     });
+    // A filter's choices come from a query too, with no chart in between.
+    for (const slug of new Set(
+      dashboard.variables.map((variable) => variable.source?.query),
+    )) {
+      if (slug && seen.has(`query:${slug}`))
+        edge(`query:${slug}`, `dashboard:${dashboard.slug}`);
+    }
   }
   for (const row of rows) {
     if (!chartIds.has(row.visualization) || !seen.has(`dashboard:${row.slug}`))

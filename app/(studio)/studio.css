@@ -6172,7 +6172,7 @@ a.settings-card {
   border-color: var(--ink);
 }
 
-/* Lineage: a column per kind, with the "reads" lines drawn behind. */
+/* Lineage: one item, what it reads on its left, what reads it on its right. */
 .lineage-page {
   max-width: none;
 }
@@ -6195,168 +6195,212 @@ a.settings-card {
   padding-left: 32px;
 }
 
-.lineage-focus {
-  position: sticky;
-  top: 12px;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding: 10px 12px 10px 16px;
-  border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--tile-radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-pop);
+.lineage-back {
+  margin: 0 0 20px;
   font-size: 13px;
 }
 
-.lineage-focus code {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.lineage-kind {
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-alt);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.lineage-canvas {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(var(--lineage-columns, 5), minmax(0, 1fr));
-  gap: 0 48px;
-  align-items: start;
-}
-
-.lineage-edges {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.lineage-edges path {
-  fill: none;
-  stroke: var(--line-strong);
-  stroke-width: 1.2;
-  opacity: 0.7;
-  transition:
-    opacity 120ms ease,
-    stroke 120ms ease;
-}
-
-.lineage-canvas.has-focus .lineage-edges path.lit {
-  stroke: var(--ink);
-  stroke-width: 1.6;
-  opacity: 0.9;
-}
-
-.lineage-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 20px;
-  margin-bottom: 18px;
-  font-size: 13px;
-}
-
-.lineage-kinds {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.lineage-kinds button {
+.lineage-back a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
-  padding: 0 11px;
-  border: var(--control-border) solid var(--line);
-  border-radius: var(--radius-control);
-  background: none;
   color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
+  text-decoration: none;
 }
 
-.lineage-kinds button[aria-pressed='true'] {
-  border-color: var(--ink);
-  background: var(--surface);
+.lineage-back a:hover {
   color: var(--ink);
 }
 
-.lineage-column {
-  min-width: 0;
+.lineage-flow {
+  --lineage-gap: 56px;
+  --lineage-line: var(--line-strong);
+
+  /* The middle of a row's first line, where the links between columns run. */
+  --lineage-mid: 19px;
+
+  display: flex;
+  align-items: flex-start;
+  gap: var(--lineage-gap);
 }
 
-.lineage-column h2 {
+.lineage-flow h2 {
+  height: 18px;
   margin: 0 0 10px;
   color: var(--muted);
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.lineage-item h2::first-letter {
   text-transform: uppercase;
 }
 
-.lineage-column ul {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+.lineage-flow ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.lineage-node {
+.lineage-side,
+.lineage-item {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 400px;
+}
+
+.lineage-far {
+  flex: 0 1 180px;
+  min-width: 0;
+}
+
+.lineage-side > ul,
+.lineage-far > ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.lineage-side > ul > li {
   position: relative;
+}
+
+.lineage-side > p {
+  margin: 0;
+  font-size: 13px;
+  line-height: calc(2 * var(--lineage-mid));
+}
+
+/* Each row has a stub to a line shared by its column, and the item one too. */
+.lineage-side > ul > li::after,
+.lineage-item.has-inputs > div::before,
+.lineage-item.has-users > div::after {
+  position: absolute;
+  top: var(--lineage-mid);
+  width: calc(var(--lineage-gap) / 2);
+  border-top: 1px solid var(--lineage-line);
+  content: '';
+}
+
+.lineage-side > ul > li:not(:last-child)::before {
+  position: absolute;
+  top: var(--lineage-mid);
+  bottom: calc(-8px - var(--lineage-mid));
+  border-left: 1px solid var(--lineage-line);
+  content: '';
+}
+
+.lineage-side.inputs > ul > li::after {
+  left: 100%;
+}
+
+.lineage-side.inputs > ul > li::before {
+  left: calc(100% + var(--lineage-gap) / 2);
+}
+
+.lineage-side.users > ul > li::after {
+  right: 100%;
+}
+
+.lineage-side.users > ul > li::before {
+  right: calc(100% + var(--lineage-gap) / 2);
+}
+
+.lineage-item.has-inputs > div::before {
+  top: calc(var(--lineage-mid) - 1px);
+  right: 100%;
+}
+
+.lineage-item.has-users > div::after {
+  top: calc(var(--lineage-mid) - 1px);
+  left: 100%;
+}
+
+/* What is further away is reached through the column next to it. */
+.lineage-far > ul {
+  position: relative;
+}
+
+.lineage-far > ul::after {
+  position: absolute;
+  top: var(--lineage-mid);
+  width: calc(var(--lineage-gap) - 16px);
+  margin-inline: 8px;
+  border-top: 1px dashed var(--lineage-line);
+  content: '';
+}
+
+.lineage-far.start > ul::after {
+  left: 100%;
+}
+
+.lineage-far.end > ul::after {
+  right: 100%;
+}
+
+.lineage-item > div {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 9px 16px 16px;
+  border: var(--control-border) solid var(--ink);
+  border-radius: var(--tile-radius);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.lineage-item h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.lineage-item h3 svg {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.lineage-item code {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lineage-item p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.lineage-item .lineage-impact {
+  color: var(--ink);
+}
+
+.lineage-node,
+.lineage-helpers summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  padding: 5px 10px;
+  min-height: 38px;
+  padding: 6px 12px;
   border: var(--control-border) solid var(--line);
   border-radius: var(--radius-control);
   background: var(--surface);
-  color: var(--ink-soft);
-  font: inherit;
-  font-size: 12.5px;
-  text-align: left;
+  color: var(--ink);
+  font-size: 13px;
+  text-decoration: none;
   cursor: pointer;
-  transition:
-    opacity 120ms ease,
-    border-color 120ms ease,
-    background 120ms ease;
 }
 
-.lineage-node span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lineage-node svg {
-  flex: 0 0 auto;
-  color: var(--muted);
-}
-
-.lineage-node:hover {
+.lineage-node:hover,
+.lineage-helpers summary:hover {
   border-color: var(--line-strong);
+  background: var(--hover);
 }
 
 .lineage-node:focus-visible {
@@ -6364,52 +6408,162 @@ a.settings-card {
   box-shadow: var(--focus-ring);
 }
 
-.lineage-node.dim {
-  opacity: 0.35;
+.lineage-node svg,
+.lineage-small svg,
+.lineage-helpers svg {
+  flex: 0 0 auto;
+  color: var(--muted);
 }
 
-.lineage-node.up,
-.lineage-node.down {
-  border-color: var(--line-strong);
+.lineage-node span,
+.lineage-small span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.lineage-node[aria-pressed='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--on-ink);
+.lineage-node small {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
 }
 
-.lineage-node[aria-pressed='true'] svg {
-  color: var(--on-ink);
-}
-
-.lineage-node.kind-table {
+.lineage-node.kind-table span {
   font-family: var(--font-mono);
   font-size: 12px;
 }
 
-[data-style='neubrutal'] .lineage-node {
+.lineage-helpers summary {
+  border-style: dashed;
+  color: var(--muted);
+  list-style: none;
+}
+
+.lineage-helpers summary::-webkit-details-marker {
+  display: none;
+}
+
+.lineage-flow .lineage-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 2px 0 6px;
+  padding-left: 12px;
+}
+
+.lineage-small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.lineage-small:hover {
+  color: var(--ink);
+}
+
+.lineage-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--grid-gap);
+  align-items: start;
+}
+
+.lineage-overview > div,
+.lineage-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--grid-gap);
+}
+
+.lineage-list {
+  padding: 16px 8px 8px;
+}
+
+.lineage-list h2 {
+  margin: 0 12px 6px;
+  font-size: 14px;
+}
+
+.lineage-list h2 span {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.lineage-list > p {
+  margin: 0 12px 6px;
+  font-size: 12px;
+}
+
+.lineage-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lineage-list .lineage-node {
+  min-height: 34px;
+  border-color: transparent;
+  background: none;
+}
+
+.lineage-list .lineage-node:hover {
+  background: var(--hover);
+}
+
+.lineage-list > button {
+  margin: 4px 12px 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+[data-style='neubrutal'] .lineage-flow {
+  --lineage-line: var(--ink);
+}
+
+[data-style='neubrutal'] .lineage-flow .lineage-node {
   border-color: var(--ink);
-  color: var(--ink);
 }
 
-[data-style='neubrutal'] .lineage-node[aria-pressed='true'] {
-  background: var(--primary);
-  color: var(--ink);
-  box-shadow: var(--focus-ring);
+[data-style='neubrutal'] .lineage-item > div {
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
 }
 
-[data-style='neubrutal'] .lineage-node[aria-pressed='true'] svg {
-  color: var(--ink);
-}
+/* Too narrow for columns: one above the other, in the same order. */
+@media (width <= 1100px) {
+  .lineage-flow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 24px;
+  }
 
-[data-style='neubrutal'] .lineage-edges path {
-  stroke: var(--ink);
-  opacity: 0.35;
-}
+  .lineage-side,
+  .lineage-item,
+  .lineage-far {
+    flex: none;
+    max-width: none;
+  }
 
-[data-style='neubrutal'] .lineage-focus {
-  border-color: var(--ink);
+  .lineage-flow :is(li, ul, div)::before,
+  .lineage-flow :is(li, ul, div)::after {
+    display: none;
+  }
+
+  .lineage-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (width <= 900px) {

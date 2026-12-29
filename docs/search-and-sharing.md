@@ -3,8 +3,10 @@
 Finding things, seeing what reads what, and deciding who a link opens for.
 
 Cmd/Ctrl+K searches dashboards, queries, charts, fragments, tables and the
-guide. `/lineage` lays out tables → fragments → queries → charts → dashboards
-and lights up what an item reads and what reads it; both read
+guide. **Settings → Lineage** shows one item at a time: what it is made from on
+its left, back to the tables, and what uses it on its right, up to the
+dashboards. With nothing picked it lists the dashboards, what several of them
+share and what nothing uses. Both read
 `GET /api/v1/lineage` (tables for editors only, matched by name in each query's
 own SQL). `/guide` explains the model, with a FAQ, and the **?** beside the
 main controls links to its sections. **Share** on a dashboard or query gives

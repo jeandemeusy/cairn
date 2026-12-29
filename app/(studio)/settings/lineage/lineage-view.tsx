@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import {
+  ArrowLeft,
   ArrowUpRight,
   ChartColumn,
   Database,
@@ -10,257 +12,368 @@ import {
   Puzzle,
   Search,
   Table2,
-  X,
   type LucideIcon,
 } from 'lucide-react';
 
-import type { Lineage, LineageKind, LineageNode } from '../../api';
+import type { LineageKind, LineageNode } from '../../api';
 import { useLineage } from '../../lineage-data';
 import { useSession } from '../../session';
+import {
+  around,
+  graphOf,
+  KINDS,
+  overviewOf,
+  search,
+  type Entry,
+  type Graph,
+} from './lineage-model';
 
 /**
- * Lineage: every table, fragment, query, chart and dashboard as a column, left
- * to right in the direction data flows, with a line for each "reads". Picking
- * an item lights up everything upstream of it (what it is made from) and
- * downstream (what would change with it), and dims the rest.
+ * Lineage, one item at a time: what it is made from on its left, what uses it
+ * on its right, and where that starts and ends at the edges. Any of them can be
+ * picked in turn. With nothing picked, an overview to start from.
+ *
+ * The whole graph is never drawn: past a few dozen items its lines say nothing.
  */
 
-const COLUMNS: Array<{ kind: LineageKind; label: string; icon: LucideIcon }> = [
-  { kind: 'table', label: 'Tables', icon: Table2 },
-  { kind: 'fragment', label: 'Fragments', icon: Puzzle },
-  { kind: 'query', label: 'Queries', icon: Database },
-  { kind: 'chart', label: 'Charts', icon: ChartColumn },
-  { kind: 'dashboard', label: 'Dashboards', icon: LayoutDashboard },
-];
-
-type Box = { x: number; y: number; w: number; h: number };
-
-type Graph = {
-  byId: Map<string, LineageNode>;
-  parents: Map<string, string[]>;
-  children: Map<string, string[]>;
+const ICONS: Record<LineageKind, LucideIcon> = {
+  table: Table2,
+  fragment: Puzzle,
+  query: Database,
+  chart: ChartColumn,
+  dashboard: LayoutDashboard,
 };
+const PLURAL: Record<LineageKind, string> = {
+  table: 'Tables',
+  fragment: 'Fragments',
+  query: 'Queries',
+  chart: 'Charts',
+  dashboard: 'Dashboards',
+};
+/** Rows of an overview list shown before the rest fold behind a button. */
+const ROWS_SHOWN = 10;
 
-function graphOf(lineage: Lineage): Graph {
-  const byId = new Map(lineage.nodes.map((node) => [node.id, node]));
-  const parents = new Map<string, string[]>();
-  const children = new Map<string, string[]>();
-  for (const { from, to } of lineage.edges) {
-    if (!byId.has(from) || !byId.has(to)) continue;
-    parents.set(to, [...(parents.get(to) ?? []), from]);
-    children.set(from, [...(children.get(from) ?? []), to]);
-  }
-  return { byId, parents, children };
+const count = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+const hrefOf = (id: string | null) =>
+  id ? `/settings/lineage?focus=${encodeURIComponent(id)}` : '/settings/lineage';
+
+/** Moves within the page at once; anything but a plain click is a real link. */
+function go(event: MouseEvent, id: string | null) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  window.history.pushState(null, '', hrefOf(id));
+  window.scrollTo(0, 0);
 }
 
-/** Everything reachable from `start` along `next`, `start` left out. */
-function reach(start: string, next: Map<string, string[]>): Set<string> {
-  const seen = new Set<string>();
-  const queue = [start];
-  while (queue.length) {
-    const id = queue.pop()!;
-    for (const neighbour of next.get(id) ?? []) {
-      if (seen.has(neighbour) || neighbour === start) continue;
-      seen.add(neighbour);
-      queue.push(neighbour);
-    }
-  }
-  return seen;
+function NodeLink({
+  node,
+  small = false,
+  children,
+}: {
+  node: LineageNode;
+  small?: boolean;
+  children?: ReactNode;
+}) {
+  const Icon = ICONS[node.kind];
+  return (
+    <a
+      className={`${small ? 'lineage-small' : 'lineage-node'} kind-${node.kind}`}
+      href={hrefOf(node.id)}
+      title={node.description || node.label}
+      onClick={(event) => go(event, node.id)}
+    >
+      <Icon size={small ? 11 : 13} aria-hidden="true" />
+      <span>{node.label}</span>
+      {children && <small>{children}</small>}
+    </a>
+  );
 }
 
-/**
- * Orders each column so lines cross as little as is cheap to arrange: tables by
- * name, then every other column by the average place of what it reads
- * (fragments that read fragments after the ones they read).
- */
-function columnsOf(lineage: Lineage, graph: Graph): Map<LineageKind, string[]> {
-  const out = new Map<LineageKind, string[]>();
-  const place = new Map<string, number>();
-  const depth = new Map<string, number>();
-  const depthOf = (id: string, trail = new Set<string>()): number => {
-    if (depth.has(id)) return depth.get(id)!;
-    if (trail.has(id)) return 0;
-    trail.add(id);
-    const node = graph.byId.get(id);
-    const same = (graph.parents.get(id) ?? []).filter(
-      (parent) => graph.byId.get(parent)?.kind === node?.kind,
-    );
-    const value = same.length
-      ? 1 + Math.max(...same.map((parent) => depthOf(parent, trail)))
-      : 0;
-    depth.set(id, value);
-    return value;
-  };
-  for (const { kind } of COLUMNS) {
-    const ids = lineage.nodes
-      .filter((node) => node.kind === kind)
-      .map((node) => node.id);
-    const centre = (id: string) => {
-      const placed = (graph.parents.get(id) ?? [])
-        .map((parent) => place.get(parent))
-        .filter((value): value is number => value !== undefined);
-      return placed.length
-        ? placed.reduce((sum, value) => sum + value, 0) / placed.length
-        : Number.POSITIVE_INFINITY;
-    };
-    const label = (id: string) => graph.byId.get(id)?.label ?? id;
-    const sorted =
-      kind === 'table'
-        ? ids.sort((a, b) => label(a).localeCompare(label(b)))
-        : ids
-            .map((id) => ({ id, depth: depthOf(id), centre: centre(id) }))
-            .sort(
-              (a, b) =>
-                a.depth - b.depth ||
-                a.centre - b.centre ||
-                label(a.id).localeCompare(label(b.id)),
-            )
-            .map((entry) => entry.id);
-    sorted.forEach((id, index) =>
-      place.set(id, sorted.length > 1 ? index / (sorted.length - 1) : 0.5),
-    );
-    out.set(kind, sorted);
-  }
-  return out;
+function EntryRow({ entry }: { entry: Entry }) {
+  return (
+    <li>
+      <NodeLink node={entry.node}>
+        {[
+          entry.charts.length > 0 && count(entry.charts.length, 'chart'),
+          entry.filter && 'fills a filter',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </NodeLink>
+      {entry.charts.length > 0 && (
+        <ul className="lineage-charts">
+          {entry.charts.map((chart) => (
+            <li key={chart.id}>
+              <NodeLink node={chart} small />
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
 }
 
-function edgePath(from: Box, to: Box, sameColumn: boolean): string {
-  const y1 = from.y + from.h / 2;
-  const y2 = to.y + to.h / 2;
-  if (sameColumn) {
-    const x = Math.max(from.x + from.w, to.x + to.w);
-    const bend = 28 + Math.min(60, Math.abs(y2 - y1) / 6);
-    return `M ${from.x + from.w} ${y1} C ${x + bend} ${y1}, ${x + bend} ${y2}, ${to.x + to.w} ${y2}`;
-  }
-  const x1 = from.x + from.w;
-  const x2 = to.x;
-  const dx = Math.max(24, (x2 - x1) / 2);
-  return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+function Far({
+  label,
+  side,
+  nodes,
+}: {
+  label: string;
+  side: 'start' | 'end';
+  nodes: LineageNode[];
+}) {
+  return (
+    <section className={`lineage-far ${side}`}>
+      <h2>{label}</h2>
+      <ul>
+        {nodes.map((node) => (
+          <li key={node.id}>
+            <NodeLink node={node} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
-export function LineageView({ initialFocus }: { initialFocus?: string }) {
+function Item({ graph, node }: { graph: Graph; node: LineageNode }) {
+  const { tables, inputs, helpers, users, dashboards, affected } = useMemo(
+    () => around(graph, node.id),
+    [graph, node.id],
+  );
+  const { user } = useSession();
+  const Icon = ICONS[node.kind];
+  const reads = inputs.length + helpers.length > 0;
+  return (
+    <>
+      <p className="lineage-back">
+        <a href={hrefOf(null)} onClick={(event) => go(event, null)}>
+          <ArrowLeft size={13} aria-hidden="true" /> Overview
+        </a>
+      </p>
+      <div
+        className={`lineage-flow ${tables.length ? 'has-start' : ''} ${
+          dashboards.length ? 'has-end' : ''
+        }`}
+      >
+        {tables.length > 0 && (
+          <Far label="From tables" side="start" nodes={tables} />
+        )}
+        {node.kind !== 'table' && (
+          <section className="lineage-side inputs">
+            <h2>Made from</h2>
+            {reads ? (
+              <ul>
+                {inputs.map((entry) => (
+                  <EntryRow key={entry.node.id} entry={entry} />
+                ))}
+                {helpers.length > 0 && (
+                  <li>
+                    <details className="lineage-helpers">
+                      <summary>
+                        <Puzzle size={13} aria-hidden="true" />
+                        {count(helpers.length, 'built-in helper')}
+                      </summary>
+                      <ul className="lineage-charts">
+                        {helpers.map((helper) => (
+                          <li key={helper.id}>
+                            <NodeLink node={helper} small />
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </li>
+                )}
+              </ul>
+            ) : (
+              <p className="studio-muted">
+                {user ? 'Reads nothing.' : 'Nothing you can see.'}
+              </p>
+            )}
+          </section>
+        )}
+        <section
+          className={`lineage-item ${reads ? 'has-inputs' : ''} ${
+            users.length ? 'has-users' : ''
+          }`}
+        >
+          <h2>{node.kind}</h2>
+          <div>
+            <h3>
+              <Icon size={15} aria-hidden="true" /> {node.label}
+            </h3>
+            {node.kind !== 'chart' && node.detail && (
+              <code>{node.detail}</code>
+            )}
+            {node.description && <p>{node.description}</p>}
+            {affected.charts > 0 && (
+              <p className="lineage-impact">
+                A change here shows on{' '}
+                <strong>{count(affected.charts, 'chart')}</strong>
+                {affected.dashboards > 0 && (
+                  <>
+                    {' '}
+                    across{' '}
+                    <strong>{count(affected.dashboards, 'dashboard')}</strong>
+                  </>
+                )}
+                .
+              </p>
+            )}
+            {node.kind !== 'table' && (
+              <Link className="studio-button" href={node.href}>
+                Open <ArrowUpRight size={13} aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+        </section>
+        {node.kind !== 'dashboard' && (
+          <section className="lineage-side users">
+            <h2>Used by</h2>
+            {users.length ? (
+              <ul>
+                {users.map((entry) => (
+                  <EntryRow key={entry.node.id} entry={entry} />
+                ))}
+              </ul>
+            ) : (
+              <p className="studio-muted">
+                {user ? 'Nothing uses it.' : 'Nothing you can see.'}
+              </p>
+            )}
+          </section>
+        )}
+        {dashboards.length > 0 && (
+          <Far label="Ends up on" side="end" nodes={dashboards} />
+        )}
+      </div>
+    </>
+  );
+}
+
+function List({
+  title,
+  about,
+  rows,
+}: {
+  title: string;
+  about?: string;
+  rows: Array<{ node: LineageNode; note: string }>;
+}) {
+  const [all, setAll] = useState(false);
+  if (!rows.length) return null;
+  const shown = all || rows.length <= ROWS_SHOWN + 2 ? rows : rows.slice(0, ROWS_SHOWN);
+  return (
+    <section className="studio-card lineage-list">
+      <h2>
+        {title} <span>{rows.length}</span>
+      </h2>
+      {about && <p className="studio-muted">{about}</p>}
+      <ul>
+        {shown.map(({ node, note }) => (
+          <li key={node.id}>
+            <NodeLink node={node}>{note}</NodeLink>
+          </li>
+        ))}
+      </ul>
+      {shown.length < rows.length && (
+        <button type="button" onClick={() => setAll(true)}>
+          Show all {rows.length}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function Overview({ graph }: { graph: Graph }) {
+  const { dashboards, shared, tables, unused } = useMemo(
+    () => overviewOf(graph),
+    [graph],
+  );
+  const { user } = useSession();
+  return (
+    <div className="lineage-overview">
+      <div>
+        <List
+          title="Dashboards"
+          rows={dashboards.map(({ node, charts, queries }) => ({
+            node,
+            note: `${count(charts, 'chart')} from ${count(queries, 'query', 'queries')}`,
+          }))}
+        />
+        <List
+          title="Tables"
+          rows={tables.map(({ node, readers }) => ({
+            node,
+            note: `read by ${readers}`,
+          }))}
+        />
+      </div>
+      <div>
+        <List
+          title="Shared"
+          about="What several dashboards depend on: a change here shows on all of them."
+          rows={shared.map((entry) => ({
+            node: entry.node,
+            note: `${count(entry.dashboards, 'dashboard')} · ${count(entry.charts, 'chart')}`,
+          }))}
+        />
+        {/* A reader is not shown what is private, which may be what uses it. */}
+        {user && (
+          <List
+            title="Used by nothing"
+            about="No dashboard, chart or query reads these."
+            rows={unused.map((node) => ({ node, note: node.kind }))}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Results({ graph, text }: { graph: Graph; text: string }) {
+  const found = useMemo(() => search(graph, text), [graph, text]);
+  if (!found.length)
+    return <p className="studio-muted">Nothing matches “{text.trim()}”.</p>;
+  return (
+    <div className="lineage-results">
+      {[...KINDS].reverse().map((kind) => (
+        <List
+          key={kind}
+          title={PLURAL[kind]}
+          rows={found
+            .filter((node) => node.kind === kind)
+            .map((node) => ({
+              node,
+              note: kind === 'chart' ? node.detail : '',
+            }))}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function LineageView() {
   const { lineage, error } = useLineage();
   const { user } = useSession();
-  const [focus, setFocusState] = useState<string | null>(initialFocus ?? null);
-  const [filter, setFilter] = useState('');
-  const [hovered, setHovered] = useState<string | null>(null);
-  // With an item picked, show only its own chain; the rest returns on request.
-  const [onlyRelated, setOnlyRelated] = useState(true);
-  const [hiddenKinds, setHiddenKinds] = useState<Set<LineageKind>>(new Set());
-  // Every link at once is readable for a handful of items and a hairball for
-  // hundreds: it starts on only for a small graph, and the reader can flip it.
-  const [allLinks, setAllLinks] = useState<boolean | null>(null);
-  const [boxes, setBoxes] = useState<Map<string, Box>>(new Map());
-  const canvas = useRef<HTMLDivElement>(null);
-
-  const setFocus = (id: string | null) => {
-    setFocusState(id);
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set('focus', id);
-    else url.searchParams.delete('focus');
-    window.history.replaceState(window.history.state, '', url);
-  };
-
+  const focus = useSearchParams().get('focus');
+  // What is typed belongs to the item it was typed on: picking one ends it.
+  const [typed, setTyped] = useState<{ focus: string | null; text: string }>({
+    focus,
+    text: '',
+  });
+  const text = typed.focus === focus ? typed.text : '';
   const graph = useMemo(() => (lineage ? graphOf(lineage) : null), [lineage]);
-  const columns = useMemo(
-    () => (lineage && graph ? columnsOf(lineage, graph) : null),
-    [lineage, graph],
-  );
-
-  const focused = focus && graph?.byId.has(focus) ? focus : null;
-  // What is traced: the picked item, or else the one under the pointer.
-  const active = focused ?? (hovered && graph?.byId.has(hovered) ? hovered : null);
-  const upstream = useMemo(
-    () =>
-      active && graph ? reach(active, graph.parents) : new Set<string>(),
-    [active, graph],
-  );
-  const downstream = useMemo(
-    () =>
-      active && graph ? reach(active, graph.children) : new Set<string>(),
-    [active, graph],
-  );
-
-  // The filter keeps what matches and everything connected to it.
-  const shown = useMemo(() => {
-    if (!lineage || !graph) return null;
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return null;
-    const keep = new Set<string>();
-    for (const node of lineage.nodes) {
-      const text =
-        `${node.label} ${node.detail} ${node.description}`.toLowerCase();
-      if (!words.every((word) => text.includes(word))) continue;
-      keep.add(node.id);
-      for (const id of reach(node.id, graph.parents)) keep.add(id);
-      for (const id of reach(node.id, graph.children)) keep.add(id);
-    }
-    return keep;
-  }, [filter, lineage, graph]);
-
-  // Where every node sits, measured once laid out and again when it moves.
-  useEffect(() => {
-    const root = canvas.current;
-    if (!root) return;
-    const measure = () => {
-      const origin = root.getBoundingClientRect();
-      const next = new Map<string, Box>();
-      for (const element of root.querySelectorAll<HTMLElement>('[data-node]')) {
-        const rect = element.getBoundingClientRect();
-        next.set(element.dataset.node!, {
-          x: rect.left - origin.left,
-          y: rect.top - origin.top,
-          w: rect.width,
-          h: rect.height,
-        });
-      }
-      setBoxes(next);
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(root);
-    for (const column of root.querySelectorAll('.lineage-column'))
-      observer.observe(column);
-    return () => observer.disconnect();
-  }, [columns, shown, focused, onlyRelated, hiddenKinds]);
-
-  const node = focused ? graph?.byId.get(focused) : null;
-  const related = (id: string) =>
-    !active || id === active || upstream.has(id) || downstream.has(id);
-  const visible = (id: string) =>
-    (!shown || shown.has(id)) &&
-    !hiddenKinds.has(graph?.byId.get(id)?.kind as LineageKind) &&
-    (!focused || !onlyRelated || related(id));
-  const lit = (from: string, to: string) =>
-    Boolean(active) &&
-    (((from === active || downstream.has(from)) && downstream.has(to)) ||
-      ((to === active || upstream.has(to)) && upstream.has(from)));
-  const everything = allLinks ?? (lineage?.edges.length ?? 0) <= 60;
-
-  // Links are drawn for what is traced; all of them only when asked for.
-  const edges = (lineage?.edges ?? []).filter(
-    (edge) =>
-      visible(edge.from) &&
-      visible(edge.to) &&
-      boxes.has(edge.from) &&
-      boxes.has(edge.to) &&
-      (active ? lit(edge.from, edge.to) : everything),
-  );
-
-  const columnsShown = COLUMNS.filter(
-    (column) =>
-      !hiddenKinds.has(column.kind) &&
-      (columns?.get(column.kind)?.length ?? 0) > 0,
-  );
-
+  const node = focus ? graph?.byId.get(focus) : undefined;
   return (
     <main className="studio-page lineage-page">
       <header className="page-head">
         <div>
           <h1>Lineage</h1>
           <p className="studio-muted">
-            What every chart is made from, and what would change with it. Pick
-            an item to follow it upstream to the tables it reads and downstream
-            to the dashboards that show it.
+            What something is made from, and what would change with it.
             {user === null &&
               ' Tables and private queries are listed for editors.'}
           </p>
@@ -270,163 +383,33 @@ export function LineageView({ initialFocus }: { initialFocus?: string }) {
           <input
             className="studio-input"
             type="search"
-            placeholder="Filter, e.g. a table or a chart"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            aria-label="Filter the lineage"
+            placeholder="Find a table, query, chart…"
+            value={text}
+            onChange={(event) => setTyped({ focus, text: event.target.value })}
+            aria-label="Find an item"
           />
         </label>
       </header>
-
-      {node && (
-        <div className="lineage-focus">
-          <span className={`lineage-kind kind-${node.kind}`}>{node.kind}</span>
-          <strong>{node.label}</strong>
-          {node.detail && <code>{node.detail}</code>}
-          <span className="studio-muted">
-            {upstream.size} upstream · {downstream.size} downstream
-          </span>
-          <span className="results-spacer" />
-          {node.kind !== 'table' && (
-            <Link className="studio-button" href={node.href}>
-              Open <ArrowUpRight size={13} aria-hidden="true" />
-            </Link>
-          )}
-          <button
-            type="button"
-            className="studio-icon-button"
-            aria-label="Clear the selection"
-            onClick={() => setFocus(null)}
-          >
-            <X size={15} aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
-      {lineage && lineage.nodes.length > 0 && (
-        <div className="lineage-bar">
-          <fieldset className="lineage-kinds">
-            <legend className="sr-only">Show</legend>
-            {COLUMNS.filter((column) =>
-              lineage.nodes.some((entry) => entry.kind === column.kind),
-            ).map((column) => {
-              const on = !hiddenKinds.has(column.kind);
-              return (
-                <button
-                  key={column.kind}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() =>
-                    setHiddenKinds((current) => {
-                      const next = new Set(current);
-                      if (on) next.add(column.kind);
-                      else next.delete(column.kind);
-                      return next;
-                    })
-                  }
-                >
-                  <column.icon size={13} aria-hidden="true" /> {column.label}
-                </button>
-              );
-            })}
-          </fieldset>
-          <label className="studio-check">
-            <input
-              type="checkbox"
-              checked={onlyRelated}
-              onChange={(event) => setOnlyRelated(event.target.checked)}
-            />
-            Only the picked item&rsquo;s chain
-          </label>
-          <label className="studio-check">
-            <input
-              type="checkbox"
-              checked={everything}
-              onChange={(event) => setAllLinks(event.target.checked)}
-            />
-            All links
-          </label>
-          {!active && !everything && (
-            <span className="studio-muted">
-              Hover or pick an item to trace its links.
-            </span>
-          )}
-        </div>
-      )}
-
       {error && <p className="studio-error">{error}</p>}
       {!lineage && !error && <p className="studio-muted">Loading…</p>}
       {lineage && !lineage.nodes.length && (
         <p className="studio-muted">Nothing saved yet.</p>
       )}
-
-      {columns && lineage && lineage.nodes.length > 0 && (
-        <div
-          className={`lineage-canvas ${active ? 'has-focus' : ''}`}
-          ref={canvas}
-          style={{ '--lineage-columns': columnsShown.length } as never}
-        >
-          <svg className="lineage-edges" aria-hidden="true">
-            {edges.map((edge) => {
-              const from = boxes.get(edge.from)!;
-              const to = boxes.get(edge.to)!;
-              const same =
-                graph?.byId.get(edge.from)?.kind ===
-                graph?.byId.get(edge.to)?.kind;
-              return (
-                <path
-                  key={`${edge.from}>${edge.to}`}
-                  d={edgePath(from, to, same)}
-                  className={lit(edge.from, edge.to) ? 'lit' : ''}
-                />
-              );
-            })}
-          </svg>
-          {columnsShown.map((column) => {
-            const ids = (columns.get(column.kind) ?? []).filter(visible);
-            const Icon = column.icon;
-            return (
-              <section
-                key={column.kind}
-                className="lineage-column"
-                aria-label={column.label}
-              >
-                <h2>
-                  {column.label} <span className="count">{ids.length}</span>
-                </h2>
-                <ul>
-                  {ids.map((id) => {
-                    const entry = graph!.byId.get(id)!;
-                    return (
-                      <li key={id}>
-                        <button
-                          type="button"
-                          data-node={id}
-                          className={`lineage-node kind-${entry.kind} ${
-                            related(id) ? '' : 'dim'
-                          } ${upstream.has(id) ? 'up' : ''} ${
-                            downstream.has(id) ? 'down' : ''
-                          }`}
-                          aria-pressed={id === focused}
-                          title={entry.description || entry.label}
-                          onMouseEnter={() => setHovered(id)}
-                          onMouseLeave={() => setHovered(null)}
-                          onFocus={() => setHovered(id)}
-                          onBlur={() => setHovered(null)}
-                          onClick={() => setFocus(id === focused ? null : id)}
-                        >
-                          <Icon size={13} aria-hidden="true" />
-                          <span>{entry.label}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                  {!ids.length && <li className="studio-muted">None</li>}
-                </ul>
-              </section>
-            );
-          })}
-        </div>
+      {graph && graph.nodes.length > 0 && (
+        <>
+          {focus && !node && !text.trim() && (
+            <p className="studio-muted">
+              That item is gone, or you cannot see it.
+            </p>
+          )}
+          {text.trim() ? (
+            <Results graph={graph} text={text} />
+          ) : node ? (
+            <Item key={node.id} graph={graph} node={node} />
+          ) : (
+            <Overview graph={graph} />
+          )}
+        </>
       )}
     </main>
   );
