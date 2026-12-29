@@ -2,12 +2,14 @@
 
 import { ArrowUpRight } from 'lucide-react';
 
+import { useFailingBadge } from '../failing';
 import { LockedLink } from '../locked-link';
 import { useSession } from '../session';
 import { SETTINGS_PAGES } from './settings-pages';
 
 export function SettingsCards() {
   const { user, member } = useSession();
+  const failing = useFailingBadge(Boolean(user));
   return (
     <div className="settings-cards">
       {SETTINGS_PAGES.map((page) => {
@@ -35,6 +37,14 @@ export function SettingsCards() {
                       ? 'Editors'
                       : 'Everyone'}
               </span>
+              {page.href === '/settings/runs' && failing.count > 0 && (
+                <>
+                  <b className="nav-failing" aria-hidden="true">
+                    {failing.count} failing
+                  </b>
+                  <span className="sr-only">{failing.text}</span>
+                </>
+              )}
               <ArrowUpRight
                 className="settings-card-arrow"
                 size={15}

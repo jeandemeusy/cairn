@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../../api';
+import { countKinds, useFailing } from '../../failing';
 import { RunTimes } from './run-times';
 
 type Source = {
@@ -18,7 +19,12 @@ type Health = {
   networks: Source[];
   dashboards: { slug: string; title: string }[];
 };
-type Problem = { query: Health; source: Source };
+type Problem = {
+  query: Pick<Health, 'slug' | 'title' | 'dashboards'> & {
+    kind: 'query' | 'fragment';
+  };
+  source: Pick<Source, 'id'>;
+};
 type Cause = {
   key: string;
   kind: 'failed' | 'stale' | 'other';
@@ -26,12 +32,15 @@ type Cause = {
   problems: Problem[];
 };
 
+/** Why a run failed, for one that did not say. */
+const FAILED = 'The last run failed';
+
 /** Why a stored result is not good, in one sentence, or null when it is. */
 function causeOf(source: Source): { kind: Cause['kind']; text: string } | null {
   if (source.lastAttempt?.status === 'failed')
     return {
       kind: 'failed',
-      text: source.lastAttempt.error?.trim() || 'The last run failed',
+      text: source.lastAttempt.error?.trim() || FAILED,
     };
   if (source.stale) return { kind: 'stale', text: 'The stored result is stale' };
   if (source.status !== 'ready')
@@ -50,7 +59,6 @@ const ROWS_SHOWN = 6;
 
 function CauseGroup({ cause, open }: { cause: Cause; open: boolean }) {
   const [all, setAll] = useState(false);
-  const queries = new Set(cause.problems.map((entry) => entry.query.slug)).size;
   const sources = [...new Set(cause.problems.map((entry) => entry.source.id))];
   const rows = all ? cause.problems : cause.problems.slice(0, ROWS_SHOWN);
   return (
@@ -61,14 +69,19 @@ function CauseGroup({ cause, open }: { cause: Cause; open: boolean }) {
           {cause.text}
         </span>
         <span className="health-count">
-          {queries} {queries === 1 ? 'query' : 'queries'}
+          {countKinds(cause.problems.map((entry) => entry.query))}
           {sources.length > 0 && ` · ${sources.join(', ')}`}
         </span>
       </summary>
       <ul className="health-rows">
         {rows.map(({ query, source }) => (
           <li key={`${query.slug}:${source.id}`}>
-            <Link href={`/queries/${query.slug}`}>{query.title}</Link>
+            <span>
+              <Link href={`/queries/${query.slug}`}>{query.title}</Link>
+              {query.kind === 'fragment' && (
+                <small className="studio-muted"> fragment</small>
+              )}
+            </span>
             <span className="health-source">{source.id}</span>
             <span className="health-dashboards">
               {query.dashboards.slice(0, 2).map((dashboard) => (
@@ -99,6 +112,7 @@ function CauseGroup({ cause, open }: { cause: Cause; open: boolean }) {
 export function QueryHealth({ enabled }: { enabled: boolean }) {
   const [data, setData] = useState<{ health: Health[] } | null>(null);
   const [error, setError] = useState('');
+  const failing = useFailing(enabled);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
@@ -115,19 +129,38 @@ export function QueryHealth({ enabled }: { enabled: boolean }) {
   }, [enabled]);
   // Problems gathered by what is wrong, not listed one by one: a single broken
   // table or source fails every query reading it, and that is one finding.
-  const { causes, total, broken } = useMemo(() => {
+  const { causes, total, broken, attention } = useMemo(() => {
     const byKey = new Map<string, Cause>();
     const brokenQueries = new Set<string>();
+    const listed = new Set<string>();
+    const add = (
+      { kind, text }: Pick<Cause, 'kind' | 'text'>,
+      problem: Problem,
+    ) => {
+      const key = `${kind}:${text}`;
+      const group = byKey.get(key) ?? { key, kind, text, problems: [] };
+      group.problems.push(problem);
+      byKey.set(key, group);
+      listed.add(`${problem.query.slug}:${problem.source.id}`);
+      if (problem.query.kind === 'query') brokenQueries.add(problem.query.slug);
+    };
     for (const query of data?.health ?? [])
       for (const source of query.networks) {
         const cause = causeOf(source);
         if (!cause) continue;
-        brokenQueries.add(query.slug);
-        const key = `${cause.kind}:${cause.text}`;
-        const group = byKey.get(key) ?? { key, ...cause, problems: [] };
-        group.problems.push({ query, source });
-        byKey.set(key, group);
+        add(cause, { query: { ...query, kind: 'query' }, source });
       }
+    // What the sidebar counts and the stored results above do not show, stored
+    // fragments first of all: the two must not disagree.
+    for (const { slug, title, kind, network, error: why } of failing) {
+      if (listed.has(`${slug}:${network}`)) continue;
+      const dashboards =
+        data?.health.find((query) => query.slug === slug)?.dashboards ?? [];
+      add(
+        { kind: 'failed', text: why?.trim() || FAILED },
+        { query: { slug, title, kind, dashboards }, source: { id: network } },
+      );
+    }
     return {
       causes: [...byKey.values()].sort(
         (a, b) =>
@@ -136,8 +169,13 @@ export function QueryHealth({ enabled }: { enabled: boolean }) {
       ),
       total: data?.health.length ?? 0,
       broken: brokenQueries.size,
+      attention: countKinds(
+        [...byKey.values()].flatMap((cause) =>
+          cause.problems.map((entry) => entry.query),
+        ),
+      ),
     };
-  }, [data]);
+  }, [data, failing]);
   if (!enabled) return null;
   return (
     <section className="query-health">
@@ -153,14 +191,13 @@ export function QueryHealth({ enabled }: { enabled: boolean }) {
           <div className="studio-card health-card">
             <div className="health-summary">
               <strong>
-                {broken} of {total} {total === 1 ? 'query' : 'queries'} need
-                attention
+                {attention} to look at
               </strong>
               <span className="health-meter" aria-hidden="true">
                 <i style={{ width: `${(100 * (total - broken)) / total}%` }} />
               </span>
               <span className="studio-muted">
-                {total - broken} healthy · {causes.length}{' '}
+                {total - broken} of {total} queries healthy · {causes.length}{' '}
                 {causes.length === 1 ? 'cause' : 'causes'}
               </span>
             </div>

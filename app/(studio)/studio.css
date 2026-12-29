@@ -189,6 +189,21 @@
   color: var(--ink);
 }
 
+/* How many queries keep failing, at the end of the link that leads to them. */
+.nav-failing {
+  flex: 0 0 auto;
+  min-width: 18px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  color: var(--danger-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
 .nav-link:hover svg,
 .nav-link[aria-current='page'] svg {
   color: var(--ink);
@@ -356,6 +371,10 @@
   justify-content: center;
   padding-right: 0;
   padding-left: 0;
+}
+
+.sidebar.folded .nav-failing {
+  margin-left: -6px;
 }
 
 .sidebar.folded .nav-link {
@@ -788,6 +807,10 @@ textarea.studio-input {
 .studio-warning {
   border-color: color-mix(in srgb, var(--warn) 45%, transparent);
   background: var(--warn-halo);
+}
+
+.studio-error a {
+  text-decoration: underline;
 }
 
 .studio-error p {
@@ -3676,6 +3699,10 @@ a.settings-card {
   color: var(--muted);
 }
 
+.settings-card .nav-failing {
+  padding-inline: 8px;
+}
+
 /* No footer rule: the arrow closes the head row, at the corner, and darkens on hover
    like the one on the other cards. */
 .settings-card .item-card-head .settings-card-arrow {
@@ -3684,6 +3711,10 @@ a.settings-card {
   transition:
     color 140ms ease,
     transform 140ms ease;
+}
+
+.settings-card .nav-failing ~ .settings-card-arrow {
+  margin-left: 0;
 }
 
 .settings-card:hover .item-card-head .settings-card-arrow {

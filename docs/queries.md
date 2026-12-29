@@ -101,7 +101,9 @@ each query's median and 95th-percentile run time over the last day, week or
 month, slowest first, and any one query's runs over time against its time
 limit (`/api/v1/runs/times`). **All runs** lists every recorded run, filterable
 by query, source and status and paged as far back as history goes
-(`/api/v1/runs/history`). Preview runs are not recorded.
+(`/api/v1/runs/history`). Preview runs are not recorded. The sidebar and the
+**Query health** tile count the scheduled queries and stored fragments whose
+last two runs failed (`/api/v1/runs/failing`).
 
 **Several data sources.** A query runs on one, or on all of them with their
 rows stacked under a `network` column — useful when they share a schema, like

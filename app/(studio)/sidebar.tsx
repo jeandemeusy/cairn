@@ -22,6 +22,7 @@ import {
 import { Logo } from '../logo';
 import { StyleSwitch, ThemeSwitch } from '../style';
 import { api } from './api';
+import { useFailingBadge } from './failing';
 import { SearchButton } from './search';
 import { setFolded, useFolded, useNav } from './nav';
 import { initialsOf } from './initials';
@@ -50,6 +51,7 @@ function NavLink({
   className,
   onNavigate,
   locked = false,
+  failing,
 }: {
   href: string;
   icon?: LucideIcon;
@@ -58,18 +60,29 @@ function NavLink({
   className?: string;
   onNavigate: () => void;
   locked?: boolean;
+  /** What keeps failing, shown as a count on the link. */
+  failing?: { count: number; text: string };
 }) {
+  const problem = failing && failing.count > 0 ? failing : null;
   return (
     <LockedLink
       href={href}
       className={`nav-link ${className ?? ''}`}
-      title={label}
+      title={problem ? `${label}. ${problem.text}` : label}
       onClick={onNavigate}
       locked={locked}
       active={active}
     >
       {Icon && <Icon size={16} aria-hidden="true" />}
       <span>{label}</span>
+      {problem && (
+        <>
+          <b className="nav-failing" aria-hidden="true">
+            {problem.count}
+          </b>
+          <span className="sr-only">{problem.text}</span>
+        </>
+      )}
     </LockedLink>
   );
 }
@@ -111,6 +124,7 @@ export function Sidebar() {
   const { user, member, signOut } = useSession();
   const { dashboard, dashboardsRevision } = useNav();
   const folded = useFolded();
+  const failing = useFailingBadge(Boolean(user));
   const [open, setOpen] = useState(false);
   // Set when the drawer is dismissed with Escape or its close button, which is
   // when focus goes back to the menu button; following a link leaves it where
@@ -335,6 +349,7 @@ export function Sidebar() {
                 label="Settings"
                 active={pathname === '/settings'}
                 onNavigate={close}
+                failing={within('/settings') && !folded ? undefined : failing}
               />
               {within('/settings') && (
                 <ul className="nav-children">
@@ -346,6 +361,7 @@ export function Sidebar() {
                         label={page.title}
                         active={within(page.href)}
                         onNavigate={close}
+                        failing={page.href === '/settings/runs' ? failing : undefined}
                         locked={
                           page.adminOnly
                             ? member?.role !== 'admin'
