@@ -350,7 +350,9 @@ describe('hopr nodes bundle', () => {
         const [outgoing] = await node('open-outgoing', A);
         assert.equal(Number(outgoing.channels), 2, 'X and W');
         const last = (await node('open-over-time', A)).at(-1)!;
-        assert.equal(Number(last.outgoing), 2);
+        const [incoming] = await node('open-incoming', A);
+        assert.equal(Number(incoming.channels), 1, 'Y');
+        assert.equal(Number(last.open), 3, 'both directions');
       });
 
       it('reads what a node did outside its channels', async () => {
@@ -400,11 +402,7 @@ describe('hopr nodes bundle', () => {
       it('ends its series on the present state', async () => {
         for (const range of ['7d', '30d', '90d', 'all']) {
           const last = (await node('open-over-time', B, range)).at(-1)!;
-          assert.deepEqual(
-            [Number(last.outgoing), Number(last.incoming)],
-            [1, 1],
-            range,
-          );
+          assert.equal(Number(last.open), 2, range);
           const held = (await node('balance', B, range)).at(-1)!;
           assert.deepEqual(
             [Number(held.outgoing), Number(held.incoming)],
@@ -421,11 +419,22 @@ describe('hopr nodes bundle', () => {
         );
         const sum = (list: Row[], column: string) =>
           list.reduce((total, row) => total + Number(row[column] ?? 0), 0);
-        const changes = await node('opened-closed', B);
+        const changes = await node('open-over-time', B);
         assert.deepEqual(
           [sum(changes, 'opened'), sum(changes, 'closed')],
           [4, -2],
         );
+        // The line is the running total of the bars, whatever came before.
+        const recent = await node('open-over-time', B, '90d');
+        for (const [index, row] of recent.entries()) {
+          if (index === 0) continue;
+          assert.equal(
+            Number(row.open),
+            Number(recent[index - 1].open) +
+              Number(row.opened ?? 0) +
+              Number(row.closed ?? 0),
+          );
+        }
         const tickets = await node('redeemed', B);
         assert.deepEqual(
           [sum(tickets, 'earned'), sum(tickets, 'paid')],

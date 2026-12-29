@@ -293,81 +293,51 @@
       "query": "hopr-node-history",
       "title": "Open channels",
       "description": "",
-      "type": "line",
-      "config": {
-        "sql": "-- At the end of each period: everything added up until then.\nWITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  COALESCE(SUM(m.open_change) FILTER (WHERE m.direction = 'outgoing'), 0) AS outgoing,\n  COALESCE(SUM(m.open_change) FILTER (WHERE m.direction = 'incoming'), 0) AS incoming\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
-        "steps": [],
-        "options": {
-          "order": [
-            "outgoing",
-            "incoming"
-          ],
-          "xAxis": {
-            "linear": true
-          },
-          "legend": true,
-          "legendPosition": "below",
-          "series": {
-            "outgoing": {
-              "color": "#5294ff"
-            },
-            "incoming": {
-              "color": "#80838a"
-            }
-          },
-          "formats": {
-            "period": "date"
-          },
-          "step": true,
-          "format": "number"
-        },
-        "encoding": {
-          "x": "period",
-          "y": [
-            "outgoing",
-            "incoming"
-          ]
-        }
-      }
-    },
-    {
-      "key": "hopr-node/opened-closed",
-      "query": "hopr-node-history",
-      "title": "Channels opened and closed",
-      "description": "",
       "type": "bar",
       "config": {
-        "sql": "WITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.opened) AS opened,\n  -SUM(m.closed) AS closed\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time >= p.period AND m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "sql": "-- The line is the running total of the bars, from what was open before the\n-- window. For that, a channel counts as closed once it stops being open, which\n-- is when its closing starts, or at its next opening if the log lacks one.\nWITH mine AS (\n  SELECT * FROM {{result}} WHERE node = lower(trim({{node}}))\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.opened) FILTER (WHERE m.time >= p.period) AS opened,\n  SUM(m.open_change - m.opened) FILTER (WHERE m.time >= p.period) AS closed,\n  COALESCE(SUM(m.open_change), 0) AS open\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
         "steps": [],
         "options": {
           "order": [
             "opened",
-            "closed"
+            "closed",
+            "open"
           ],
+          "stacked": true,
+          "alignZero": true,
+          "rightAxis": {
+            "title": "open"
+          },
+          "step": true,
+          "format": "number",
           "xAxis": {
             "linear": true
           },
           "legend": true,
           "legendPosition": "below",
+          "formats": {
+            "period": "date"
+          },
           "series": {
             "opened": {
               "color": "#5294ff"
             },
             "closed": {
               "color": "#ff4d50"
+            },
+            "open": {
+              "color": "#80838a",
+              "mark": "line",
+              "axis": "right"
             }
-          },
-          "formats": {
-            "period": "date"
-          },
-          "stacked": true,
-          "format": "number"
+          }
         },
         "encoding": {
           "x": "period",
           "y": [
             "opened",
-            "closed"
+            "closed",
+            "open"
           ]
         }
       }
@@ -1177,31 +1147,15 @@
         {
           "kind": "visualization",
           "chart": "hopr-node/open-over-time",
-          "width": 6,
+          "width": 12,
           "height": 240,
           "options": {
-            "note": "At the end of each period. Outgoing channels are the ones this node funds; incoming ones pay it.",
+            "note": "Both directions. Bars: channels opened, and closed (counted when closing starts). Line, right axis: how many are open at the end of each period.",
             "layout": {
               "row": 2,
               "rows": 4,
               "unit": "cells",
               "column": 0
-            },
-            "requires": "node"
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "hopr-node/opened-closed",
-          "width": 6,
-          "height": 240,
-          "options": {
-            "note": "Both directions: hourly up to 2 days, daily up to 62, weekly beyond.",
-            "layout": {
-              "row": 2,
-              "rows": 4,
-              "unit": "cells",
-              "column": 6
             },
             "requires": "node"
           }
