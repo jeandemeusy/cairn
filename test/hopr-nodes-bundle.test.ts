@@ -117,6 +117,8 @@ const TRANSACTIONS: Transaction[] = [
     ],
   ],
   [40, [[closing, X, state(2, 1, 13)]]],
+  [39.8, [[closing, X, state(2, 1, 13)]]],
+  [39.5, [[closing, X, state(2, 1, 13)]]],
   [39, [[closed, X, state(0, 1, 0)]]],
   [20, open(X, A, B, 2, 4)],
   [10, open(Z, C, B, 1, 1)],
@@ -230,7 +232,7 @@ describe('hopr nodes bundle', () => {
         for (const [index, [days, logs]] of TRANSACTIONS.entries()) {
           const number = 1000 + index;
           await client.query(
-            `INSERT INTO block VALUES ($1, now() - make_interval(days => $2))`,
+            `INSERT INTO block VALUES ($1, now() - make_interval(secs => $2::float8 * 86400))`,
             [number, days],
           );
           for (const [at, [event, topics, data]] of logs.entries())
@@ -241,7 +243,7 @@ describe('hopr nodes bundle', () => {
         }
         // What a reorg removed does not count.
         await client.query(
-          `INSERT INTO log SELECT block_number, tx_index, 9, address, transaction_hash, topics, data, TRUE FROM log WHERE block_number = 1003`,
+          `INSERT INTO log SELECT block_number, tx_index, 9, address, transaction_hash, topics, data, TRUE FROM log WHERE block_number = 1005`,
         );
         const bundled = new Map(
           raw.queries.map((query) => [query.slug, query.sql]),
@@ -281,17 +283,19 @@ describe('hopr nodes bundle', () => {
       after(() => client?.end());
 
       it('reads each pair of events as one operation, with what it moved', async () => {
-        const list = await rows(
-          `SELECT channel, operation, change::float8, balance::float8 FROM result_hopr_channel_activity`,
-        );
-        const of = (id: string) =>
-          list
-            .filter((row) => row.channel === `0x${id}`)
-            .map((row) => [row.operation, row.change, row.balance]);
-        assert.deepEqual(of(X), [
+        const of = async (id: string) =>
+          (await channel('events', id))
+            .toReversed()
+            .map((row) => [
+              row.operation,
+              Number(row.change),
+              Number(row.balance),
+            ]);
+        assert.deepEqual(await of(X), [
           ['opened', 10, 10],
           ['funded', 5, 15],
           ['redeemed', -2, 13],
+          // Started three times: only the first one counts.
           ['closing', 0, 13],
           ['closed', -13, 0],
           ['opened', 4, 4],
@@ -299,55 +303,54 @@ describe('hopr nodes bundle', () => {
           ['redeemed', -0.5, 2.5],
         ]);
         // Paid by tickets B redeemed from A's channel, not funded by B.
-        assert.deepEqual(of(Y), [
+        assert.deepEqual(await of(Y), [
           ['opened', 5, 5],
           ['credited', 2, 7],
           ['credited', 1, 8],
           ['credited', 0.5, 8.5],
         ]);
-        assert.deepEqual(of(ORPHAN), []);
+        assert.deepEqual(await of(ORPHAN), []);
       });
 
-      it('gives each opening of a channel its own lifetime', async () => {
-        const list = await rows(
-          `SELECT opening::int, status, round(lifespan_days)::int AS days, funded::float8, redeemed::float8,
-           returned::float8, redemptions::int, balance::float8
-         FROM result_hopr_channel_lifetimes WHERE channel = $1 ORDER BY opening`,
+      it('tells the openings of a channel apart', async () => {
+        const list = await channel('openings', X);
+        assert.deepEqual(
+          list.map((row) => [
+            Number(row.epoch),
+            Math.round(Number(row.days)),
+            Number(row.funded),
+            Number(row.redeemed),
+            Number(row.returned ?? 0),
+          ]),
+          [
+            [2, 20, 4, 1.5, 0],
+            [1, 61, 15, 2, 13],
+          ],
+        );
+        const [row] = await rows(
+          `SELECT status, openings::int, round(lifespan_days)::int AS days, funded::float8, redeemed::float8,
+             returned::float8, redemptions::int, balance::float8, closed_at
+           FROM result_hopr_channels WHERE channel = $1`,
           [`0x${X}`],
         );
-        assert.deepEqual(list, [
-          {
-            opening: 1,
-            status: 'closed',
-            days: 61,
-            funded: 15,
-            redeemed: 2,
-            returned: 13,
-            redemptions: 1,
-            balance: 0,
-          },
-          {
-            opening: 2,
-            status: 'open',
-            days: null,
-            funded: 4,
-            redeemed: 1.5,
-            returned: 0,
-            redemptions: 2,
-            balance: 2.5,
-          },
-        ]);
+        assert.deepEqual(row, {
+          status: 'open',
+          openings: 2,
+          days: 61,
+          funded: 19,
+          redeemed: 3.5,
+          returned: 13,
+          redemptions: 3,
+          balance: 2.5,
+          closed_at: null,
+        });
       });
 
-      it('ends an opening at the next one when the log lacks the closing', async () => {
-        const list = await rows(
-          `SELECT status, round(lifespan_days)::int AS days FROM result_hopr_channel_lifetimes WHERE channel = $1 ORDER BY opening`,
-          [`0x${W}`],
-        );
-        assert.deepEqual(list, [
-          { status: 'closed', days: 30 },
-          { status: 'open', days: null },
-        ]);
+      it('counts a channel once when the log lacks a closing', async () => {
+        const [outgoing] = await node('open-outgoing', A);
+        assert.equal(Number(outgoing.channels), 2, 'X and W');
+        const last = (await node('open-over-time', A)).at(-1)!;
+        assert.equal(Number(last.outgoing), 2);
       });
 
       it('reads what a node did outside its channels', async () => {

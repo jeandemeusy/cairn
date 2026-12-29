@@ -61,3 +61,6 @@ funding, redemption and closing. Each links to the other. It reads the same
 Blokli `log` and blokli-light `block` tables as the Gnosis VPN bundle, from
 `piz-palu-prod` by default, and shares no query with it, so either can be
 imported or removed alone.
+A chart reads its query's whole result, and this network logs millions of channel
+events, so the results are kept small: a row per channel, a row per node and day
+(hour, for the last three days), and the latest operations.
