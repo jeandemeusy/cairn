@@ -42,11 +42,32 @@ export function useFailing(enabled: boolean): Failing[] {
   return enabled ? failing : NONE;
 }
 
-/** How many queries keep failing, each counted once however many sources. */
-export function useFailingCount(enabled: boolean): number {
-  return new Set(useFailing(enabled).map((entry) => entry.slug)).size;
+/** "2 queries and 1 fragment", each counted once however many its sources. */
+export function countKinds(
+  entries: ReadonlyArray<Pick<Failing, 'slug' | 'kind'>>,
+): string {
+  const count = (kind: Failing['kind']) =>
+    new Set(
+      entries.filter((entry) => entry.kind === kind).map((entry) => entry.slug),
+    ).size;
+  const queries = count('query');
+  const fragments = count('fragment');
+  return [
+    queries > 0 && `${queries} ${queries === 1 ? 'query' : 'queries'}`,
+    fragments > 0 && `${fragments} ${fragments === 1 ? 'fragment' : 'fragments'}`,
+  ]
+    .filter(Boolean)
+    .join(' and ');
 }
 
-/** The count in words: "3 queries keep failing". */
-export const failingText = (count: number): string =>
-  `${count} ${count === 1 ? 'query keeps' : 'queries keep'} failing`;
+/** What a badge says: how many keep failing, and which kinds, in words. */
+export function useFailingBadge(enabled: boolean): {
+  count: number;
+  text: string;
+} {
+  const failing = useFailing(enabled);
+  return {
+    count: new Set(failing.map((entry) => entry.slug)).size,
+    text: `Failing: ${countKinds(failing)}`,
+  };
+}
