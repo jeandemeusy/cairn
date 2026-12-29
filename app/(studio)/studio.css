@@ -3699,6 +3699,10 @@ a.settings-card {
   color: var(--muted);
 }
 
+.settings-card .nav-failing {
+  padding-inline: 8px;
+}
+
 /* No footer rule: the arrow closes the head row, at the corner, and darkens on hover
    like the one on the other cards. */
 .settings-card .item-card-head .settings-card-arrow {
@@ -3707,6 +3711,10 @@ a.settings-card {
   transition:
     color 140ms ease,
     transform 140ms ease;
+}
+
+.settings-card .nav-failing ~ .settings-card-arrow {
+  margin-left: 0;
 }
 
 .settings-card:hover .item-card-head .settings-card-arrow {

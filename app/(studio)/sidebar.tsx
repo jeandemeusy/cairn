@@ -22,7 +22,7 @@ import {
 import { Logo } from '../logo';
 import { StyleSwitch, ThemeSwitch } from '../style';
 import { api } from './api';
-import { useFailing } from './failing';
+import { failingText, useFailingCount } from './failing';
 import { SearchButton } from './search';
 import { setFolded, useFolded, useNav } from './nav';
 import { initialsOf } from './initials';
@@ -63,7 +63,7 @@ function NavLink({
   /** How many queries keep failing, shown as a count on the link. */
   failing?: number;
 }) {
-  const problem = `${failing} ${failing === 1 ? 'query keeps' : 'queries keep'} failing`;
+  const problem = failingText(failing);
   return (
     <LockedLink
       href={href}
@@ -124,9 +124,7 @@ export function Sidebar() {
   const { user, member, signOut } = useSession();
   const { dashboard, dashboardsRevision } = useNav();
   const folded = useFolded();
-  const failing = new Set(
-    useFailing(Boolean(user)).map((entry) => entry.slug),
-  ).size;
+  const failing = useFailingCount(Boolean(user));
   const [open, setOpen] = useState(false);
   // Set when the drawer is dismissed with Escape or its close button, which is
   // when focus goes back to the menu button; following a link leaves it where

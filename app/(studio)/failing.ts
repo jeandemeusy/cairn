@@ -41,3 +41,12 @@ export function useFailing(enabled: boolean): Failing[] {
   }, [enabled]);
   return enabled ? failing : NONE;
 }
+
+/** How many queries keep failing, each counted once however many sources. */
+export function useFailingCount(enabled: boolean): number {
+  return new Set(useFailing(enabled).map((entry) => entry.slug)).size;
+}
+
+/** The count in words: "3 queries keep failing". */
+export const failingText = (count: number): string =>
+  `${count} ${count === 1 ? 'query keeps' : 'queries keep'} failing`;
