@@ -63,6 +63,10 @@ const decreased = 'ChannelBalanceDecreased(bytes32,bytes32)';
 const redeemed = 'TicketRedeemed(bytes32,bytes32)';
 const closing = 'OutgoingChannelClosureInitiated(bytes32,bytes32)';
 const closed = 'ChannelClosed(bytes32,bytes32)';
+const transfer = 'Transfer(address,address,uint256)';
+const WXHOPR = 'd4fdec44db9d44b8f2b6d529620f9c0c7066a2c1';
+const tokens = (amount: number) =>
+  word((BigInt(amount) * 10n ** 18n).toString(16));
 
 /** One transaction: how many days ago, and its logs as [event, topics, data]. */
 type Transaction = [days: number, logs: [string, string, string][]];
@@ -138,6 +142,14 @@ const TRANSACTIONS: Transaction[] = [
   // Opened again although the log lacks the closing in between.
   [60, open(W, A, C, 1, 1)],
   [30, open(W, A, C, 2, 1)],
+  // The Safe receives 100 and pays 40 out; another holder's transfer is not its.
+  [70, [[transfer, word(C) + word(SAFE), tokens(100)]]],
+  [15, [[transfer, word(SAFE) + word(A), tokens(40)]]],
+  [14, [[transfer, word(A) + word(C), tokens(7)]]],
+  // C shares the Safe; A joined it and left.
+  [13, [['RegisteredNodeSafe(address,address)', word(SAFE) + word(C), '']]],
+  [12, [['RegisteredNodeSafe(address,address)', word(SAFE) + word(A), '']]],
+  [11, [['DergisteredNodeSafe(address,address)', word(SAFE) + word(A), '']]],
   // A channel whose opening is not in the log.
   [2, [[increased, ORPHAN, state(1, 1, 99)]]],
 ];
@@ -237,8 +249,15 @@ describe('hopr nodes bundle', () => {
           );
           for (const [at, [event, topics, data]] of logs.entries())
             await client.query(
-              `INSERT INTO log VALUES ($1, 0, $2, '\\x00', decode($3, 'hex'), ${expandEventTopics(`event_topic('${event}')`)} || decode($4, 'hex'), decode($5, 'hex'), FALSE)`,
-              [number, at, word(number.toString(16)), topics, data],
+              `INSERT INTO log VALUES ($1, 0, $2, decode($6, 'hex'), decode($3, 'hex'), ${expandEventTopics(`event_topic('${event}')`)} || decode($4, 'hex'), decode($5, 'hex'), FALSE)`,
+              [
+                number,
+                at,
+                word(number.toString(16)),
+                topics,
+                data,
+                event === transfer ? WXHOPR : '00',
+              ],
             );
         }
         // What a reorg removed does not count.
@@ -365,6 +384,34 @@ describe('hopr nodes bundle', () => {
             ['keys bound', 'key 42'],
           ],
         );
+      });
+
+      it('follows the Safe of a node', async () => {
+        const [balance] = await node('safe-balance', B);
+        assert.deepEqual(
+          [Number(balance.balance), Number(balance.received)],
+          [60, 100],
+        );
+        const [sharing] = await node('safe-sharing', B);
+        assert.equal(Number(sharing.nodes), 2);
+        assert.deepEqual(
+          (await node('safe-nodes', B)).map((row) => [row.node, row.safe]),
+          [
+            [`0x${B}`, `0x${SAFE}`],
+            [`0x${C}`, `0x${SAFE}`],
+          ],
+        );
+        const flows = await node('safe-flows', B, '30d');
+        assert.equal(Number(flows[0].balance), 100, 'before the window');
+        assert.equal(Number(flows.at(-1)!.balance), 60);
+        assert.equal(
+          flows.reduce((total, row) => total + Number(row.sent ?? 0), 0),
+          -40,
+        );
+        // A left it: nothing of the Safe is shown on it.
+        assert.equal((await node('safe-balance', A))[0].balance, null);
+        assert.deepEqual(await node('safe-nodes', A), []);
+        assert.deepEqual(await node('safe-flows', A), []);
       });
 
       it('counts a node’s channels, churn and lifespans', async () => {

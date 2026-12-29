@@ -55,7 +55,8 @@ whose blokli-light runs with it, `gnosis` by default.
 [`hopr-nodes.json`](../examples/bundles/hopr-nodes.json) follows one HOPR node
 or one payment channel on chain. The node dashboard takes a node's address and
 shows its open channels, those opened and closed, churn, lifespans, the wxHOPR
-in them, redemptions, and its key binding, announcements and Safe. The channel
+in them, redemptions, its key binding and announcements, and its Safe: the
+wxHOPR in it, what moved, and the nodes that share it. The channel
 dashboard takes a channel id and shows its balance over time and every opening,
 funding, redemption and closing. Each links to the other. It reads the same
 Blokli `log` and blokli-light `block` tables as the Gnosis VPN bundle, from
@@ -64,3 +65,6 @@ imported or removed alone.
 A chart reads its query's whole result, and this network logs millions of channel
 events, so the results are kept small: a row per channel, a row per node and day
 (hour, for the last three days), and the latest operations.
+The Safe's funds come from the wxHOPR transfers in a second data source, `gnosis`
+by default. The dashboard reads both sources, and one query runs on both so that a
+chart can join them; without the second source those tiles stay empty.

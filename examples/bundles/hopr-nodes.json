@@ -119,6 +119,22 @@
       "timeoutSeconds": null
     },
     {
+      "slug": "hopr-safes",
+      "title": "Safes",
+      "description": "Which Safe each node belongs to, and the wxHOPR moved by every address: read from two data sources, for charts to join.",
+      "kind": "query",
+      "sql": "-- The Safe of every node, and the wxHOPR moved in and out of every address.\n--\n-- The two are in different data sources: the HOPR contracts' events in one, the\n-- token's transfers in the other. This runs on both, each gives the rows it has,\n-- and a chart over both sources joins them on `safe`.\n--\n--   kind 'node'      a node and the Safe it is registered to now, since `time`\n--   kind 'transfers' the wxHOPR an address received and sent in a day, or an\n--                    hour since the start of the third day back. All addresses\n--                    are here, as the token's source cannot tell a Safe.\n--\n-- The contract spells a node's leaving DergisteredNodeSafe; both are read.\nWITH registration AS (\n  SELECT DISTINCT ON (SUBSTRING(topics FROM 77 FOR 20))\n    SUBSTRING(topics FROM 77 FOR 20) AS node,\n    SUBSTRING(topics FROM 45 FOR 20) AS safe,\n    SUBSTRING(topics FROM 1 FOR 32) = event_topic('RegisteredNodeSafe(address,address)') AS joined,\n    block_number\n  FROM log\n  WHERE removed = FALSE\n    AND SUBSTRING(topics FROM 1 FOR 32) = ANY (ARRAY[\n      event_topic('RegisteredNodeSafe(address,address)'),\n      event_topic('DeregisteredNodeSafe(address,address)'),\n      event_topic('DergisteredNodeSafe(address,address)')\n    ])\n    AND OCTET_LENGTH(topics) = 96\n  ORDER BY SUBSTRING(topics FROM 77 FOR 20), block_number DESC, tx_index DESC, log_index DESC\n),\ntransfer AS (\n  SELECT\n    SUBSTRING(l.topics FROM 45 FOR 20) AS sender,\n    SUBSTRING(l.topics FROM 77 FOR 20) AS recipient,\n    {{> hopr-uint(SUBSTRING(l.data FROM 21 FOR 12))}} * 0.000000000000000001 AS amount,\n    -- The newest block's header may not be stored yet.\n    COALESCE(b.timestamp, now()) AS time\n  FROM log AS l\n  LEFT JOIN block AS b ON b.number = l.block_number\n  WHERE l.removed = FALSE\n    AND l.address = '\\xd4fdec44db9d44b8f2b6d529620f9c0c7066a2c1'::bytea\n    AND SUBSTRING(l.topics FROM 1 FOR 32) = event_topic('Transfer(address,address,uint256)')\n    AND OCTET_LENGTH(l.topics) = 96\n)\nSELECT\n  'node' AS kind,\n  '0x' || encode(r.safe, 'hex') AS safe,\n  '0x' || encode(r.node, 'hex') AS node,\n  b.timestamp AS time,\n  NULL::numeric AS received,\n  NULL::numeric AS sent\nFROM registration AS r\nLEFT JOIN block AS b ON b.number = r.block_number\nWHERE r.joined\nUNION ALL\nSELECT\n  'transfers',\n  '0x' || encode(ends.address, 'hex'),\n  NULL,\n  CASE\n    WHEN t.time >= date_trunc('day', now()) - INTERVAL '3 days' THEN date_trunc('hour', t.time)\n    ELSE date_trunc('day', t.time)\n  END,\n  SUM(ends.received),\n  SUM(ends.sent)\nFROM transfer AS t\nCROSS JOIN LATERAL (VALUES\n  (t.recipient, t.amount, 0::numeric), (t.sender, 0::numeric, t.amount)\n) AS ends (address, received, sent)\nGROUP BY 2, 4",
+      "parameters": [],
+      "refreshSeconds": 3600,
+      "rowLimit": null,
+      "networks": [
+        "piz-palu-prod",
+        "gnosis"
+      ],
+      "combine": "concat",
+      "timeoutSeconds": 300
+    },
+    {
       "slug": "hopr-node-options",
       "title": "Node options",
       "description": "Every node with a channel, those with the most open ones first: the choices of the node variable.",
@@ -674,6 +690,145 @@
       }
     },
     {
+      "key": "hopr-node/safe-balance",
+      "query": "hopr-safes",
+      "title": "wxHOPR in the Safe",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "WITH own AS (\n  SELECT safe, time AS since FROM {{result}} WHERE kind = 'node' AND node = lower(trim({{node}}))\n)\nSELECT SUM(r.received - r.sent) AS balance, SUM(r.received) AS received\nFROM own\nJOIN {{result}} AS r ON r.kind = 'transfers' AND r.safe = own.safe",
+        "steps": [],
+        "options": {
+          "format": "decimal",
+          "caption": "received, all time",
+          "formats": {
+            "received": "decimal"
+          }
+        },
+        "encoding": {
+          "y": [
+            "balance"
+          ],
+          "note": "received"
+        }
+      }
+    },
+    {
+      "key": "hopr-node/safe-sharing",
+      "query": "hopr-safes",
+      "title": "Nodes in the Safe",
+      "description": "",
+      "type": "number",
+      "config": {
+        "sql": "WITH own AS (\n  SELECT safe, time AS since FROM {{result}} WHERE kind = 'node' AND node = lower(trim({{node}}))\n)\nSELECT NULLIF(COUNT(r.node), 0) AS nodes, MIN(own.since) AS since\nFROM own\nJOIN {{result}} AS r ON r.kind = 'node' AND r.safe = own.safe",
+        "steps": [],
+        "options": {
+          "format": "number",
+          "caption": "this one joined",
+          "formats": {
+            "since": "date"
+          }
+        },
+        "encoding": {
+          "y": [
+            "nodes"
+          ],
+          "note": "since"
+        }
+      }
+    },
+    {
+      "key": "hopr-node/safe-flows",
+      "query": "hopr-safes",
+      "title": "Funds of the Safe",
+      "description": "",
+      "type": "bar",
+      "config": {
+        "sql": "-- The line is the running total of the bars, from what the Safe held before\n-- the window.\nWITH own AS (\n  SELECT safe, time AS since FROM {{result}} WHERE kind = 'node' AND node = lower(trim({{node}}))\n),\nmine AS (\n  SELECT r.time, r.received, r.sent\n  FROM own\n  JOIN {{result}} AS r ON r.kind = 'transfers' AND r.safe = own.safe\n),\nbounds AS (\n  SELECT\n    CASE WHEN {{range}} ~ '^[0-9]+[hdw]$' THEN now() - ({{range}})::interval\n      ELSE GREATEST(earliest, {{range.first_day}}::timestamptz)\n    END AS first,\n    LEAST(now(), ({{range.last_day}} + 1)::timestamptz) AS last\n  FROM (SELECT MIN(time) AS earliest FROM mine) AS start\n  WHERE earliest IS NOT NULL\n),\nperiods AS (\n  SELECT period, first, last,\n    LEAST(period + ('1 ' || {{range.unit}})::interval, last) AS until\n  FROM bounds, generate_series(\n    date_trunc({{range.unit}}, first), last, ('1 ' || {{range.unit}})::interval\n  ) AS period\n  WHERE period < last\n)\nSELECT p.period,\n  SUM(m.received) FILTER (WHERE m.time >= p.period) AS received,\n  -SUM(m.sent) FILTER (WHERE m.time >= p.period) AS sent,\n  COALESCE(SUM(m.received - m.sent), 0) AS balance\nFROM periods AS p\nLEFT JOIN mine AS m ON m.time < p.until\nGROUP BY p.period\nORDER BY p.period",
+        "steps": [],
+        "options": {
+          "order": [
+            "received",
+            "sent",
+            "balance"
+          ],
+          "stacked": true,
+          "alignZero": true,
+          "rightAxis": {
+            "title": "balance"
+          },
+          "step": true,
+          "format": "decimal",
+          "xAxis": {
+            "linear": true
+          },
+          "legend": true,
+          "legendPosition": "below",
+          "formats": {
+            "period": "date"
+          },
+          "series": {
+            "received": {
+              "color": "#5294ff"
+            },
+            "sent": {
+              "color": "#ff4d50"
+            },
+            "balance": {
+              "color": "#80838a",
+              "mark": "line",
+              "axis": "right"
+            }
+          }
+        },
+        "encoding": {
+          "x": "period",
+          "y": [
+            "received",
+            "sent",
+            "balance"
+          ]
+        }
+      }
+    },
+    {
+      "key": "hopr-node/safe-nodes",
+      "query": "hopr-safes",
+      "title": "Nodes of the Safe",
+      "description": "",
+      "type": "table",
+      "config": {
+        "sql": "WITH own AS (\n  SELECT safe, time AS since FROM {{result}} WHERE kind = 'node' AND node = lower(trim({{node}}))\n)\nSELECT r.node, r.time AS joined, r.safe\nFROM own\nJOIN {{result}} AS r ON r.kind = 'node' AND r.safe = own.safe\nORDER BY r.node = lower(trim({{node}})) DESC, r.time DESC NULLS LAST, r.node\nLIMIT 500",
+        "steps": [],
+        "options": {
+          "columns": [
+            "node",
+            "joined",
+            "safe"
+          ],
+          "formats": {
+            "joined": "date"
+          },
+          "pageSize": 20,
+          "tableColumns": {
+            "node": {
+              "link": "/dashboards/hopr-node?node={{node}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            },
+            "safe": {
+              "link": "https://gnosisscan.io/address/{{safe}}",
+              "text": true,
+              "condensed": true,
+              "monospace": true
+            }
+          }
+        },
+        "encoding": {}
+      }
+    },
+    {
       "key": "hopr-channel/status",
       "query": "hopr-channels",
       "title": "Status",
@@ -1018,9 +1173,10 @@
           "type": "network",
           "label": "Network",
           "hidden": true,
-          "default": "piz-palu-prod",
+          "default": "all",
           "networks": [
-            "piz-palu-prod"
+            "piz-palu-prod",
+            "gnosis"
           ],
           "showLabel": false
         },
@@ -1223,12 +1379,87 @@
         },
         {
           "kind": "text",
-          "text": "Channels",
+          "text": "Safe",
           "width": 12,
           "height": 80,
           "options": {
             "layout": {
               "row": 11,
+              "unit": "cells",
+              "column": 0
+            }
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/safe-balance",
+          "width": 3,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 12,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/safe-sharing",
+          "width": 3,
+          "height": 120,
+          "options": {
+            "layout": {
+              "row": 14,
+              "rows": 2,
+              "unit": "cells",
+              "column": 0
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/safe-flows",
+          "width": 5,
+          "height": 240,
+          "options": {
+            "note": "wxHOPR in and out, bars. Balance at the end of each period, line, right axis. All the nodes of the Safe draw on it.",
+            "layout": {
+              "row": 12,
+              "rows": 4,
+              "unit": "cells",
+              "column": 3
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "visualization",
+          "chart": "hopr-node/safe-nodes",
+          "width": 4,
+          "height": 240,
+          "options": {
+            "note": "Nodes registered to the same Safe now, this one first.",
+            "layout": {
+              "row": 12,
+              "rows": 4,
+              "unit": "cells",
+              "column": 8
+            },
+            "requires": "node"
+          }
+        },
+        {
+          "kind": "text",
+          "text": "Channels",
+          "width": 12,
+          "height": 80,
+          "options": {
+            "layout": {
+              "row": 16,
               "unit": "cells",
               "column": 0
             }
@@ -1242,7 +1473,7 @@
           "options": {
             "note": "Channels that stood at some point in the window, open ones first, up to 500, each with its latest opening. Pick a channel or a peer to open its record.",
             "layout": {
-              "row": 12,
+              "row": 17,
               "rows": 5,
               "unit": "cells",
               "column": 0
@@ -1258,7 +1489,7 @@
           "options": {
             "note": "Channels closed in the window, by the days from opening to closing.",
             "layout": {
-              "row": 12,
+              "row": 17,
               "rows": 5,
               "unit": "cells",
               "column": 8
@@ -1273,7 +1504,7 @@
           "height": 80,
           "options": {
             "layout": {
-              "row": 17,
+              "row": 22,
               "unit": "cells",
               "column": 0
             }
@@ -1287,7 +1518,7 @@
           "options": {
             "note": "A redemption or an opening counts once, although the contract logs two events for each. So does a closing, however often it is started again.",
             "layout": {
-              "row": 18,
+              "row": 23,
               "rows": 4,
               "unit": "cells",
               "column": 0
@@ -1303,7 +1534,7 @@
           "options": {
             "note": "Key binding, announcements and Safe, all time.",
             "layout": {
-              "row": 18,
+              "row": 23,
               "rows": 4,
               "unit": "cells",
               "column": 6
@@ -1319,7 +1550,7 @@
           "options": {
             "note": "The latest 100, whatever the window. Credited: a ticket redeemed on the channel in the other direction was paid into this one.",
             "layout": {
-              "row": 22,
+              "row": 27,
               "rows": 5,
               "unit": "cells",
               "column": 0
