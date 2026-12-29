@@ -15,6 +15,7 @@ import {
 import { api, messageOf } from '../../api';
 import { useSession } from '../../session';
 import { initialsOf } from '../../initials';
+import { ago } from '../../time';
 
 type Role = 'viewer' | 'editor' | 'admin';
 
@@ -76,6 +77,13 @@ const ACTION_TEXT: Record<string, string> = {
   'account.role': 'changed the role of',
   'account.disable': 'disabled',
   'account.enable': 'enabled',
+  'bundle.install': 'imported the bundle',
+  'bundle.remove': 'removed the bundle',
+  'embed.create': 'created an embed link for the dashboard',
+  'embed.revoke': 'revoked an embed link of the dashboard',
+  'query.visibility': 'changed who can see the query',
+  'token.create': 'created an API token',
+  'token.revoke': 'revoked an API token',
 };
 
 /** Parses lines like `a@b.org`, `a@b.org, editor` or `a@b.org editor`. */
@@ -101,27 +109,6 @@ const withoutKey = <T,>(record: Record<string, T>, key: string) =>
 const label = (account: Account) => account.email ?? account.username;
 
 const initials = (account: Account) => initialsOf(label(account));
-
-const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
-  ['day', 86_400_000],
-  ['hour', 3_600_000],
-  ['minute', 60_000],
-];
-
-/** "5 minutes ago", falling back to the date for anything older than a week. */
-function ago(iso: string): string {
-  const age = Date.now() - new Date(iso).getTime();
-  if (age > 7 * 86_400_000) return new Date(iso).toLocaleDateString();
-  for (const [unit, size] of UNITS) {
-    if (age >= size) {
-      return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(
-        -Math.floor(age / size),
-        unit,
-      );
-    }
-  }
-  return 'just now';
-}
 
 const STATUS: Record<Account['status'], { text: string; badge: string }> = {
   active: { text: 'Active', badge: 'ready' },
@@ -537,7 +524,9 @@ export function UserSettings() {
       {isAdmin && (
         <section className="account-section">
           <h2>Recent changes</h2>
-          {audit.length === 0 ? (
+          {!accounts ? (
+            !error && <p className="studio-muted">Loading…</p>
+          ) : audit.length === 0 ? (
             <p className="studio-muted">Nothing yet.</p>
           ) : (
             <>
@@ -553,7 +542,10 @@ export function UserSettings() {
                     <span>
                       <strong>{entry.actor}</strong>{' '}
                       {ACTION_TEXT[entry.action] ?? entry.action}{' '}
-                      <strong>{entry.target}</strong>
+                      {/* A token's target is its id, which names nothing. */}
+                      {!entry.action.startsWith('token.') && (
+                        <strong>{entry.target}</strong>
+                      )}
                       {entry.action === 'account.role' &&
                         `, from ${String(entry.detail.from)} to ${String(entry.detail.to)}`}
                     </span>

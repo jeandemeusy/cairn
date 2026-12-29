@@ -3,38 +3,20 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Folder, FolderInput, Plus, Search } from 'lucide-react';
+import { Check, Folder, FolderInput, FolderPlus, Plus } from 'lucide-react';
 
 import { api, ApiError, type DashboardRecord } from '../api';
 import { ItemCard } from '../item-card';
 import { useNav } from '../nav';
+import { SearchBox } from '../search-box';
 import { useSession } from '../session';
+import { ago } from '../time';
 
 type Summary = Omit<DashboardRecord, 'widgets'> & {
   charts: number;
   folderId: string | null;
 };
 type FolderRecord = { id: string; name: string };
-
-const UPDATED = new Intl.DateTimeFormat('en', {
-  day: 'numeric',
-  month: 'short',
-});
-const UPDATED_WITH_YEAR = new Intl.DateTimeFormat('en', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-});
-
-/** "Dec 10" this year, "Dec 10, 2025" before, so a footer stays on one line. */
-function updatedOn(value: string): string {
-  const date = new Date(value);
-  return (
-    date.getFullYear() === new Date().getFullYear()
-      ? UPDATED
-      : UPDATED_WITH_YEAR
-  ).format(date);
-}
 
 /**
  * Moving a dashboard to a folder: an icon that appears with the star, and a
@@ -168,6 +150,7 @@ export function DashboardList() {
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [creating, setCreating] = useState(false);
+  const [adding, setAdding] = useState<'dashboard' | 'folder' | null>(null);
   const [folders, setFolders] = useState<FolderRecord[]>([]);
   const [folderName, setFolderName] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -195,6 +178,7 @@ export function DashboardList() {
     try {
       await api(path, { method, body });
       setFolderName('');
+      setAdding(null);
       setRenaming(null);
       dashboardsChanged();
     } catch (failure) {
@@ -215,11 +199,11 @@ export function DashboardList() {
         badges={
           dashboard.visibility !== 'public' ? (
             <span className={`badge ${dashboard.visibility}`}>
-              {dashboard.visibility}
+              {dashboard.visibility === 'private' ? 'Private' : 'Unlisted'}
             </span>
           ) : undefined
         }
-        meta={`${dashboard.charts} chart${dashboard.charts === 1 ? '' : 's'} · updated ${updatedOn(dashboard.updatedAt)}`}
+        meta={`${dashboard.charts} chart${dashboard.charts === 1 ? '' : 's'} · updated ${ago(dashboard.updatedAt)}`}
         actions={
           user && folders.length > 0 ? (
             <FolderMenu
@@ -279,45 +263,132 @@ export function DashboardList() {
           </p>
         </div>
         {user && (
-          <form
-            className="landing-tools"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void changeFolder('/api/v1/dashboard-folders', 'POST', {
-                name: folderName,
-              });
-            }}
-          >
+          <div className="landing-tools">
+            <button
+              type="button"
+              className="studio-button"
+              aria-expanded={adding === 'folder'}
+              onClick={() => setAdding(adding === 'folder' ? null : 'folder')}
+            >
+              <FolderPlus size={14} aria-hidden="true" /> New folder
+            </button>
+            <button
+              type="button"
+              className="studio-button primary"
+              aria-expanded={adding === 'dashboard'}
+              onClick={() =>
+                setAdding(adding === 'dashboard' ? null : 'dashboard')
+              }
+            >
+              <Plus size={14} aria-hidden="true" /> New dashboard
+            </button>
+          </div>
+        )}
+      </header>
+      {error && (
+        <p className="studio-error" role="alert">
+          {error}
+        </p>
+      )}
+      {user && adding === 'folder' && (
+        <form
+          className="studio-card list-create"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void changeFolder('/api/v1/dashboard-folders', 'POST', {
+              name: folderName,
+            });
+          }}
+        >
+          <label className="list-create-wide">
+            <span>Folder name</span>
             <input
               className="studio-input"
-              aria-label="New folder name"
-              placeholder="New folder"
+              // oxlint-disable-next-line jsx-a11y/no-autofocus -- the form opens to be typed into
+              autoFocus
               value={folderName}
               onChange={(event) => setFolderName(event.target.value)}
               required
               maxLength={200}
             />
-            <button className="studio-button" type="submit" disabled={working}>
-              <Plus size={15} /> Add
+          </label>
+          <div className="list-create-actions">
+            <button
+              type="submit"
+              className="studio-button primary"
+              disabled={working}
+            >
+              Create
             </button>
-          </form>
-        )}
-      </header>
-      {error && <p className="studio-error">{error}</p>}
+            <button
+              type="button"
+              className="studio-button"
+              onClick={() => setAdding(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {user && adding === 'dashboard' && (
+        <form
+          className="studio-card list-create dashboard-create"
+          onSubmit={(event) => void create(event)}
+        >
+          <label>
+            <span>Title</span>
+            <input
+              className="studio-input"
+              // oxlint-disable-next-line jsx-a11y/no-autofocus -- the form opens to be typed into
+              autoFocus
+              value={title}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                setSlug(
+                  event.target.value
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '-')
+                    .replace(/^-+|-+$/g, ''),
+                );
+              }}
+              required
+            />
+          </label>
+          <label>
+            <span>Address</span>
+            <input
+              className="studio-input mono"
+              placeholder="my-dashboard"
+              value={slug}
+              onChange={(event) => setSlug(event.target.value)}
+              required
+            />
+          </label>
+          <div className="list-create-actions">
+            <button
+              type="submit"
+              className="studio-button primary"
+              disabled={creating}
+            >
+              {creating ? 'Creating…' : 'Create'}
+            </button>
+            <button
+              type="button"
+              className="studio-button"
+              onClick={() => setAdding(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
       {dashboards === null && !error && (
         <p className="studio-muted">Loading…</p>
       )}
       {dashboards && dashboards.length > 5 && (
-        <label className="landing-filter">
-          <Search size={15} aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Filter dashboards"
-            placeholder="Filter dashboards"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-          />
-        </label>
+        <div className="list-controls">
+          <SearchBox label="Search dashboards" value={filter} onChange={setFilter} />
+        </div>
       )}
       {dashboards &&
         folders.map((folder) => {
@@ -442,47 +513,6 @@ export function DashboardList() {
           )}
           <div className="landing-cards">
             {cards(inFolder(null))}
-            {user && !needle && (
-              <form
-                className="item-card new-item"
-                onSubmit={(event) => void create(event)}
-              >
-                <header className="item-card-head">
-                  <span className="item-card-kind">New dashboard</span>
-                </header>
-                <input
-                  className="studio-input"
-                  placeholder="Title"
-                  aria-label="Dashboard title"
-                  value={title}
-                  onChange={(event) => {
-                    setTitle(event.target.value);
-                    setSlug(
-                      event.target.value
-                        .toLowerCase()
-                        .replace(/[^a-z0-9]+/g, '-')
-                        .replace(/^-+|-+$/g, ''),
-                    );
-                  }}
-                  required
-                />
-                <input
-                  className="studio-input mono"
-                  placeholder="address, e.g. my-dashboard"
-                  aria-label="Dashboard slug"
-                  value={slug}
-                  onChange={(event) => setSlug(event.target.value)}
-                  required
-                />
-                <button
-                  className="studio-button primary"
-                  type="submit"
-                  disabled={creating}
-                >
-                  <Plus size={15} /> Create
-                </button>
-              </form>
-            )}
           </div>
         </section>
       )}
@@ -494,7 +524,7 @@ export function DashboardList() {
           No dashboards yet.{' '}
           {user ? (
             <>
-              Create one with the form here, or import one somebody shared as a
+              Create one with New dashboard, or import one somebody shared as a
               bundle from <Link href="/settings/bundles">Bundles</Link>.
             </>
           ) : (

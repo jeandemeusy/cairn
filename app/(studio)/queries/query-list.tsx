@@ -6,16 +6,9 @@ import { Lock, Plus } from 'lucide-react';
 
 import { api, ApiError, type QuerySummary } from '../api';
 import { LockedLink } from '../locked-link';
+import { SearchBox } from '../search-box';
 import { useSession } from '../session';
-
-function age(iso: string): string {
-  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} h ago`;
-  return new Date(iso).toLocaleDateString();
-}
+import { ago } from '../time';
 
 const FRAGMENT_HINT =
   'SQL saved to be reused by other queries, standing in for a table or a value.';
@@ -88,14 +81,7 @@ export function QueryList() {
       </header>
 
       <div className="list-controls">
-        <input
-          className="studio-input"
-          type="search"
-          placeholder="Search"
-          aria-label="Search queries"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-        />
+        <SearchBox label="Search queries" value={filter} onChange={setFilter} />
         <fieldset className="network-switch">
           <legend className="sr-only">Kind</legend>
           {(['all', 'query', 'fragment'] as const).map((value) => (
@@ -173,8 +159,15 @@ export function QueryList() {
                 </td>
                 <td>{every(query.refreshSeconds)}</td>
                 <td>{query.version ? `v${query.version}` : '—'}</td>
-                <td className="quiet-cell nowrap">
-                  {query.builtin ? '—' : age(query.updatedAt)}
+                <td
+                  className="quiet-cell nowrap"
+                  title={
+                    query.builtin
+                      ? undefined
+                      : new Date(query.updatedAt).toLocaleString()
+                  }
+                >
+                  {query.builtin ? '—' : ago(query.updatedAt)}
                 </td>
               </tr>
             ))}
@@ -183,7 +176,7 @@ export function QueryList() {
       )}
       {queries !== null && !visible.length && (
         <p className="studio-muted">
-          {queries.length ? 'Nothing matches.' : 'No queries yet.'}
+          {queries.length ? 'No query matches.' : 'No queries yet.'}
         </p>
       )}
     </main>

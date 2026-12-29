@@ -51,8 +51,8 @@ export function ChartPicker({
         <input
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- the picker opens to be typed into
           autoFocus
-          placeholder="Find a chart or query…"
-          aria-label="Find a chart"
+          placeholder="Search charts and queries"
+          aria-label="Search charts and queries"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />

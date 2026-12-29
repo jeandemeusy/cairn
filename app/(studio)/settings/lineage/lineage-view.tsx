@@ -5,18 +5,18 @@ import { useSearchParams } from 'next/navigation';
 import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   ArrowLeft,
-  ArrowUpRight,
+  ArrowRight,
   ChartColumn,
   Database,
   LayoutDashboard,
   Puzzle,
-  Search,
   Table2,
   type LucideIcon,
 } from 'lucide-react';
 
 import type { LineageKind, LineageNode } from '../../api';
 import { useLineage } from '../../lineage-data';
+import { SearchBox } from '../../search-box';
 import { useSession } from '../../session';
 import {
   around,
@@ -224,7 +224,7 @@ function Item({ graph, node }: { graph: Graph; node: LineageNode }) {
             )}
             {node.kind !== 'table' && (
               <Link className="studio-button" href={node.href}>
-                Open <ArrowUpRight size={13} aria-hidden="true" />
+                Open <ArrowRight size={13} aria-hidden="true" />
               </Link>
             )}
           </div>
@@ -378,17 +378,11 @@ export function LineageView() {
               ' Tables and private queries are listed for editors.'}
           </p>
         </div>
-        <label className="lineage-filter">
-          <Search size={14} aria-hidden="true" />
-          <input
-            className="studio-input"
-            type="search"
-            placeholder="Find a table, query, chart…"
-            value={text}
-            onChange={(event) => setTyped({ focus, text: event.target.value })}
-            aria-label="Find an item"
-          />
-        </label>
+        <SearchBox
+          label="Search tables, queries, charts"
+          value={text}
+          onChange={(value) => setTyped({ focus, text: value })}
+        />
       </header>
       {error && <p className="studio-error">{error}</p>}
       {!lineage && !error && <p className="studio-muted">Loading…</p>}

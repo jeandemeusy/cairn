@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { type QuerySummary, type SchemaTable } from '../api';
 import { HelpTip } from '../help-tip';
+import { SearchBox } from '../search-box';
 
 /** The tables of the data source, the fragments and the built-ins, each inserted at the cursor. */
 export function SchemaPanel({
@@ -49,13 +50,10 @@ export function SchemaPanel({
   return (
     <aside className="workbench-side" aria-label="Schema">
       <h2>Schema</h2>
-      <input
-        className="studio-input"
-        type="search"
-        placeholder="Filter tables, columns, fragments"
+      <SearchBox
+        label="Search schema"
         value={schemaFilter}
-        onChange={(event) => setSchemaFilter(event.target.value)}
-        aria-label="Filter tables, columns and fragments"
+        onChange={setSchemaFilter}
       />
       <div className="schema-list">
         {visibleTables.map((table) => (
@@ -93,7 +91,7 @@ export function SchemaPanel({
             </ul>
           </details>
         ))}
-        {status === 'loading' && <p className="studio-muted">Loading the schema…</p>}
+        {status === 'loading' && <p className="studio-muted">Loading…</p>}
         {status === 'error' && <p className="studio-muted">Could not load the schema for this data source.</p>}
         {status === 'ready' && !visibleTables.length && <p className="studio-muted">{schemaFilter ? 'No matching tables or columns.' : 'No readable tables or views.'}</p>}
       </div>

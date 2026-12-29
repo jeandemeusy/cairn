@@ -292,6 +292,8 @@ export function BundleSettings() {
         </section>
       )}
 
+      {user && !installed && !error && <p className="studio-muted">Loading…</p>}
+
       {user && installed && (
         <section className="bundle-list">
           <h2>Imported</h2>

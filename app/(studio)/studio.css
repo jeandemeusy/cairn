@@ -866,7 +866,11 @@ textarea.studio-input {
   color: color-mix(in srgb, var(--accent-2) 70%, var(--ink));
 }
 
-.badge.failed,
+.badge.failed {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  color: var(--danger-ink);
+}
+
 .badge.warn {
   background: var(--warn-halo);
   color: var(--warn-ink);
@@ -3293,8 +3297,7 @@ a.landing-stat:hover > svg {
   margin-bottom: 36px;
 }
 
-.page-head + .landing-section,
-.page-head + .landing-filter {
+.page-head + .landing-section {
   margin-top: 32px;
 }
 
@@ -3380,16 +3383,17 @@ a.landing-stat:hover > svg {
   gap: 8px;
 }
 
-.page-head > .landing-tools .studio-input {
-  width: 180px;
-}
+/* The field that narrows a list, on every page that has one. */
+.list-search {
+  --control-h: 32px;
 
-.landing-filter {
   display: flex;
+  flex: 0 1 320px;
   align-items: center;
-  gap: 9px;
-  max-width: 360px;
-  margin-bottom: 28px;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--control-h);
   padding: 0 12px;
   border: var(--control-border) solid var(--input-border);
   border-radius: var(--radius-control);
@@ -3397,16 +3401,21 @@ a.landing-stat:hover > svg {
   color: var(--muted);
 }
 
-.landing-filter:focus-within {
+.list-search:focus-within {
   border-color: var(--ink);
   outline: 2px solid transparent;
   box-shadow: var(--focus-ring);
 }
 
-.landing-filter input {
+.list-search svg {
+  flex: none;
+}
+
+.list-search input {
   flex: 1;
   min-width: 0;
-  min-height: 34px;
+  height: 100%;
+  padding: 0;
   border: 0;
   outline: none;
   background: none;
@@ -3664,23 +3673,6 @@ a.landing-stat:hover > svg {
   .item-card:not(:hover, :focus-within) .folder-menu {
     opacity: 1;
   }
-}
-
-.item-card.new-item {
-  border-style: dashed;
-  border-color: var(--line-strong);
-  background: transparent;
-  box-shadow: none;
-}
-
-.item-card.new-item:focus-within {
-  border-style: solid;
-  border-color: var(--ink);
-  background: var(--surface);
-}
-
-.item-card.new-item .studio-button {
-  align-self: flex-start;
 }
 
 /* Settings cards are item cards; the whole card is the link. */
@@ -5954,6 +5946,14 @@ a.settings-card {
   vertical-align: middle;
 }
 
+.run-error {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .runs-empty {
   display: flex;
   align-items: center;
@@ -6188,24 +6188,6 @@ a.settings-card {
 
   /* Its columns follow the room there is, whatever the sidebar takes. */
   container: lineage / inline-size;
-}
-
-.lineage-filter {
-  position: relative;
-  display: block;
-  flex: 0 0 280px;
-}
-
-.lineage-filter svg {
-  position: absolute;
-  top: 50%;
-  left: 11px;
-  color: var(--muted);
-  transform: translateY(-50%);
-}
-
-.lineage-filter input {
-  padding-left: 32px;
 }
 
 .lineage-back {
@@ -6606,11 +6588,11 @@ a.settings-card {
 }
 
 @media (width <= 900px) {
-  .page-head:has(.lineage-filter) {
+  .page-head:has(.list-search) {
     flex-wrap: wrap;
   }
 
-  .lineage-filter {
+  .page-head > .list-search {
     flex-basis: 100%;
   }
 }
@@ -7513,6 +7495,10 @@ button.review-row:hover {
   color: var(--muted);
 }
 
+.list-create.dashboard-create {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .list-create-wide,
 .list-create-actions {
   grid-column: 1 / -1;
@@ -8347,7 +8333,11 @@ button.review-row:hover {
   color: var(--ink);
 }
 
-[data-style='neubrutal'] .badge.failed,
+[data-style='neubrutal'] .badge.failed {
+  background: color-mix(in srgb, var(--danger) 45%, var(--surface));
+  color: var(--ink);
+}
+
 [data-style='neubrutal'] .badge.warn {
   background: var(--warn);
   color: var(--ink);
@@ -8400,17 +8390,6 @@ button.review-row:hover {
 /* Card heads are a ruled band, not a hairline. */
 [data-style='neubrutal'] .card-head {
   border-bottom: 2px solid var(--ink);
-}
-
-.stored-filter {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 8px;
-}
-
-.stored-filter .studio-input {
-  max-width: 260px;
 }
 
 .stored-failed {
@@ -9118,23 +9097,16 @@ button.review-row:hover {
 .token-form h2,
 .token-list h2 {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 10px;
   margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: 15px;
 }
 
 .token-count {
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--surface-alt);
+  color: var(--muted);
   font-size: 12px;
-  letter-spacing: 0;
-  text-transform: none;
+  font-weight: 400;
 }
 
 .token-row {
@@ -9422,7 +9394,7 @@ button.review-row:hover {
   .studio-field select:focus,
   .studio-field textarea:focus,
   .studio-input:focus,
-  .landing-filter:focus-within,
+  .list-search:focus-within,
   .sidebar-search:focus-visible,
   .lineage-node:focus-visible,
   .help-tip-button:focus-visible {

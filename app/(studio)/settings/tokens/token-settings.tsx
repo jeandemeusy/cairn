@@ -267,7 +267,7 @@ export function TokenSettings() {
 
       {member === null && (
         <p className="studio-muted">
-          <Link href="/login?next=/settings/tokens">Sign in</Link> to make a token.
+          <Link href="/login?next=/settings/tokens">Sign in</Link> to create a token.
         </p>
       )}
       {error && (
@@ -312,7 +312,7 @@ export function TokenSettings() {
                 </select>
               </label>
               <button type="submit" className="studio-button primary" disabled={busy}>
-                {busy ? 'Making…' : 'Make token'}
+                {busy ? 'Creating…' : 'Create token'}
               </button>
             </form>
 
@@ -327,7 +327,7 @@ export function TokenSettings() {
               <p className="token-empty">Loading…</p>
             ) : live.length === 0 ? (
               <p className="token-empty">
-                No active tokens. Make one above, then send it as{' '}
+                No active tokens. Create one above, then send it as{' '}
                 <code>Authorization: Bearer …</code> with each request.
               </p>
             ) : (

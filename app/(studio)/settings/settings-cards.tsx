@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 import { updatesText, useBundleUpdateCount } from '../bundle-updates';
 import { useFailingBadge } from '../failing';
@@ -50,7 +50,7 @@ export function SettingsCards() {
               {page.href === '/settings/bundles' && updates > 0 && (
                 <b className="nav-update">{updatesText(updates)}</b>
               )}
-              <ArrowUpRight
+              <ArrowRight
                 className="settings-card-arrow"
                 size={15}
                 aria-hidden="true"

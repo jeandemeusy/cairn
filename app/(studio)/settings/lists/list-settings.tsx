@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ListPlus, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 
 import { api, messageOf } from '../../api';
 import { useSession } from '../../session';
@@ -108,7 +108,7 @@ export function ListSettings() {
             className="studio-button primary"
             onClick={() => setCreating(!creating)}
           >
-            <ListPlus size={14} aria-hidden="true" /> New list
+            <Plus size={14} aria-hidden="true" /> New list
           </button>
         )}
       </header>
@@ -119,6 +119,8 @@ export function ListSettings() {
         </p>
       )}
       {error && <p className="studio-error">{error}</p>}
+
+      {user && !lists && !error && <p className="studio-muted">Loading…</p>}
 
       {creating && (
         <form
@@ -190,7 +192,7 @@ export function ListSettings() {
       )}
 
       {user && lists?.length === 0 && !creating && (
-        <p className="studio-muted runs-empty">
+        <p className="studio-muted">
           No lists yet. Create one when a query needs values you would rather
           keep here than write into its SQL.
         </p>
