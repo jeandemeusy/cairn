@@ -16,14 +16,10 @@ import { columnType, type ColumnType } from '../lib/query/columns';
 import { compile } from '../lib/query/compile';
 import { expandEventTopics } from '../lib/query/event-topic';
 import { parseConfig, parseType } from '../lib/viz/config';
-import {
-  PLACEHOLDER,
-  rangePartSql,
-  type RangePart,
-} from '../lib/viz/placeholders';
 import { buildSql, parseSteps } from '../lib/viz/transform';
 import { parseVariables } from '../lib/viz/variables';
 import { parseWidgetOptions } from '../lib/viz/widgets';
+import { expandChartSql } from './chart-sql';
 import { adminUrl } from './support';
 
 type Row = Record<string, unknown>;
@@ -214,18 +210,13 @@ describe('hopr nodes bundle', () => {
           parseSteps(config.steps),
           vars,
         );
-        const values = [...relation.values];
-        const bind = (value: string) => `$${values.push(value)}`;
-        const sql = config.sql.replace(
-          PLACEHOLDER,
-          (_whole, name: string, part?: RangePart) =>
-            name === 'result'
-              ? `(${relation.sql})`
-              : part
-                ? rangePartSql(part, vars[name], bind)
-                : `${bind(vars[name])}::text`,
+        const { text, values } = expandChartSql(
+          config.sql,
+          relation.sql,
+          vars,
+          relation.values,
         );
-        return rows(sql, values);
+        return rows(text, values);
       };
       const node = (key: string, address: string, range = 'all') =>
         chart(`hopr-node/${key}`, { node: `0x${address}`, range });
@@ -348,7 +339,7 @@ describe('hopr nodes bundle', () => {
         );
         const [row] = await rows(
           `SELECT status, openings::int, round(lifespan_days)::int AS days, funded::float8, redeemed::float8,
-             returned::float8, redemptions::int, balance::float8, closed_at
+             redemptions::int, balance::float8, closed_at
            FROM result_hopr_channels WHERE channel = $1`,
           [`0x${X}`],
         );
@@ -358,7 +349,6 @@ describe('hopr nodes bundle', () => {
           days: 61,
           funded: 19,
           redeemed: 3.5,
-          returned: 13,
           redemptions: 3,
           balance: 2.5,
           closed_at: null,

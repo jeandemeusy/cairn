@@ -9,6 +9,7 @@ import { after, before, describe, it } from 'node:test';
 
 import pg from 'pg';
 
+import { expandChartSql } from './chart-sql';
 import { adminUrl } from './support';
 import {
   finalizeConfig,
@@ -17,13 +18,7 @@ import {
   type VisualizationType,
 } from '../lib/viz/config';
 import type { Builder } from '../lib/viz/builder';
-import {
-  PLACEHOLDER,
-  rangePartSql,
-  sqlRanges,
-  sqlVariables,
-  type RangePart,
-} from '../lib/viz/placeholders';
+import { rangePartSql, sqlRanges, sqlVariables } from '../lib/viz/placeholders';
 import { toBuilder } from '../lib/viz/to-builder';
 import {
   fieldsOf,
@@ -261,18 +256,7 @@ const PIPELINES: Record<string, Step[]> = {
 
 /** Runs chart SQL the way run.ts expands it, over the test rows. */
 function expand(sql: string, vars: Record<string, string | undefined>) {
-  const values: unknown[] = [];
-  const bind = (value: unknown) => `$${values.push(value)}`;
-  const text = sql.replace(
-    PLACEHOLDER,
-    (_, name: string, part: RangePart | undefined) =>
-      name === 'result'
-        ? '(SELECT * FROM stored)'
-        : part
-          ? rangePartSql(part, vars[name], bind)
-          : `${bind(vars[name] ?? null)}::text`,
-  );
-  return { text, values };
+  return expandChartSql(sql, 'SELECT * FROM stored', vars);
 }
 
 describe(
