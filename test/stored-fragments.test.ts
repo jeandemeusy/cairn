@@ -34,6 +34,9 @@ const STORED = [
   'chain-head',
   'stake-safes',
 ];
+// OutgoingChannelClosureInitiated(bytes32,bytes32)
+const CLOSURE_INITIATED =
+  '0061e8037197b4d91cf8add2a0736613459081f236d1c8ab58549ebbc330b4e3';
 // The queries whose cost was channel-events, read over stored fragments only.
 const DEPENDENTS = [
   'network-state',
@@ -569,6 +572,60 @@ describe(
           false,
           'a new version has nothing stored to continue',
         );
+      });
+    });
+
+    describe('closings started again', () => {
+      it('keeps the first closing of a channel only, and every figure', async () => {
+        const inline = { inline: true };
+        const figures = () =>
+          Promise.all(
+            [
+              'SELECT * FROM {{> vpn-redemptions}} AS r',
+              'SELECT * FROM {{> exit-channel-flows}} AS f',
+            ].map((sql) => rowsOf(sql, inline)),
+          );
+        const before = await figures();
+        const [channel] = (
+          await rowsOf(
+            `SELECT encode(channel_id, 'hex') FROM (
+               SELECT DISTINCT ON (channel_id) channel_id, status
+                 FROM {{> channel-events}} AS e
+                ORDER BY channel_id, block_number DESC, tx_index DESC, log_index DESC
+             ) AS latest WHERE status = 1`,
+            inline,
+          )
+        ).map((row) => (JSON.parse(row) as string[])[0]);
+        assert.ok(channel, 'an open channel');
+        // Three closings in a row, each with the state the channel was left in.
+        await onSource((client) =>
+          client.query(
+            `INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
+             SELECT block_number, tx_index, 2000000 + n, address,
+                    decode($1 || $2, 'hex'), set_byte(data, 6, 2)
+               FROM (SELECT * FROM log
+                      WHERE substring(topics from 33 for 32) = decode($2, 'hex')
+                        AND NOT removed AND octet_length(data) = 32
+                      ORDER BY block_number DESC, tx_index DESC, log_index DESC LIMIT 1) AS last,
+                    generate_series(1, 3) AS n`,
+            [CLOSURE_INITIATED, channel],
+          ),
+        );
+        try {
+          assert.deepEqual(
+            await rowsOf(
+              `SELECT log_index FROM {{> channel-events}} AS e
+                WHERE event = 'closure-initiated' AND log_index > 2000000`,
+              inline,
+            ),
+            ['["2000001"]'],
+          );
+          assert.deepEqual(await figures(), before);
+        } finally {
+          await onSource((client) =>
+            client.query('DELETE FROM log WHERE log_index > 2000000'),
+          );
+        }
       });
     });
 
