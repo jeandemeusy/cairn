@@ -64,8 +64,9 @@ wxHOPR in it, what moved, and the nodes that share it. The channel
 dashboard takes a channel id and shows its balance over time and every opening,
 funding, redemption and closing. Each links to the other. The network
 dashboard covers every channel and node: how many are open, the wxHOPR in them,
-a table of the nodes, and those that started closing a channel again while it was
-already closing, which only puts the closing off. It reads the same
+a table of the nodes, and the
+active ones that start closing channels that are already closing, a sign that
+their view of the network is outdated. It reads the same
 Blokli `log` and blokli-light `block` tables as the Gnosis VPN bundle, from
 `piz-palu-prod` by default, and shares no query with it, so either can be
 imported or removed alone.

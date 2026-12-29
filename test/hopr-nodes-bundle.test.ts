@@ -46,6 +46,7 @@ const Z = '03'.repeat(32); // C to B
 const W = '05'.repeat(32); // A to C
 const BUSY = '06'.repeat(32); // D to E
 const STUCK = '07'.repeat(32); // D to E, closing
+const LEFT = '08'.repeat(32); // E to D, closing for days
 const ORPHAN = '04'.repeat(32);
 
 const word = (hex: string) => hex.padStart(64, '0');
@@ -165,10 +166,14 @@ const TRANSACTIONS: Transaction[] = [
     ],
   ),
   // D starts closing another channel to E, twice too often.
-  [9, open(STUCK, D, E, 1, 1)],
+  [6, open(STUCK, D, E, 1, 1)],
   [0.3, [[closing, STUCK, state(2, 1, 1)]]],
   [0.2, [[closing, STUCK, state(2, 1, 1)]]],
   [0.1, [[closing, STUCK, state(2, 1, 1)]]],
+  // So does E, on a channel it opened 9 days ago; it redeemed since.
+  [9, open(LEFT, E, D, 1, 1)],
+  [8.5, [[closing, LEFT, state(2, 1, 1)]]],
+  [8, [[closing, LEFT, state(2, 1, 1)]]],
   // A channel whose opening is not in the log.
   [2, [[increased, ORPHAN, state(1, 1, 99)]]],
 ];
@@ -399,25 +404,33 @@ describe('hopr nodes bundle', () => {
         }
       });
 
-      it('lists the nodes that start a closing again', async () => {
+      it('lists the active nodes that start a closing again', async () => {
         const list = async (range: string) =>
           (await network('repeated-closings', range)).map((row) => [
             row.node,
             Number(row.in_window),
-            Number(row.repeats),
             Number(row.channels),
-            Number(row.pending),
+            Math.round(
+              (Date.now() - (row.active_at as Date).getTime()) / 86_400_000,
+            ),
           ]);
-        // A started X three times, 40 days ago, then closed it. D's channel is
-        // still closing, after two more starts in the last hours.
-        assert.deepEqual(await list('all'), [
-          [`0x${A}`, 2, 2, 1, 0],
-          [`0x${D}`, 2, 2, 1, 1],
-        ]);
-        assert.deepEqual(await list('1d'), [
-          [`0x${D}`, 2, 2, 1, 1],
-          [`0x${A}`, 0, 2, 1, 0],
-        ]);
+        // D opened a channel 6 days ago, E redeemed a ticket 5 days ago. A also
+        // repeated a closing, but last did anything 20 days ago.
+        const D_ROW = [`0x${D}`, 2, 1, 6];
+        assert.deepEqual(await list('all'), [D_ROW, [`0x${E}`, 1, 1, 5]]);
+        assert.deepEqual(await list('30d'), [D_ROW, [`0x${E}`, 1, 1, 5]]);
+        assert.deepEqual(await list('1d'), [D_ROW]);
+        assert.deepEqual(
+          await rows(
+            `SELECT node, SUM(repeats)::int AS repeats, BOOL_OR(pending) AS pending
+             FROM result_hopr_repeated_closings GROUP BY node ORDER BY node`,
+          ),
+          [
+            { node: `0x${A}`, repeats: 2, pending: false },
+            { node: `0x${D}`, repeats: 2, pending: true },
+            { node: `0x${E}`, repeats: 1, pending: true },
+          ],
+        );
       });
 
       it('counts every channel of the network once', async () => {
@@ -428,11 +441,11 @@ describe('hopr nodes bundle', () => {
               Number(value),
             ]),
           );
-        // X 2.5, Y 8.5, W 1 and D's busy one 800 are open; D's other is closing.
-        assert.deepEqual(await one('channels-open'), { channels: 4, ever: 6 });
-        assert.deepEqual(await one('closing'), { closing: 1, balance: 1 });
+        // X 2.5, Y 8.5, W 1 and D's busy one 800 are open; D's other and E's are closing.
+        assert.deepEqual(await one('channels-open'), { channels: 4, ever: 7 });
+        assert.deepEqual(await one('closing'), { closing: 2, balance: 2 });
         assert.deepEqual(await one('nodes-connected'), { nodes: 5, ever: 5 });
-        assert.equal((await one('held')).held, 813);
+        assert.equal((await one('held')).held, 814);
         for (const range of ['7d', '30d', 'all'])
           assert.equal(
             Number((await network('open-over-time', range)).at(-1)!.open),
@@ -443,14 +456,14 @@ describe('hopr nodes bundle', () => {
           list.reduce((total, row) => total + Number(row[column] ?? 0), 0);
         const funds = await network('funds');
         // Opened and funded: X 19, Y 5, Z 1, W 1 (opened again with what it
-        // held), D 2,001. Closed: X 13, Z 1.
+        // held), D 2,001, E 1. Closed: X 13, Z 1.
         assert.deepEqual(
           ['funded', 'redeemed', 'returned'].map((name) => sum(funds, name)),
-          [2027, -1203.5, -14],
+          [2028, -1203.5, -14],
         );
         assert.equal(sum(await network('lifespans'), 'channels'), 2);
         const repeats = await network('repeats-over-time');
-        assert.equal(sum(repeats, 'repeats'), 4);
+        assert.equal(sum(repeats, 'repeats'), 5);
         const nodes = await network('nodes');
         assert.deepEqual(
           nodes
