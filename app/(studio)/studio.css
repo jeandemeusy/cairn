@@ -3414,6 +3414,44 @@ button.chip {
   color: var(--ink);
 }
 
+.landing-empty a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* The ways to a first dashboard, each a link as a whole. */
+.get-started {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.get-started a {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  height: 100%;
+  padding: 20px 22px;
+  border: var(--tile-border) solid var(--tile-border-color);
+  border-radius: var(--tile-radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.get-started a:hover {
+  border-color: var(--ink);
+}
+
+.get-started strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink);
+  font-size: 15px;
+}
+
 /* An item card: the dashboard tile's shape, as a link. */
 .item-card {
   position: relative;

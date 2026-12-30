@@ -6,6 +6,7 @@ import { ArrowRight, Clock3, LayoutDashboard, Search } from 'lucide-react';
 import { api, type DashboardRecord, type QuerySummary } from './api';
 import { Attention } from './attention';
 import { DashboardPreview, usePreview } from './dashboard-preview';
+import { GetStarted } from './get-started';
 import { ItemCard } from './item-card';
 import { usePersonal, type PersonalItem } from './personal';
 import { pickDashboards } from './preview';
@@ -142,6 +143,9 @@ export function Home() {
   );
   const preview = usePreview(candidates);
   const waiting = !settled || preview === undefined;
+  // Nothing to open, star or have viewed.
+  const empty =
+    !dashboards.length && !favoriteCards.length && !recentRows.length;
   const others = cards(
     dashboards
       .filter((d) => d.slug !== preview?.slug)
@@ -177,7 +181,10 @@ export function Home() {
           )}
         </>
       )}
-      {!waiting && !error && !preview && (
+      {!waiting && !error && empty && (
+        <GetStarted reader={user ? 'editor' : member ? 'viewer' : 'visitor'} />
+      )}
+      {!waiting && !error && !preview && !empty && (
         <div className="landing-columns">
           <section className="landing-section">
             <div className="landing-section-head">

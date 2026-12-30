@@ -219,6 +219,8 @@ chart tiles of the most recently updated dashboard they may read, on its default
 variables (the next ones are tried, up to three, when it has no chart to draw);
 signed out, only a public dashboard is chosen. Editors also see
 **Needs attention** there when queries keep failing or stored results are stale.
+Without any dashboard to read, Home offers editors the ways to a first one, and
+tells others why there is nothing to see.
 
 A tile's note is behind its title, so it takes no room from the data: point at
 the title, or focus or tap the ⓘ beside it. An enlarged tile writes it out, and

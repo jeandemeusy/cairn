@@ -142,7 +142,12 @@ function FolderMenu({
 }
 
 /** Every dashboard as a card, by folder, the bundled ones first. */
-export function DashboardList() {
+export function DashboardList({
+  adding: asked = false,
+}: {
+  /** Whether to start with the form for a new dashboard open. */
+  adding?: boolean;
+}) {
   const { user } = useSession();
   const { dashboardsChanged, dashboardsRevision } = useNav();
   const router = useRouter();
@@ -151,7 +156,9 @@ export function DashboardList() {
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [creating, setCreating] = useState(false);
-  const [adding, setAdding] = useState<'dashboard' | 'folder' | null>(null);
+  const [adding, setAdding] = useState<'dashboard' | 'folder' | null>(
+    asked ? 'dashboard' : null,
+  );
   const [folders, setFolders] = useState<FolderRecord[]>([]);
   const [folderName, setFolderName] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -228,6 +235,8 @@ export function DashboardList() {
   /** Opens one of the two forms, empty, or closes the one open. */
   const open = (form: 'dashboard' | 'folder' | null) => {
     setAdding(form);
+    // A reload then does not ask again.
+    if (!form && asked) window.history.replaceState(null, '', '/dashboards');
     setError(null);
     setTitle('');
     setSlug('');
