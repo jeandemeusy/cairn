@@ -44,10 +44,10 @@ export function MoreMenu({
         onToggle={(event) => {
           const box = event.currentTarget;
           if (event.newState !== 'open' || !button.current) return;
-          // Above its button, which is near the window's foot, and inside it.
+          // Above its button and ending with it, so that it covers the sidebar
+          // and not the page.
           const rect = button.current.getBoundingClientRect();
-          const room = window.innerWidth - box.offsetWidth - EDGE;
-          box.style.left = `${Math.max(EDGE, Math.min(rect.left, room))}px`;
+          box.style.left = `${Math.max(EDGE, rect.right - box.offsetWidth)}px`;
           box.style.bottom = `${window.innerHeight - rect.top + 6}px`;
         }}
       >

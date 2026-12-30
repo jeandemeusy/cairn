@@ -332,12 +332,13 @@
 
 .more-pop:popover-open {
   display: grid;
+  min-width: 200px;
   gap: 2px;
 }
 
 .more-appearance {
-  display: flex;
-  align-items: center;
+  display: grid;
+  justify-items: start;
   gap: 8px;
   margin: 4px 0;
   padding: 8px 10px;
