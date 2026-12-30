@@ -16,7 +16,7 @@ function PasswordForm({ name }: { name: string }) {
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
-  const [error, setError] = useState<{ field: Field; text: string } | null>(
+  const [error, setError] = useState<{ field: Field | null; text: string } | null>(
     null,
   );
   const [done, setDone] = useState(false);
@@ -42,12 +42,10 @@ function PasswordForm({ name }: { name: string }) {
       setAgain('');
       setDone(true);
     } catch (failure) {
+      const status = failure instanceof ApiError ? failure.status : 0;
       setError({
-        // A 400 is about the new password's rules.
-        field:
-          failure instanceof ApiError && failure.status === 400
-            ? 'password'
-            : 'current',
+        // Only these two answers are about a field.
+        field: status === 403 ? 'current' : status === 400 ? 'password' : null,
         text: messageOf(failure, 'Could not change the password.'),
       });
     } finally {

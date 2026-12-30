@@ -418,6 +418,15 @@ export async function acceptLink(
   assertPasswordRules(password);
   const hash = await hashPassword(password);
   return transaction(async (client) => {
+    // The account before the link, the order every other change locks them in.
+    const { rows: found } = await client.query<LinkRow>(LIVE_LINK, [
+      hashOf(token),
+    ]);
+    if (found[0]) {
+      await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [
+        found[0].user_id,
+      ]);
+    }
     const { rows } = await client.query<LinkRow>(
       `${LIVE_LINK} FOR UPDATE OF l`,
       [hashOf(token)],
@@ -516,14 +525,14 @@ export async function changePassword(
     : await verifyNothing(current);
   if (!valid) throw wrong();
   await attemptSucceeded(attempt);
+  // Only now, so that the answer says nothing to whoever does not know it.
+  if (password.normalize('NFKC') === current.normalize('NFKC')) {
+    throw badRequest('Choose a password different from the current one.');
+  }
 
   const hash = await hashPassword(password);
   return transaction(async (client) => {
-    // Links before the account, the order acceptLink locks them in.
-    await client.query(
-      'SELECT 1 FROM user_links WHERE user_id = $1 AND used_at IS NULL FOR UPDATE',
-      [account.id],
-    );
+    // The account before its links, the order issueLink locks them in.
     const { rows: locked } = await client.query<AccountRow>(
       `SELECT ${COLUMNS} FROM users WHERE id = $1 FOR UPDATE`,
       [account.id],

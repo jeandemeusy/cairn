@@ -109,6 +109,14 @@ export function limitLinkAccept(request: Request): void {
   limitKey(`accept:${addressBucket(address)}`, 10);
 }
 
+/**
+ * Counts one password change by an account: 10 a minute. A correct current
+ * password is no failed login, yet each change hashes twice.
+ */
+export function limitPasswordChange(userId: string): void {
+  limitKey(`password:${userId}`, 10);
+}
+
 /** Forgets every count. Tests only. */
 export function resetReadLimits(): void {
   hits.clear();

@@ -42,6 +42,7 @@ describe(
       audit: typeof import('../app/api/v1/admin/audit/route');
       queries: typeof import('../app/api/v1/queries/route');
       own: typeof import('../app/api/v1/auth/password/route');
+      limits: typeof import('../lib/api/rate-limit');
       tokens: typeof import('../app/api/v1/auth/tokens/route');
     };
     let admin = '';
@@ -131,6 +132,7 @@ describe(
         audit: await import('../app/api/v1/admin/audit/route'),
         queries: await import('../app/api/v1/queries/route'),
         own: await import('../app/api/v1/auth/password/route'),
+        limits: await import('../lib/api/rate-limit'),
         tokens: await import('../app/api/v1/auth/tokens/route'),
       };
       admin = cookieFrom(await signIn(undefined, ENV_PASSWORD));
@@ -573,6 +575,8 @@ describe(
           assert.equal((await change(from, 'not the password')).status, 403);
         }
         assert.equal(await failures(ip), 10);
+        // Past the route's own limit, to reach the login's.
+        routes.limits.resetReadLimits();
         const locked = await change(from);
         assert.equal(locked.status, 429);
         assert.ok(locked.headers.get('retry-after'));
@@ -586,6 +590,160 @@ describe(
         );
         assert.equal(login.status, 429);
         assert.equal((await signIn(email, OLD)).status, 200);
+      });
+
+      it('allows an account ten requests a minute', async () => {
+        const member = await join('eager@example.org', 'viewer', OLD);
+        for (let n = 0; n < 10; n += 1) {
+          const response = await change({ cookie: member.cookie }, OLD, 'short');
+          assert.equal(response.status, 400);
+        }
+        const limited = await change({ cookie: member.cookie });
+        assert.equal(limited.status, 429);
+        assert.ok(limited.headers.get('retry-after'));
+      });
+
+      it('refuses the current password as the new one, once it is verified', async () => {
+        const member = await join('same@example.org', 'viewer', OLD);
+        const from = { cookie: member.cookie };
+        assert.equal((await change(from, 'not the password', 'not the password')).status, 403);
+        assert.equal((await change(from, OLD, OLD)).status, 400);
+        assert.equal(await who(member.cookie), 'same@example.org');
+      });
+
+      /**
+       * Starts `operation` and stops it at its audit entry, the last thing it
+       * writes, so it holds the account's row. `racer` starts then, and must
+       * wait for it.
+       */
+      const during = async (
+        operation: () => Promise<Response>,
+        racer: () => Promise<Response>,
+      ) => {
+        const db = await lib.app.appDb();
+        const holder = await db.connect();
+        const waiting = async (count: number) => {
+          for (let n = 0; ; n += 1) {
+            assert.ok(n < 500, `never ${count} waiting`);
+            const { rows } = await db.query(
+              `SELECT 1 FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            );
+            if (rows.length >= count) return;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+        };
+        try {
+          await holder.query('BEGIN');
+          await holder.query('LOCK TABLE audit_log IN EXCLUSIVE MODE');
+          const first = operation();
+          await waiting(1);
+          const second = racer();
+          await waiting(2);
+          await holder.query('COMMIT');
+          return await Promise.all([first, second]);
+        } finally {
+          await holder.query('ROLLBACK');
+          holder.release();
+        }
+      };
+
+      it('lets no login or token slip past a change, a reset or a disable', async () => {
+        type Member = { cookie: string; id: string };
+        const operations = {
+          change: async (member: Member) => () =>
+            change({ cookie: member.cookie }),
+          reset: async (member: Member) => {
+            const { link } = await json(
+              await routes.link.POST(
+                request('POST', `/api/v1/admin/users/${member.id}/link`, {
+                  cookie: admin,
+                }),
+                context({ id: member.id }),
+              ),
+            );
+            return () => accept(tokenOf(link), NEW);
+          },
+          disable: async (member: Member) => () =>
+            patch(member.id, { disabled: true }),
+        };
+        for (const [name, prepare] of Object.entries(operations)) {
+          for (const kind of ['login', 'token'] as const) {
+            const label = `${kind} during ${name}`;
+            const email = `${kind}-${name}@example.org`;
+            const member = await join(email, 'viewer', OLD);
+            const other = cookieFrom(await signIn(email, OLD));
+            const [done, raced] = await during(
+              await prepare(member),
+              kind === 'login'
+                ? () => signIn(email, OLD)
+                : () =>
+                    routes.tokens.POST(
+                      request('POST', '/api/v1/auth/tokens', {
+                        cookie: other,
+                        body: {},
+                      }),
+                      undefined,
+                    ),
+            );
+            assert.equal(done.status, 200, label);
+            assert.equal(raced.status, 401, label);
+            const db = await lib.app.appDb();
+            const { rows } = await db.query(
+              `SELECT (SELECT COUNT(*) FROM sessions WHERE user_id = $1) AS sessions,
+                      (SELECT COUNT(*) FROM api_tokens WHERE user_id = $1) AS tokens`,
+              [member.id],
+            );
+            // The change and the reset leave the session they open themselves.
+            assert.equal(Number(rows[0].sessions), name === 'disable' ? 0 : 1, label);
+            assert.equal(Number(rows[0].tokens), 0, label);
+          }
+        }
+      });
+
+      it('lets no login slip past a new environment password', async () => {
+        const session = await import('../lib/auth/session');
+        const db = await lib.app.appDb();
+        const holder = await db.connect();
+        const before = process.env.CAIRN_EDITOR_PASSWORD_HASH;
+        try {
+          await holder.query('BEGIN');
+          const { rows } = await holder.query(
+            'SELECT id, password_hash FROM users WHERE managed_by_env',
+          );
+          await session.openSession(
+            rows[0].id,
+            request('POST', '/api/v1/auth/login'),
+            'unknown',
+            holder,
+            rows[0].password_hash,
+          );
+          process.env.CAIRN_EDITOR_PASSWORD_HASH =
+            await lib.password.hashPassword(NEW);
+          const sync = session.syncEnvUsers();
+          for (let n = 0; ; n += 1) {
+            assert.ok(n < 500, 'the sync never waited');
+            const waiting = await db.query(
+              `SELECT 1 FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            );
+            if (waiting.rowCount) break;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          await holder.query('COMMIT');
+          await sync;
+          const left = await db.query(
+            'SELECT 1 FROM sessions WHERE user_id = $1',
+            [rows[0].id],
+          );
+          assert.equal(left.rowCount, 0);
+        } finally {
+          await holder.query('ROLLBACK');
+          holder.release();
+          process.env.CAIRN_EDITOR_PASSWORD_HASH = before;
+          await session.syncEnvUsers();
+          admin = cookieFrom(await signIn(undefined, ENV_PASSWORD));
+        }
       });
 
       it('refuses the environment account, and says where its password is', async () => {

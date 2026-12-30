@@ -7,7 +7,7 @@ import type { PoolClient } from 'pg';
 import { badRequest, HttpError, notFound } from '../api/errors';
 import { appDb, transaction } from '../db/app';
 import { recordAudit } from './audit';
-import type { Principal } from './session';
+import { hasSession, type Principal } from './session';
 
 /**
  * Read-only API tokens: a secret an account makes for its own scripts and tools.
@@ -69,10 +69,14 @@ const COLUMNS = `id, label, created_at, expires_at,
   (expires_at IS NOT NULL AND expires_at <= now()) AS expired,
   revoked_at, last_used_at`;
 
-/** Makes a token for the caller. The secret is returned here and never again. */
+/**
+ * Makes a token for the caller, whose session is `request`'s. The secret is
+ * returned here and never again.
+ */
 export async function createApiToken(
   owner: Principal,
   input: { label?: unknown; expiresInDays?: unknown },
+  request: Request,
 ): Promise<{ token: string; apiToken: ApiToken }> {
   const label = input.label === undefined || input.label === null ? '' : input.label;
   if (typeof label !== 'string' || label.length > 120) {
@@ -90,6 +94,13 @@ export async function createApiToken(
   const apiToken = await transaction(async (client) => {
     // Serialised per account, so two requests cannot both pass the limit.
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`api-tokens:${owner.userId}`]);
+    // Waits for a password change or a disable in flight, then looks again, in
+    // a statement of its own, for the session it would have ended: a token made
+    // after its revocation would outlive it.
+    await client.query('SELECT 1 FROM users WHERE id = $1 FOR SHARE', [owner.userId]);
+    if (!(await hasSession(client, owner.userId, request))) {
+      throw new HttpError(401, 'Sign in first.');
+    }
     const { rows: held } = await client.query<{ n: string }>(
       `SELECT COUNT(*) AS n FROM api_tokens
         WHERE user_id = $1 AND revoked_at IS NULL

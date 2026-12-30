@@ -136,6 +136,12 @@ export async function syncEnvUsers(): Promise<void> {
   const changed = `SELECT id FROM users
      WHERE username = $1 AND managed_by_env AND password_hash IS DISTINCT FROM $2::text`;
   await transaction(async (client) => {
+    // Held first, so a login with the old password cannot add a session
+    // between the sessions being ended and the new hash being stored.
+    await client.query(
+      'SELECT 1 FROM users WHERE username = $1 AND managed_by_env FOR UPDATE',
+      [DEFAULT_USERNAME],
+    );
     await client.query(
       `UPDATE api_tokens SET revoked_at = now()
         WHERE revoked_at IS NULL AND user_id IN (${changed})`,
@@ -387,12 +393,19 @@ export async function authenticate(
     ? await verifyPassword(credentials.password, user.password_hash)
     : await verifyNothing(credentials.password);
 
-  if (valid && user) {
-    await attemptSucceeded(attempt);
+  if (!valid || !user?.password_hash) {
+    throw new HttpError(401, 'Invalid credentials.');
   }
-  if (!valid || !user) throw new HttpError(401, 'Invalid credentials.');
 
-  const opened = await openSession(user.id, request, ip);
+  // The attempt stays recorded as failed if the account changed meanwhile.
+  const opened = await openSession(
+    user.id,
+    request,
+    ip,
+    undefined,
+    user.password_hash,
+  );
+  await attemptSucceeded(attempt);
   return {
     ...opened,
     principal: {
@@ -404,27 +417,41 @@ export async function authenticate(
   };
 }
 
-/** Starts a session for an account that has just proved who it is. */
+/**
+ * Starts a session for an account that has just proved who it is.
+ *
+ * `verified` is the hash the password was checked against, for a caller that
+ * holds no lock on the account: the session opens only while the account still
+ * has it and is enabled. FOR SHARE waits for a change in flight to commit, then
+ * looks again, so an old password cannot slip a session past that change.
+ */
 export async function openSession(
   userId: string,
   request: Request,
   ip = clientIp(request),
   client?: Pick<PoolClient, 'query'>,
+  verified?: string,
 ): Promise<{ token: string; expiresAt: Date }> {
   const db = client ?? (await appDb());
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_HOURS * 3_600_000);
-  await db.query(
+  const { rowCount } = await db.query(
     `INSERT INTO sessions (token_hash, user_id, expires_at, ip, user_agent)
-     VALUES ($1, $2, $3, $4, $5)`,
+     SELECT $1::bytea, id, $3::timestamptz, $4::text, $5::text FROM users
+      WHERE id = $2
+        AND ($6::text IS NULL
+             OR (password_hash = $6 AND disabled_at IS NULL))
+        FOR SHARE`,
     [
       tokenHash(token),
       userId,
       expiresAt,
       ip,
       request.headers.get('user-agent')?.slice(0, 300) ?? null,
+      verified ?? null,
     ],
   );
+  if (!rowCount) throw new HttpError(401, 'Invalid credentials.');
   return { token, expiresAt };
 }
 
@@ -499,6 +526,22 @@ export async function endSession(request: Request): Promise<void> {
   await db.query('DELETE FROM sessions WHERE token_hash = $1', [
     tokenHash(token),
   ]);
+}
+
+/** Whether the request's own session of this account still stands. */
+export async function hasSession(
+  client: Pick<PoolClient, 'query'>,
+  userId: string,
+  request: Request,
+): Promise<boolean> {
+  const token = readCookie(request, sessionCookieName());
+  if (!token) return false;
+  const { rows } = await client.query(
+    `SELECT 1 FROM sessions
+     WHERE token_hash = $1 AND user_id = $2 AND expires_at > now()`,
+    [tokenHash(token), userId],
+  );
+  return rows.length > 0;
 }
 
 /**
