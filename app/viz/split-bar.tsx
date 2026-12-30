@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useRef, type CSSProperties } from 'react';
+import {
+  type CSSProperties,
+  type PointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 /** From the bar to its values, and from those to the window's edge. */
 const GAP = 4;
@@ -46,16 +52,26 @@ export function SplitBar({
     if (pop.current?.matches(':popover-open')) pop.current.hidePopover();
   };
 
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  /** The pointer has a moment to go from the bar to its values. */
+  const leave = (event: PointerEvent) => {
+    if (event.pointerType !== 'touch') timer.current = setTimeout(hide, 120);
+  };
+  const stay = () => clearTimeout(timer.current);
+
+  // Only while its values show: a table has a bar in every row.
+  const [open, setOpen] = useState(false);
   useEffect(() => {
+    if (!open) return;
     const onScroll = () => {
-      if (!pop.current?.matches(':popover-open')) return;
       // Keyboard focus scrolls its bar into view: the values go along.
       if (bar.current?.matches(':focus-visible')) show();
       else hide();
     };
     window.addEventListener('scroll', onScroll, true);
     return () => window.removeEventListener('scroll', onScroll, true);
-  }, []);
+  }, [open]);
 
   return (
     <>
@@ -66,8 +82,11 @@ export function SplitBar({
         aria-label={`${column} split: ${parts.map((part) => `${part.name} ${part.value}`).join(', ')}`}
         // Keeps a clipped cell's own title from showing over the values.
         title=""
-        onPointerEnter={(event) => event.pointerType !== 'touch' && show()}
-        onPointerLeave={(event) => event.pointerType !== 'touch' && hide()}
+        onPointerEnter={(event) => {
+          stay();
+          if (event.pointerType !== 'touch') show();
+        }}
+        onPointerLeave={leave}
         onFocus={(event) =>
           event.currentTarget.matches(':focus-visible') && show()
         }
@@ -98,6 +117,9 @@ export function SplitBar({
         popover="auto"
         className="viz-split-pop"
         aria-hidden="true"
+        onToggle={(event) => setOpen(event.newState === 'open')}
+        onPointerEnter={stay}
+        onPointerLeave={leave}
         onClick={(event) => event.stopPropagation()}
       >
         {parts.map((part, at) => (
