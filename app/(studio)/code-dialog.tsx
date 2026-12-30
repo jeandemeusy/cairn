@@ -17,11 +17,14 @@ export function CodeDialog({
   title,
   address,
   isPrivate,
+  limit,
   onClose,
 }: {
   title: string;
   address: string;
   isPrivate: boolean;
+  /** The most rows the address asks for, when it says so. */
+  limit?: number;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -48,7 +51,8 @@ export function CodeDialog({
       <div className="modal-body token-dialog-body">
         <p className="token-hint">
           The stored rows of <strong>{title}</strong> as JSON, with the filters
-          as they are now. Reading them never runs the query.
+          as they are now{limit ? `, up to ${limit.toLocaleString('en')} of them` : ''}.
+          Reading them never runs the query.
         </p>
         <CopyField
           label="Command"

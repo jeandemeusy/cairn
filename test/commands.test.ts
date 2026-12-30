@@ -46,7 +46,7 @@ it('writes curl commands a shell reads as meant', () => {
 it('addresses a result and a chart with the filters that are set', () => {
   assert.equal(
     resultAddress(ORIGIN, 'daily', 'jura', { day: '2026-01-01', none: '' }),
-    `${ORIGIN}/api/v1/queries/daily/results?network=jura&p.day=2026-01-01`,
+    `${ORIGIN}/api/v1/queries/daily/results?network=jura&p.day=2026-01-01&limit=10000`,
   );
   const chart = new URL(
     chartAddress(ORIGIN, 'an-id', 'all', {
@@ -54,15 +54,18 @@ it('addresses a result and a chart with the filters that are set', () => {
       range: '7d',
       client: "0x1&v.range=1d'",
       off: undefined,
-    }),
+    }, ['jura', 'dev']),
   );
   assert.equal(chart.pathname, '/api/v1/visualizations/an-id/data');
   assert.deepEqual(
     [...chart.searchParams],
     [
       ['network', 'all'],
+      ['v.network', 'jura'],
       ['v.range', '7d'],
       ['v.client', "0x1&v.range=1d'"],
+      ['source', 'jura'],
+      ['source', 'dev'],
     ],
   );
 });

@@ -4,6 +4,7 @@ import { Code2, Play, RefreshCw, Square } from 'lucide-react';
 import { useState } from 'react';
 
 import type { ApiError, ResultPage } from '../api';
+import { RESULT_ROWS } from '@/lib/commands';
 import { CodeDialog } from '../code-dialog';
 import { ResultsTable } from '../results-table';
 import { ChartSuggestion } from './chart-suggestion';
@@ -169,6 +170,7 @@ export function StoredResult({
           title={title}
           address={address}
           isPrivate={visibility === 'private'}
+          limit={RESULT_ROWS}
           onClose={() => setCoding(false)}
         />
       )}

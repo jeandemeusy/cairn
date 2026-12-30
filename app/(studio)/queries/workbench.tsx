@@ -1137,8 +1137,9 @@ export function Workbench({
                     sqlDirty={sqlDirty}
                     slug={draft.slug}
                     refreshSeconds={draft.refreshSeconds}
-                    visibility={draft.visibility}
-                    title={draft.title}
+                    // As saved: that is what a script meets.
+                    visibility={query?.visibility ?? draft.visibility}
+                    title={query?.title ?? draft.title}
                     address={address}
                     onChart={chartThis}
                   />

@@ -1200,6 +1200,7 @@ export function DashboardView({
             coding.id,
             network,
             Object.fromEntries(coding.reads.map((name) => [name, vars[name]])),
+            networkVar?.networks,
           )}
           isPrivate={coding.isPrivate}
           onClose={() => setCoding(null)}

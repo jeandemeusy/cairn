@@ -18,8 +18,8 @@ export function Connect({ mcp }: { mcp: boolean }) {
   const { member } = useSession();
   const origin = useOrigin();
   const [anonymous, setAnonymous] = useState(false);
-  // Someone signed out has no token to put in.
-  const token = member && !anonymous ? TOKEN_PLACEHOLDER : undefined;
+  // Someone signed out has no token to put in; until that is known, assume one.
+  const token = member !== null && !anonymous ? TOKEN_PLACEHOLDER : undefined;
 
   return (
     <main className="studio-page">
@@ -35,7 +35,7 @@ export function Connect({ mcp }: { mcp: boolean }) {
 
       <section className="card connect-card">
         <h2>Who reads</h2>
-        {member ? (
+        {member === undefined ? null : member ? (
           <>
             <fieldset className="segmented">
               <legend className="sr-only">Who reads</legend>

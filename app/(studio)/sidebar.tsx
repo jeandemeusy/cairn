@@ -369,31 +369,38 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
               />
               {within('/settings') && (
                 <ul className="nav-children">
-                  {SETTINGS_GROUPS.flatMap((group) => group.pages.map((page, at) => (
-                    <li key={page.href}>
-                      {at === 0 && (
-                        <span className="nav-group-name">
-                          {group.name}
-                        </span>
-                      )}
-                      <NavLink
-                        href={page.href}
-                        icon={page.icon}
-                        label={page.title}
-                        active={within(page.href)}
-                        onNavigate={close}
-                        failing={page.href === '/settings/runs' ? failing : undefined}
-                        updates={page.href === '/settings/bundles' ? updates : 0}
-                        locked={
-                          page.adminOnly
-                            ? member?.role !== 'admin'
-                            : page.memberOnly
-                              ? !member
-                              : page.editorOnly && user === null
-                        }
-                      />
+                  {SETTINGS_GROUPS.map((group) => (
+                    <li key={group.name}>
+                      <span
+                        className="nav-group-name"
+                        id={`settings-${group.name}`}
+                      >
+                        {group.name}
+                      </span>
+                      <ul aria-labelledby={`settings-${group.name}`}>
+                        {group.pages.map((page) => (
+                          <li key={page.href}>
+                            <NavLink
+                              href={page.href}
+                              icon={page.icon}
+                              label={page.title}
+                              active={within(page.href)}
+                              onNavigate={close}
+                              failing={page.href === '/settings/runs' ? failing : undefined}
+                              updates={page.href === '/settings/bundles' ? updates : 0}
+                              locked={
+                                page.adminOnly
+                                  ? member?.role !== 'admin'
+                                  : page.memberOnly
+                                    ? !member
+                                    : page.editorOnly && user === null
+                              }
+                            />
+                          </li>
+                        ))}
+                      </ul>
                     </li>
-                  )))}
+                  ))}
                 </ul>
               )}
             </li>

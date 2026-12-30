@@ -138,8 +138,9 @@ function VisualizationWidgetTile({
           ? () => onEmbed({ id: visualization.id, title: widget.options.title ?? visualization.title })
           : undefined
       }
+      // No script can read a chart whose query is archived, but an editor's.
       onCode={
-        onCode
+        onCode && !visualization.queryArchived
           ? () =>
               onCode({
                 id: visualization.id,

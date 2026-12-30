@@ -19,20 +19,20 @@ export function curlCommand(url: string, token?: string): string {
     : `curl ${shellQuote(url)}`;
 }
 
-function address(
-  origin: string,
-  path: string,
+function filters(
   network: string,
   prefix: 'p' | 'v',
   values: Record<string, string | undefined>,
-): string {
+): URLSearchParams {
   const search = new URLSearchParams({ network });
   for (const [name, value] of Object.entries(values)) {
-    // `network` is the parameter above, whatever a dashboard also calls it.
-    if (value && name !== 'network') search.set(`${prefix}.${name}`, value);
+    if (value) search.set(`${prefix}.${name}`, value);
   }
-  return `${origin}${path}?${search}`;
+  return search;
 }
+
+/** The most rows asked for: as many as the studio shows of a result. */
+export const RESULT_ROWS = 10_000;
 
 /** A query's stored result, for these parameters. */
 export const resultAddress = (
@@ -40,17 +40,27 @@ export const resultAddress = (
   slug: string,
   network: string,
   parameters: Record<string, string | undefined>,
-): string =>
-  address(origin, `/api/v1/queries/${encodeURIComponent(slug)}/results`, network, 'p', parameters);
+): string => {
+  const search = filters(network, 'p', parameters);
+  search.set('limit', String(RESULT_ROWS));
+  return `${origin}/api/v1/queries/${encodeURIComponent(slug)}/results?${search}`;
+};
 
-/** The rows a chart draws, under these dashboard filters. */
+/**
+ * The rows a chart draws, under these dashboard filters. `sources` are those
+ * the dashboard is limited to, when it is: `all` would be every one otherwise.
+ */
 export const chartAddress = (
   origin: string,
   id: string,
   network: string,
   variables: Record<string, string | undefined>,
-): string =>
-  address(origin, `/api/v1/visualizations/${encodeURIComponent(id)}/data`, network, 'v', variables);
+  sources: string[] = [],
+): string => {
+  const search = filters(network, 'v', variables);
+  for (const source of sources) search.append('source', source);
+  return `${origin}/api/v1/visualizations/${encodeURIComponent(id)}/data?${search}`;
+};
 
 /** Adds this Cairn's MCP endpoint to Claude Code. */
 export function mcpCommand(origin: string, token?: string): string {
