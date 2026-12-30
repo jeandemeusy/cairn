@@ -10,8 +10,8 @@ import {
   TOKEN_PLACEHOLDER,
 } from '@/lib/commands';
 
-import { CopyField, useOrigin } from '../../copy-field';
-import { useSession } from '../../session';
+import { CopyField, useOrigin } from '../copy-field';
+import { useSession } from '../session';
 
 /** Reading this Cairn from elsewhere: commands with its own address in them. */
 export function Connect({ mcp }: { mcp: boolean }) {
@@ -60,7 +60,7 @@ export function Connect({ mcp }: { mcp: boolean }) {
               ) : (
                 <>
                   What your account reads. Put one of your{' '}
-                  <Link href="/settings/tokens">API tokens</Link> in place of{' '}
+                  <Link href="/connect/tokens">API tokens</Link> in place of{' '}
                   <code>{TOKEN_PLACEHOLDER}</code>, and treat it like a
                   password.
                 </>

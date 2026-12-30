@@ -274,17 +274,6 @@
   padding-bottom: 4px;
 }
 
-.nav-group-name {
-  display: block;
-  padding: 8px 10px 2px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.nav-children > li:first-child > .nav-group-name {
-  padding-top: 2px;
-}
-
 .nav-sections {
   margin: 2px 0 6px 10px !important;
   border-left: 1px solid var(--line);
@@ -443,7 +432,7 @@
 
 [data-style='neubrutal'] .nav-link,
 [data-style='neubrutal'] .nav-section,
-[data-style='neubrutal'] :is(.nav-empty, .nav-group-name) {
+[data-style='neubrutal'] .nav-empty {
   color: var(--ink);
 }
 
@@ -3711,17 +3700,6 @@ a.landing-stat:hover > svg {
   }
 }
 
-.settings-group + .settings-group {
-  margin-top: 26px;
-}
-
-.settings-group > h2 {
-  margin: 0 0 10px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-
 /* Commands to copy, a card for each way in. */
 .connect-card {
   display: grid;
@@ -3787,11 +3765,6 @@ a.settings-card {
 .settings-card:hover .item-card-head .settings-card-arrow {
   color: var(--ink);
   transform: translate(1px, -1px);
-}
-
-.settings-card.locked-control {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 /* Recently viewed: one ruled list, not a stack of cards. */

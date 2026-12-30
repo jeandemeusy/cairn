@@ -37,7 +37,7 @@ function percentile(sorted: number[], p: number): number {
 
 export function runCost(runs: RecentRun[]): RunCost | null {
   // Failed runs count towards the time: one cut off at its limit is the
-  // slowest kind, as in Settings → Runs.
+  // slowest kind, as in Manage → Runs.
   const finished = runs.filter(
     (run) => run.status !== "running" && run.durationMs !== null,
   );

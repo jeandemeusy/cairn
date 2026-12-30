@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { SettingsCards } from './settings-cards';
 
 export const metadata: Metadata = {
-  title: 'Settings',
+  title: 'Manage',
   robots: { index: false, follow: false },
 };
 
@@ -12,7 +12,7 @@ export default function SettingsPage() {
     <main className="studio-page">
       <header className="page-head">
         <div>
-          <h1>Settings</h1>
+          <h1>Manage</h1>
           <p className="studio-muted">
             What keeps the queries running, and who may use them.
           </p>

@@ -64,7 +64,7 @@ export function CodeDialog({
           {isPrivate ? (
             <>
               It is private: put one of your{' '}
-              <Link href="/settings/tokens">API tokens</Link> in place of{' '}
+              <Link href="/connect/tokens">API tokens</Link> in place of{' '}
               <code>{TOKEN_PLACEHOLDER}</code>.
             </>
           ) : (

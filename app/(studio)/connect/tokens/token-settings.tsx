@@ -234,7 +234,7 @@ export function TokenSettings() {
 
       {member === null && (
         <p className="studio-muted">
-          <Link href="/login?next=/settings/tokens">Sign in</Link> to create a token.
+          <Link href="/login?next=/connect/tokens">Sign in</Link> to create a token.
         </p>
       )}
       {error && (

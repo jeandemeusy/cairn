@@ -6,8 +6,8 @@ import { it } from 'node:test';
 
 import { highlightCode } from '../app/(studio)/code-highlight';
 import {
-  SETTINGS_GROUPS,
   SETTINGS_PAGES,
+  settingsPagesFor,
 } from '../app/(studio)/settings/settings-pages';
 import {
   chartAddress,
@@ -107,12 +107,17 @@ it('reads the MCP switch each time', () => {
   }
 });
 
-it('shows every settings page once, in its group', () => {
+it('offers each role the pages it may open', () => {
+  const titles = (role?: 'viewer' | 'editor' | 'admin') =>
+    settingsPagesFor(role).map((page) => page.title);
+  assert.deepEqual(titles(), ['Lineage']);
+  assert.deepEqual(titles('viewer'), ['Lineage']);
+  assert.ok(titles('editor').includes('Bundles'));
+  assert.ok(!titles('editor').includes('Users'));
   assert.deepEqual(
-    SETTINGS_GROUPS.flatMap((group) => group.pages),
-    SETTINGS_PAGES,
+    titles('admin'),
+    SETTINGS_PAGES.map((page) => page.title),
   );
-  assert.ok(SETTINGS_GROUPS.every((group) => group.pages.length));
 });
 
 it('colours commands and JSON without changing a character', () => {

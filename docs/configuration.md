@@ -74,7 +74,7 @@ panel; the server's ceilings above still apply. A run past its limit answers
 `408` with `details.timedOut`.
 
 Every run holding a connection to a data source is listed in `active_runs`
-with its backend pid, and shown under **Settings → Running now**, where an
+with its backend pid, and shown under **Manage → Running now**, where an
 editor can cancel it. Cancelling calls `pg_cancel_backend` with the same
 read-only role, so it stops in the database at once, from any replica; the
 cancelled run answers `409` with `details.cancelled`. The workbench's *Run*

@@ -233,7 +233,7 @@ export default function GuidePage() {
                     <code>{'{{list:name:names}}'}</code>
                   </td>
                   <td>
-                    A <a href="#lists">list</a> kept under Settings → Lists, as
+                    A <a href="#lists">list</a> kept under Manage → Lists, as
                     arrays of values and labels: <code>{'WHERE id = ANY({{list:excluded:values}})'}</code>
                     .
                   </td>
@@ -298,7 +298,7 @@ export default function GuidePage() {
               A list is a set of values a query reads, kept out of its SQL so
               editors can change it without a new version: the accounts to leave
               out, the regions that count. Create one under{' '}
-              <Link href="/settings/lists">Settings → Lists</Link> and write{' '}
+              <Link href="/settings/lists">Manage → Lists</Link> and write{' '}
               <code>{'{{list:name:values}}'}</code> where an array goes:{' '}
               <code>{'WHERE account = ANY({{list:excluded:values}})'}</code>.
             </p>
@@ -349,7 +349,7 @@ export default function GuidePage() {
               While a preview runs, <strong>Run</strong> turns into{' '}
               <strong>Cancel</strong>. Every run in progress, previews, stored
               runs and scheduled refreshes, is listed under{' '}
-              <Link href="/settings/runs">Settings → Running now</Link>, where
+              <Link href="/settings/runs">Manage → Running now</Link>, where
               an editor can cancel it.
             </p>
           </Section>
@@ -451,7 +451,7 @@ export default function GuidePage() {
               one from a dashboard&apos;s <strong>Share</strong> menu.
             </p>
             <p>
-              <Link href="/settings/bundles">Settings → Bundles</Link> imports
+              <Link href="/settings/bundles">Manage → Bundles</Link> imports
               one from a file or a URL. It first shows what it would create,
               update or replace; importing a newer file of the same bundle
               updates what the last import created. A query or dashboard of the

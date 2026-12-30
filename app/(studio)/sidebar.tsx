@@ -8,13 +8,15 @@ import {
   Database,
   Folder,
   House,
+  KeyRound,
   LayoutDashboard,
   LogIn,
   LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Settings,
+  Plug,
+  SlidersHorizontal,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -28,15 +30,14 @@ import { SearchButton } from './search';
 import { setFolded, useFolded, useNav } from './nav';
 import { initialsOf } from './initials';
 import { useSession } from './session';
-import { LockedLink } from './locked-link';
-import { SETTINGS_GROUPS } from './settings/settings-pages';
+import { settingsPagesFor } from './settings/settings-pages';
 import { VersionLine } from './version-line';
 import type { AppVersion } from '@/lib/version';
 
 /**
  * The studio's navigation: home, every dashboard (with the sections of the
- * one on screen), queries and settings, plus the style switch and the
- * editing lock. Folds to icons on wide screens; a drawer on narrow ones.
+ * one on screen), queries, the ways in for other tools and what is managed; at
+ * the foot, the guide, the style switch and who is signed in. Folds to icons on wide screens; a drawer on narrow ones.
  */
 
 type DashboardLink = {
@@ -53,7 +54,6 @@ function NavLink({
   active,
   className,
   onNavigate,
-  locked = false,
   failing,
   updates = 0,
 }: {
@@ -63,7 +63,6 @@ function NavLink({
   active: boolean;
   className?: string;
   onNavigate: () => void;
-  locked?: boolean;
   /** What keeps failing, shown as a count on the link. */
   failing?: { count: number; text: string };
   /** How many bundles have a newer file, shown as a tag on the link. */
@@ -71,7 +70,7 @@ function NavLink({
 }) {
   const problem = failing && failing.count > 0 ? failing : null;
   return (
-    <LockedLink
+    <Link
       href={href}
       className={`nav-link ${className ?? ''}`}
       title={
@@ -80,8 +79,7 @@ function NavLink({
           .join('. ')
       }
       onClick={onNavigate}
-      locked={locked}
-      active={active}
+      aria-current={active ? 'page' : undefined}
     >
       {Icon && <Icon size={16} aria-hidden="true" />}
       <span>{label}</span>
@@ -98,7 +96,7 @@ function NavLink({
           {updates === 1 ? 'Update' : `${updates} updates`}
         </b>
       )}
-    </LockedLink>
+    </Link>
   );
 }
 
@@ -360,63 +358,66 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
             </li>
             <li className="nav-group">
               <NavLink
+                href="/connect"
+                icon={Plug}
+                label="MCP and API"
+                active={pathname === '/connect'}
+                onNavigate={close}
+              />
+              {within('/connect') && member && (
+                <ul className="nav-children">
+                  <li>
+                    <NavLink
+                      href="/connect/tokens"
+                      icon={KeyRound}
+                      label="API tokens"
+                      active={within('/connect/tokens')}
+                      onNavigate={close}
+                    />
+                  </li>
+                </ul>
+              )}
+            </li>
+            <li className="nav-group">
+              <NavLink
                 href="/settings"
-                icon={Settings}
-                label="Settings"
+                icon={SlidersHorizontal}
+                label="Manage"
                 active={pathname === '/settings'}
                 onNavigate={close}
                 failing={within('/settings') && !folded ? undefined : failing}
               />
               {within('/settings') && (
                 <ul className="nav-children">
-                  {SETTINGS_GROUPS.map((group) => (
-                    <li key={group.name}>
-                      <span
-                        className="nav-group-name"
-                        id={`settings-${group.name}`}
-                      >
-                        {group.name}
-                      </span>
-                      <ul aria-labelledby={`settings-${group.name}`}>
-                        {group.pages.map((page) => (
-                          <li key={page.href}>
-                            <NavLink
-                              href={page.href}
-                              icon={page.icon}
-                              label={page.title}
-                              active={within(page.href)}
-                              onNavigate={close}
-                              failing={page.href === '/settings/runs' ? failing : undefined}
-                              updates={page.href === '/settings/bundles' ? updates : 0}
-                              locked={
-                                page.adminOnly
-                                  ? member?.role !== 'admin'
-                                  : page.memberOnly
-                                    ? !member
-                                    : page.editorOnly && user === null
-                              }
-                            />
-                          </li>
-                        ))}
-                      </ul>
+                  {settingsPagesFor(member?.role).map((page) => (
+                    <li key={page.href}>
+                      <NavLink
+                        href={page.href}
+                        icon={page.icon}
+                        label={page.title}
+                        active={within(page.href)}
+                        onNavigate={close}
+                        failing={page.href === '/settings/runs' ? failing : undefined}
+                        updates={page.href === '/settings/bundles' ? updates : 0}
+                      />
                     </li>
                   ))}
                 </ul>
               )}
             </li>
-            <li>
-              <NavLink
-                href="/guide"
-                icon={BookOpen}
-                label="Guide"
-                active={within('/guide')}
-                onNavigate={close}
-              />
-            </li>
           </ul>
         </nav>
 
         <div className="sidebar-foot">
+          <nav aria-label="Help">
+            <NavLink
+              href="/guide"
+              icon={BookOpen}
+              label="Guide"
+              active={within('/guide')}
+              onNavigate={close}
+            />
+          </nav>
           <div className="appearance">
             <StyleSwitch />
             <ThemeSwitch />

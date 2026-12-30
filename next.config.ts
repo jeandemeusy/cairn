@@ -56,6 +56,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: '/lineage', destination: '/settings/lineage', permanent: true },
+      {
+        source: '/settings/tokens',
+        destination: '/connect/tokens',
+        permanent: true,
+      },
     ];
   },
 
