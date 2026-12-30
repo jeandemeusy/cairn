@@ -162,14 +162,17 @@ export function AccountSettings() {
 
       {member && name && (
         <>
-          <dl className="profile-facts">
-            <dt>Email</dt>
-            <dd>{member.email ?? `None (${member.username})`}</dd>
-            <dt>Role</dt>
-            <dd>{member.role}</dd>
-          </dl>
+          <section className="card profile-section">
+            <h2>Profile</h2>
+            <dl className="profile-facts">
+              <dt>Email</dt>
+              <dd>{member.email ?? `None (${member.username})`}</dd>
+              <dt>Role</dt>
+              <dd className="profile-role">{member.role}</dd>
+            </dl>
+          </section>
 
-          <section className="profile-section">
+          <section className="card profile-section">
             <h2>Password</h2>
             {source?.managedByEnv ? (
               <p className="studio-muted">
@@ -182,7 +185,7 @@ export function AccountSettings() {
             )}
           </section>
 
-          <section className="profile-section">
+          <section className="card profile-section">
             <h2>API tokens</h2>
             <p className="studio-muted">
               Read-only access for scripts and other tools.{' '}

@@ -9578,7 +9578,13 @@ button.review-row:hover {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 20px;
+  align-items: baseline;
   margin: 0;
+  font-size: 14px;
+}
+
+.profile-role::first-letter {
+  text-transform: uppercase;
 }
 
 .profile-facts dt {
@@ -9595,7 +9601,11 @@ button.review-row:hover {
 .profile-section {
   display: grid;
   gap: 12px;
-  margin-top: 28px;
+  padding: 18px 20px;
+}
+
+.profile-section + .profile-section {
+  margin-top: var(--grid-gap);
 }
 
 .profile-section h2 {
