@@ -32,6 +32,15 @@ request; disabling an account ends its sessions. The last administrator cannot
 be demoted or disabled, and the environment-managed account is changed only
 through the environment. Each of these changes is written to an audit log,
 which Settings, Users shows, in the transaction that makes the change.
+
+Anyone signed in with an email can change their own password in Settings,
+Account, under the same length rules. It takes a session, never an API token,
+and the current password; a wrong one counts as a failed login, under the same
+limits, so the form is no second way to guess it. The change ends the account's
+other sessions, replaces the current one, revokes its API tokens, removes its
+unused links and is audited as `account.password_change`, all in one
+transaction. The super admin's password is changed only through the
+environment.
 Login attempts (address and username) are kept for audit: successful ones for
 90 days, failed ones for one day.
 
@@ -112,8 +121,8 @@ refused on every method but `GET` and `HEAD`, on the account and token routes
 and on the administrator routes, whoever owns it, so a leaked token cannot
 change anything or make another token. It is looked up on every request:
 disabling the account, changing its role, an end date or revoking it applies on
-the next one. Disabling an account, a password reset and a new environment
-password for the super admin revoke every token the account held, so taking an
+the next one. Disabling an account, a password reset or change and a new
+environment password for the super admin revoke every token the account held, so taking an
 account back also takes back what was made from it. An account holds at most 25
 active tokens. Reads through a token, and by a viewer's session, count against the
 `CAIRN_READ_RATE_LIMIT` budget of the account; an editor's session is not

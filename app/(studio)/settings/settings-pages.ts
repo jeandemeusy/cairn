@@ -1,5 +1,6 @@
 import {
   Activity,
+  CircleUserRound,
   KeyRound,
   ListChecks,
   Users,
@@ -62,6 +63,14 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     text: 'Who may sign in and with which role: viewers read, editors edit, admins manage accounts. Add people by email and hand them a link to choose a password.',
     editorOnly: true,
     adminOnly: true,
+  },
+  {
+    href: '/settings/account',
+    icon: CircleUserRound,
+    title: 'Account',
+    text: 'Your email and role, and where you change your password.',
+    editorOnly: false,
+    memberOnly: true,
   },
   {
     href: '/settings/tokens',

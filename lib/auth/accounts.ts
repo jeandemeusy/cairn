@@ -8,10 +8,15 @@ import { HttpError, badRequest, notFound } from '../api/errors';
 import { appDb, transaction } from '../db/app';
 import { revokeTokens } from './api-tokens';
 import { recordAudit, type Actor } from './audit';
-import { hashPassword } from './password';
+import { hashPassword, verifyNothing, verifyPassword } from './password';
 import {
+  addressBucket,
+  attemptSucceeded,
+  clientIp,
+  endAllSessions,
   hashVariable,
   openSession,
+  reserveAttempt,
   type Principal,
   type Role,
 } from './session';
@@ -382,6 +387,18 @@ export async function previewLink(
   return { kind: rows[0].kind, email: rows[0].email ?? rows[0].username };
 }
 
+/** The rules a chosen password must meet, however it is chosen. */
+function assertPasswordRules(password: string): void {
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw badRequest(
+      `Choose a password of at least ${MIN_PASSWORD_LENGTH} characters.`,
+    );
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    throw badRequest('That password is too long.');
+  }
+}
+
 /**
  * Sets the account's password from a link, spends the link, ends the
  * account's other sessions and signs the owner in.
@@ -398,14 +415,7 @@ export async function acceptLink(
   // and a caller with no valid link must not be able to make the server pay
   // for it. The link is looked up again, locked, in the transaction below.
   await previewLink(token);
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    throw badRequest(
-      `Choose a password of at least ${MIN_PASSWORD_LENGTH} characters.`,
-    );
-  }
-  if (password.length > MAX_PASSWORD_LENGTH) {
-    throw badRequest('That password is too long.');
-  }
+  assertPasswordRules(password);
   const hash = await hashPassword(password);
   return transaction(async (client) => {
     const { rows } = await client.query<LinkRow>(
@@ -445,5 +455,108 @@ export async function acceptLink(
       },
       session,
     };
+  });
+}
+
+/** Whether the account's password is the environment's, and so not set here. */
+export async function passwordSource(
+  principal: Principal,
+): Promise<{ managedByEnv: boolean; variable: string | null }> {
+  const db = await appDb();
+  const { rows } = await db.query<{ managed_by_env: boolean }>(
+    'SELECT managed_by_env FROM users WHERE id = $1',
+    [principal.userId],
+  );
+  const managedByEnv = rows[0]?.managed_by_env ?? false;
+  return { managedByEnv, variable: managedByEnv ? hashVariable() : null };
+}
+
+/**
+ * Changes the signed-in account's own password. The current one is required,
+ * and a wrong one counts against the login throttle, so this is no second way
+ * to guess it. Everything opened with the old password ends: sessions, API
+ * tokens and unused links. The caller gets a new session in place of its own.
+ */
+export async function changePassword(
+  principal: Principal,
+  current: string,
+  password: string,
+  request: Request,
+): Promise<{ token: string; expiresAt: Date }> {
+  const notChanged = () =>
+    new HttpError(
+      409,
+      'Your password was not changed. Reload the page and try again.',
+    );
+  const wrong = () => new HttpError(403, 'The current password is wrong.');
+  const db = await appDb();
+  const { rows } = await db.query<AccountRow>(
+    `SELECT ${COLUMNS} FROM users WHERE id = $1 AND disabled_at IS NULL`,
+    [principal.userId],
+  );
+  const account = rows[0];
+  if (!account) throw notChanged();
+  if (account.managed_by_env) {
+    throw new HttpError(
+      409,
+      `This account is managed by the environment; change ${hashVariable()} instead.`,
+    );
+  }
+  assertPasswordRules(password);
+  if (current.length > MAX_PASSWORD_LENGTH) throw wrong();
+
+  const ip = clientIp(request);
+  // Counted, and refused when over the limit, before any hashing.
+  const attempt = await reserveAttempt(
+    addressBucket(ip),
+    account.email ?? account.username,
+  );
+  const valid = account.password_hash
+    ? await verifyPassword(current, account.password_hash)
+    : await verifyNothing(current);
+  if (!valid) throw wrong();
+  await attemptSucceeded(attempt);
+
+  const hash = await hashPassword(password);
+  return transaction(async (client) => {
+    // Links before the account, the order acceptLink locks them in.
+    await client.query(
+      'SELECT 1 FROM user_links WHERE user_id = $1 AND used_at IS NULL FOR UPDATE',
+      [account.id],
+    );
+    const { rows: locked } = await client.query<AccountRow>(
+      `SELECT ${COLUMNS} FROM users WHERE id = $1 FOR UPDATE`,
+      [account.id],
+    );
+    const now = locked[0];
+    // Disabled, or given another password, since the current one was checked.
+    if (
+      !now ||
+      now.disabled_at ||
+      now.managed_by_env ||
+      now.password_hash !== account.password_hash
+    ) {
+      throw notChanged();
+    }
+    // Signed out meanwhile: the request no longer speaks for the account.
+    if (!(await endAllSessions(client, account.id, request))) {
+      throw notChanged();
+    }
+    await client.query(
+      'UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1',
+      [account.id, hash],
+    );
+    await client.query(
+      'DELETE FROM user_links WHERE user_id = $1 AND used_at IS NULL',
+      [account.id],
+    );
+    await revokeTokens(client, account.id);
+    await recordAudit(
+      client,
+      actorOf(principal),
+      'account.password_change',
+      account.email ?? account.username,
+    );
+    return openSession(account.id, request, ip, client);
   });
 }

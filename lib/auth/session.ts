@@ -317,7 +317,10 @@ const LOGIN_LOCK_NAMESPACE = 0x63_72_6e_6c; // 'crnl'
  * the attempt as failed and `authenticate` flips it once the password proved
  * right. The locks are held for these statements only, not for the hashing.
  */
-async function reserveAttempt(ip: string, username: string): Promise<string> {
+export async function reserveAttempt(
+  ip: string,
+  username: string,
+): Promise<string> {
   return transaction(async (client) => {
     // Always address first, then global. An address that is already over its
     // own limit is answered before the global lock, so a flood from it cannot
@@ -339,6 +342,14 @@ async function reserveAttempt(ip: string, username: string): Promise<string> {
     );
     return rows[0].id;
   });
+}
+
+/** Says a reserved attempt's password proved right. */
+export async function attemptSucceeded(attempt: string): Promise<void> {
+  const db = await appDb();
+  await db.query('UPDATE login_attempts SET succeeded = TRUE WHERE id = $1', [
+    attempt,
+  ]);
 }
 
 /**
@@ -377,9 +388,7 @@ export async function authenticate(
     : await verifyNothing(credentials.password);
 
   if (valid && user) {
-    await db.query('UPDATE login_attempts SET succeeded = TRUE WHERE id = $1', [
-      attempt,
-    ]);
+    await attemptSucceeded(attempt);
   }
   if (!valid || !user) throw new HttpError(401, 'Invalid credentials.');
 
@@ -490,6 +499,24 @@ export async function endSession(request: Request): Promise<void> {
   await db.query('DELETE FROM sessions WHERE token_hash = $1', [
     tokenHash(token),
   ]);
+}
+
+/**
+ * Ends every session of an account, in the caller's transaction. True when the
+ * request's own session, still live, was one of them.
+ */
+export async function endAllSessions(
+  client: Pick<PoolClient, 'query'>,
+  userId: string,
+  request: Request,
+): Promise<boolean> {
+  const token = readCookie(request, sessionCookieName());
+  const { rows } = await client.query<{ own: boolean | null }>(
+    `DELETE FROM sessions WHERE user_id = $1
+     RETURNING token_hash = $2 AND expires_at > now() AS own`,
+    [userId, token ? tokenHash(token) : null],
+  );
+  return rows.some((row) => row.own);
 }
 
 export function sessionCookie(token: string, expiresAt: Date): string {

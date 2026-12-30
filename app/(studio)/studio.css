@@ -9572,3 +9572,51 @@ button.review-row:hover {
 .studio-content:focus {
   outline: none;
 }
+
+/* The page about the signed-in account. */
+.profile-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 20px;
+  margin: 0;
+}
+
+.profile-facts dt {
+  color: var(--muted-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.profile-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-section {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.profile-section h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.profile-section p {
+  margin: 0;
+}
+
+.profile-form {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+}
+
+.profile-form > .studio-button {
+  justify-self: start;
+}
+
+.profile-form > output:empty {
+  display: none;
+}

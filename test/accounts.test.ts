@@ -41,6 +41,8 @@ describe(
       link: typeof import('../app/api/v1/admin/users/[id]/link/route');
       audit: typeof import('../app/api/v1/admin/audit/route');
       queries: typeof import('../app/api/v1/queries/route');
+      own: typeof import('../app/api/v1/auth/password/route');
+      tokens: typeof import('../app/api/v1/auth/tokens/route');
     };
     let admin = '';
     let ip = 0;
@@ -128,6 +130,8 @@ describe(
         link: await import('../app/api/v1/admin/users/[id]/link/route'),
         audit: await import('../app/api/v1/admin/audit/route'),
         queries: await import('../app/api/v1/queries/route'),
+        own: await import('../app/api/v1/auth/password/route'),
+        tokens: await import('../app/api/v1/auth/tokens/route'),
       };
       admin = cookieFrom(await signIn(undefined, ENV_PASSWORD));
     });
@@ -420,6 +424,251 @@ describe(
         (await patch(boss.id, { role: 'editor' }, admin)).status,
         200,
       );
+    });
+
+    describe('changing your own password', () => {
+      const OLD = 'the first long password';
+      const NEW = 'the second long password';
+
+      const change = (
+        options: { cookie?: string; bearer?: string; ip?: string },
+        currentPassword = OLD,
+        newPassword = NEW,
+      ) =>
+        routes.own.POST(
+          request('POST', '/api/v1/auth/password', {
+            ip: next(),
+            ...options,
+            body: { currentPassword, newPassword },
+          }),
+          undefined,
+        );
+
+      const who = async (cookie: string) =>
+        (
+          await json(
+            await routes.session.GET(
+              request('GET', '/api/v1/auth/session', { cookie }),
+              undefined,
+            ),
+          )
+        ).user?.email;
+
+      const makeToken = async (cookie: string) =>
+        (
+          await json(
+            await routes.tokens.POST(
+              request('POST', '/api/v1/auth/tokens', { cookie, body: {} }),
+              undefined,
+            ),
+          )
+        ).secret as string;
+
+      const useToken = (bearer: string) =>
+        routes.tokens.GET(
+          request('GET', '/api/v1/auth/tokens', { bearer }),
+          undefined,
+        );
+
+      const failures = async (ip: string) =>
+        Number(
+          (
+            await (
+              await lib.app.appDb()
+            ).query(
+              'SELECT COUNT(*) AS n FROM login_attempts WHERE ip = $1 AND NOT succeeded',
+              [ip],
+            )
+          ).rows[0].n,
+        );
+
+      const linksOf = async (id: string) =>
+        (
+          await (
+            await lib.app.appDb()
+          ).query(
+            'SELECT 1 FROM user_links WHERE user_id = $1 AND used_at IS NULL',
+            [id],
+          )
+        ).rowCount;
+
+      it('ends everything opened with the old one and keeps this browser', async () => {
+        const email = 'changer@example.org';
+        const member = await join(email, 'viewer', OLD);
+        const other = cookieFrom(await signIn(email, OLD));
+        const secret = await makeToken(member.cookie);
+        const link = (
+          await json(
+            await routes.link.POST(
+              request('POST', `/api/v1/admin/users/${member.id}/link`, {
+                cookie: admin,
+              }),
+              context({ id: member.id }),
+            ),
+          )
+        ).link;
+
+        const response = await change({ cookie: member.cookie });
+        assert.equal(response.status, 200);
+        const fresh = cookieFrom(response);
+        assert.notEqual(fresh, member.cookie);
+        assert.equal(await who(fresh), email);
+        assert.equal(await who(member.cookie), undefined);
+        assert.equal(await who(other), undefined);
+        // The library answers for a dead token by throwing, as the route does.
+        assert.equal((await useToken(secret)).status, 401);
+        assert.equal(await linksOf(member.id), 0);
+        assert.equal((await accept(tokenOf(link), NEW)).status, 404);
+        assert.equal((await signIn(email, OLD)).status, 401);
+        assert.equal((await signIn(email, NEW)).status, 200);
+
+        const { entries } = await json(
+          await routes.audit.GET(
+            request('GET', '/api/v1/admin/audit', { cookie: admin }),
+            undefined,
+          ),
+        );
+        const entry = entries.find(
+          (row: Json) => row.action === 'account.password_change',
+        );
+        assert.equal(entry.target, email);
+        assert.deepEqual(entry.detail, {});
+        const text = JSON.stringify(entries);
+        for (const secretText of [OLD, NEW, 'scrypt:']) {
+          assert.ok(!text.includes(secretText));
+        }
+      });
+
+      it('refuses an anonymous caller, a token, another origin and a weak password', async () => {
+        const email = 'careful@example.org';
+        const member = await join(email, 'editor', OLD);
+        const secret = await makeToken(member.cookie);
+        assert.equal((await change({})).status, 401);
+        assert.equal((await change({ bearer: secret })).status, 403);
+        const foreign = await routes.own.POST(
+          request('POST', '/api/v1/auth/password', {
+            cookie: member.cookie,
+            origin: 'https://evil.test',
+            body: { currentPassword: OLD, newPassword: NEW },
+          }),
+          undefined,
+        );
+        assert.equal(foreign.status, 403);
+        for (const bad of ['short', 'x'.repeat(1025)]) {
+          assert.equal(
+            (await change({ cookie: member.cookie }, OLD, bad)).status,
+            400,
+          );
+        }
+        assert.equal((await signIn(email, OLD)).status, 200);
+        assert.equal((await useToken(secret)).status, 403);
+      });
+
+      it('counts a wrong current password towards the login limit', async () => {
+        const email = 'guesser@example.org';
+        const member = await join(email, 'viewer', OLD);
+        const ip = '192.0.2.50';
+        const from = { cookie: member.cookie, ip };
+        for (let n = 0; n < 10; n += 1) {
+          assert.equal((await change(from, 'not the password')).status, 403);
+        }
+        assert.equal(await failures(ip), 10);
+        const locked = await change(from);
+        assert.equal(locked.status, 429);
+        assert.ok(locked.headers.get('retry-after'));
+        // The same counter as the login's, both ways.
+        const login = await routes.login.POST(
+          request('POST', '/api/v1/auth/login', {
+            ip,
+            body: { username: email, password: OLD },
+          }),
+          undefined,
+        );
+        assert.equal(login.status, 429);
+        assert.equal((await signIn(email, OLD)).status, 200);
+      });
+
+      it('refuses the environment account, and says where its password is', async () => {
+        const source = await json(
+          await routes.own.GET(
+            request('GET', '/api/v1/auth/password', { cookie: admin }),
+            undefined,
+          ),
+        );
+        assert.deepEqual(source, {
+          managedByEnv: true,
+          variable: 'CAIRN_EDITOR_PASSWORD_HASH',
+        });
+        const refused = await change({ cookie: admin }, ENV_PASSWORD);
+        assert.equal(refused.status, 409);
+        assert.match((await json(refused)).error, /environment/);
+        assert.equal((await signIn(undefined, ENV_PASSWORD)).status, 200);
+      });
+
+      it('refuses a disabled account', async () => {
+        const member = await join('gone@example.org', 'viewer', OLD);
+        await patch(member.id, { disabled: true });
+        assert.equal((await change({ cookie: member.cookie })).status, 401);
+      });
+
+      /**
+       * Runs a change while another transaction holds the account, which
+       * therefore changes between the password check and the write.
+       */
+      const meanwhile = async (
+        member: { cookie: string; id: string },
+        statement: string,
+      ) => {
+        const holder = await (await lib.app.appDb()).connect();
+        try {
+          await holder.query('BEGIN');
+          await holder.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [
+            member.id,
+          ]);
+          const pending = change({ cookie: member.cookie });
+          for (let n = 0; ; n += 1) {
+            assert.ok(n < 500, 'the change never waited for the account');
+            // Not through the holder: its transaction would keep one snapshot.
+            const { rows } = await (
+              await lib.app.appDb()
+            ).query(
+              `SELECT 1 FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            );
+            if (rows.length) break;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          await holder.query(statement, [member.id]);
+          await holder.query('COMMIT');
+          return await pending;
+        } finally {
+          // A no-op after COMMIT; frees the lock if an assertion failed.
+          await holder.query('ROLLBACK');
+          holder.release();
+        }
+      };
+
+      it('changes nothing when the account changes under it', async () => {
+        const cases = {
+          disabled: 'UPDATE users SET disabled_at = now() WHERE id = $1',
+          reset: "UPDATE users SET password_hash = 'other' WHERE id = $1",
+          signedout: 'DELETE FROM sessions WHERE user_id = $1',
+        };
+        for (const [name, statement] of Object.entries(cases)) {
+          const member = await join(`race-${name}@example.org`, 'viewer', OLD);
+          const response = await meanwhile(member, statement);
+          assert.equal(response.status, 409, name);
+          assert.equal(response.headers.get('set-cookie'), null, name);
+          const { rows } = await (
+            await lib.app.appDb()
+          ).query(
+            `SELECT 1 FROM audit_log
+              WHERE action = 'account.password_change' AND actor_id = $1`,
+            [member.id],
+          );
+          assert.equal(rows.length, 0, name);
+        }
+      });
     });
 
     it('records who changed what', async () => {
