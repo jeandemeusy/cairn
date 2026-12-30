@@ -9,7 +9,8 @@ import {
   type SystemParameter,
 } from './params';
 import { isRelation, segments } from './scan';
-import { expandEventTopics } from './event-topic';
+import { expandEventTopics, type Edit } from './event-topic';
+import { placed, type Origin } from './origin';
 
 export { isRelation };
 
@@ -115,6 +116,8 @@ export type Compiled = {
   storable: Array<{ slug: string; versionId: string }>;
   /** Fragments read from their stored table instead of being inlined. */
   stored: Array<{ slug: string; versionId: string; finishedAt: string }>;
+  /** Where each stretch of the statement comes from, in order. */
+  origins: Origin[];
 };
 
 const MAX_FRAGMENT_DEPTH = 8;
@@ -125,10 +128,14 @@ const NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
 type Placeholder = { start: number; end: number; inner: string };
 
-/** Finds placeholders and enforces the single-statement and no-$n rules. */
+/**
+ * Finds placeholders and enforces the single-statement and no-$n rules. What
+ * breaks one goes through `at`, with its offset.
+ */
 function analyse(
   sql: string,
   where: string,
+  at: (error: unknown, offset: number) => unknown = (error) => error,
 ): {
   placeholders: Placeholder[];
   trailing: number[];
@@ -157,7 +164,7 @@ function analyse(
         close += 1;
       }
       if (close >= sql.length) {
-        throw badRequest(`${where}: unclosed {{ at offset ${index}`);
+        throw at(badRequest(`${where}: unclosed {{`), index);
       }
       placeholders.push({
         start: index,
@@ -169,8 +176,11 @@ function analyse(
     }
     const char = sql[index];
     if (char === '$' && /\d/.test(sql[index + 1] ?? '')) {
-      throw badRequest(
-        `${where}: positional parameters like $1 are not allowed; declare a parameter and write {{name}}`,
+      throw at(
+        badRequest(
+          `${where}: positional parameters like $1 are not allowed; declare a parameter and write {{name}}`,
+        ),
+        index,
       );
     }
     if (char === ';') semicolons.push(index);
@@ -181,7 +191,10 @@ function analyse(
   for (const position of semicolons) {
     for (let after = position + 1; after < sql.length; after += 1) {
       if (code[after] && !/[\s;]/.test(sql[after])) {
-        throw badRequest(`${where}: only a single statement is allowed`);
+        throw at(
+          badRequest(`${where}: only a single statement is allowed`),
+          after,
+        );
       }
     }
   }
@@ -307,22 +320,44 @@ export async function compile(
     where: string,
     stack: string[],
     args: Map<string, string> | null,
-  ): Promise<string> => {
-    text = expandEventTopics(text);
-    const { placeholders, trailing } = analyse(text, where);
+  ): Promise<{ text: string; origins: Origin[] }> => {
+    const written = text;
+    const slugHere = stack.at(-1) ?? null;
+    const edits: Edit[] = [];
+    text = expandEventTopics(text, edits);
+    // An offset of the text being expanded, in the text as written.
+    const source = (offset: number) => {
+      const edit = edits.findLast((entry) => entry.at <= offset);
+      if (!edit) return offset;
+      return offset < edit.end ? edit.from : edit.to + offset - edit.end;
+    };
+    const at = (error: unknown, offset: number) =>
+      placed(error, written, source(offset), slugHere);
+    const { placeholders, trailing } = analyse(text, where, at);
+    const origins: Origin[] = [];
     let out = '';
     let cursor = 0;
     const blank = new Set(trailing);
     const copy = (until: number) => {
+      const from = (offset: number, exact: boolean) =>
+        origins.push({
+          at: out.length + offset - cursor,
+          source: source(offset),
+          exact,
+        });
+      if (until > cursor) from(cursor, true);
+      for (const edit of edits) {
+        if (edit.at < cursor || edit.at >= until) continue;
+        from(edit.at, false);
+        if (edit.end < until) from(edit.end, true);
+      }
       for (let index = cursor; index < until; index += 1) {
         out += blank.has(index) ? ' ' : text[index];
       }
       cursor = until;
     };
 
-    for (const placeholder of placeholders) {
-      copy(placeholder.start);
-      cursor = placeholder.end;
+    const substitute = async (placeholder: Placeholder): Promise<void> => {
       const { inner } = placeholder;
 
       if (
@@ -342,21 +377,21 @@ export async function compile(
         if (stack.length >= MAX_FRAGMENT_DEPTH) {
           throw badRequest(`Fragments nest deeper than ${MAX_FRAGMENT_DEPTH}`);
         }
-        const source = await resolveFragment(slug);
-        if (!source) throw badRequest(`Unknown fragment: ${slug}`);
-        fragments.push({ slug, versionId: source.versionId });
-        const declared = fragmentArguments(source.sql);
+        const called = await resolveFragment(slug);
+        if (!called) throw badRequest(`Unknown fragment: ${slug}`);
+        fragments.push({ slug, versionId: called.versionId });
+        const declared = fragmentArguments(called.sql);
         const given = new Map<string, string>();
         const call = fragment[2]?.trim();
         // A scheduled fragment that is a plain query can stand for its stored
         // rows; one with arguments or parameters depends on the call.
         if (
-          source.refreshSeconds != null &&
+          called.refreshSeconds != null &&
           !call &&
           !declared.length &&
-          !source.parameters.length
+          !called.parameters.length
         ) {
-          const identity = { slug, versionId: source.versionId };
+          const identity = { slug, versionId: called.versionId };
           if (!storable.some((entry) => entry.versionId === identity.versionId)) {
             storable.push(identity);
           }
@@ -364,7 +399,7 @@ export async function compile(
           if (hit) {
             stored.push({ ...identity, finishedAt: hit.finishedAt });
             out += `(SELECT * FROM ${hit.relation})`;
-            continue;
+            return;
           }
         }
         if (call) {
@@ -402,18 +437,37 @@ export async function compile(
         }
         // A fragment's own declarations apply unless the query declares the
         // same name itself, in which case the query's definition wins.
-        for (const definition of source.parameters) {
+        for (const definition of called.parameters) {
           if (!scope.has(definition.name))
             scope.set(definition.name, definition);
         }
         const body = await expand(
-          source.sql,
+          called.sql,
           `Fragment ${slug}`,
           [...stack, slug],
           given,
         );
-        out += `(\n${body}\n)`;
-        continue;
+        out += '(\n';
+        for (const origin of body.origins)
+          origins.push({
+            at: out.length + origin.at,
+            source: source(placeholder.start),
+            exact: false,
+            fragment: origin.fragment ?? {
+              slug,
+              sql: called.sql,
+              source: origin.source,
+              exact: origin.exact,
+            },
+          });
+        out += body.text;
+        origins.push({
+          at: out.length,
+          source: source(placeholder.start),
+          exact: false,
+        });
+        out += '\n)';
+        return;
       }
 
       const argument = ARGUMENT.exec(inner);
@@ -428,7 +482,7 @@ export async function compile(
           throw badRequest(`${where} needs an argument "${name}"`);
         }
         out += `(${value})`;
-        continue;
+        return;
       }
 
       // `{{exits}}`, from before lists, is the list of that name.
@@ -450,7 +504,7 @@ export async function compile(
           const position = slot(`list:${name}`, { kind: 'list', name });
           out += `$${position}::${LIST_CAST[type]}`;
         }
-        continue;
+        return;
       }
 
       if (NAME.test(inner)) {
@@ -461,36 +515,85 @@ export async function compile(
             name: inner,
           });
           out += `$${position}::${SYSTEM_PARAMETERS[inner]}`;
-          continue;
+          return;
         }
         // Resolved after expansion, once every fragment's declarations are in
         // scope; the cast is filled in then.
         used.add(inner);
         const position = slot(`user:${inner}`, { kind: 'user', name: inner });
         out += `$${position}::\u0000${inner}\u0000`;
-        continue;
+        return;
       }
 
       throw badRequest(`${where}: unrecognized placeholder {{${inner}}}`);
+    };
+
+    for (const placeholder of placeholders) {
+      copy(placeholder.start);
+      cursor = placeholder.end;
+      origins.push({
+        at: out.length,
+        source: source(placeholder.start),
+        exact: false,
+      });
+      try {
+        await substitute(placeholder);
+      } catch (error) {
+        throw at(error, placeholder.start);
+      }
     }
     copy(text.length);
-    return out.trim();
+    const trimmed = out.trim();
+    return {
+      text: trimmed,
+      origins: shifted(origins, out.indexOf(trimmed)),
+    };
   };
 
   for (const definition of definitions) scope.set(definition.name, definition);
-  let text = await expand(sql, 'Query', [], null);
+  let { text, origins } = await expand(sql, 'Query', [], null);
   // An expression fragment run on its own: one value.
-  if (!isRelation(text)) text = `SELECT (${text}) AS value`;
+  if (!isRelation(text)) {
+    const head = 'SELECT (';
+    text = `${head}${text}) AS value`;
+    origins = shifted(origins, -head.length);
+  }
 
   for (const name of used) {
     const definition = scope.get(name);
     if (!definition) {
-      throw badRequest(
+      const origin = origins.findLast(
+        (entry) => entry.at <= text.indexOf(`\u0000${name}\u0000`),
+      );
+      const error = badRequest(
         `Parameter "${name}" is used but not declared; add it to the query's parameters`,
       );
+      if (!origin) throw error;
+      const { fragment } = origin;
+      throw placed(
+        fragment
+          ? placed(error, fragment.sql, fragment.source, fragment.slug)
+          : error,
+        sql,
+        origin.source,
+        null,
+      );
     }
-    text = text.replaceAll(`\u0000${name}\u0000`, PG_TYPE[definition.type]);
   }
+  // Each cast is filled in, and what follows it moves by the difference.
+  let read = 0;
+  let next = 0;
+  let filled = '';
+  text.split('\u0000').forEach((part, at) => {
+    // Every other part is a name between two marks.
+    const cast = at % 2 ? PG_TYPE[scope.get(part)!.type] : part;
+    const end = read + part.length + 1;
+    for (; next < origins.length && origins[next].at < end; next += 1)
+      origins[next].at += filled.length - read;
+    read = end;
+    filled += cast;
+  });
+  text = filled;
 
   return {
     text,
@@ -503,7 +606,29 @@ export async function compile(
     fragments,
     storable,
     stored,
+    origins,
   };
+}
+
+/** The same origins once the first `by` characters are gone from the text. */
+function shifted(origins: Origin[], by: number): Origin[] {
+  return origins.map((origin) => {
+    const cut = Math.max(0, by - origin.at);
+    const { fragment } = origin;
+    return {
+      ...origin,
+      at: Math.max(0, origin.at - by),
+      source: origin.source + (origin.exact ? cut : 0),
+      ...(fragment
+        ? {
+            fragment: {
+              ...fragment,
+              source: fragment.source + (fragment.exact ? cut : 0),
+            },
+          }
+        : {}),
+    };
+  });
 }
 
 export type SystemValues = {
