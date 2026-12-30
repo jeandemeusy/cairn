@@ -12,8 +12,8 @@ const MOST_ON_SIDE = 20;
 const GAP = 13;
 const LEAST = 2;
 const ROOM = 20;
-/** Left free at each end of a side, so names of two sides do not meet. */
-const CORNER = 14;
+/** Left free at each end of a side, so names of two sides do not crowd a corner. */
+const cornerOf = (length: number) => Math.max(14, length * 0.13);
 /** How far apart two sides that face each other are, for their height. */
 const APART = 2;
 
@@ -175,7 +175,7 @@ export function layoutSides(
       .sort((a, b) => b[1].value - a[1].value);
     const most = Math.min(
       MOST_ON_SIDE,
-      Math.max(2, Math.floor((sides[at].length - 2 * CORNER) / ROOM)),
+      Math.max(2, Math.floor((sides[at].length - 2 * cornerOf(sides[at].length)) / ROOM)),
     );
     const kept = all.length > most ? all.slice(0, most - 1) : all;
     const rest = all.slice(kept.length);
@@ -211,7 +211,7 @@ export function layoutSides(
       const total = list.reduce((sum, node) => sum + node.value, 0);
       const room =
         sides[at].length -
-        2 * CORNER -
+        2 * cornerOf(sides[at].length) -
         GAP * (list.length - 1) -
         LEAST * list.length;
       return Math.max(0, room) / total;
@@ -224,9 +224,10 @@ export function layoutSides(
     for (const node of list) node.length = LEAST + node.value * scale;
     // Spread over the whole side, so every side looks as long as it is.
     const used = list.reduce((sum, node) => sum + node.length, 0);
-    const free = side.length - 2 * CORNER - used;
+    const corner = cornerOf(side.length);
+    const free = side.length - 2 * corner - used;
     const gap = list.length > 1 ? free / (list.length - 1) : 0;
-    let along = list.length > 1 ? CORNER : (side.length - used) / 2;
+    let along = list.length > 1 ? corner : (side.length - used) / 2;
     for (const node of list) {
       const share = (along + node.length / 2) / side.length;
       node.x = side.from.x + (side.to.x - side.from.x) * share;
