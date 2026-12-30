@@ -80,6 +80,18 @@ test('only the tiles shown are asked for, past hidden ones', async () => {
   assert.deepEqual(asked, [['a', 'b', 'c', 'd'], ['e']]);
 });
 
+test('tiles requiring an unset variable are not asked for again', async () => {
+  const widgets = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((id) =>
+    chart(id, 'q', { requires: 'node' }),
+  );
+  const { asked, get } = server(
+    { first: widgets },
+    widgets.map((widget) => widget.id),
+  );
+  assert.equal(await loadPreview(candidates.slice(0, 1), get), null);
+  assert.equal(asked.length, 1);
+});
+
 test('the next dashboard is tried when one has nothing to draw', async () => {
   const at = (id: string, row: number) =>
     chart(id, 'q', { layout: { row, column: 0 } });

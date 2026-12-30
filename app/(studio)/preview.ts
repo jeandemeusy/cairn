@@ -57,51 +57,62 @@ function chartsOf(widgets: DashboardWidget[]): DashboardWidget[] {
  * variables and the data source are all the server's answer. A tile with
  * nothing to show, hidden or waiting for a filter, is passed over.
  */
+async function previewOf(
+  { slug, title }: Pick<DashboardRecord, 'slug' | 'title'>,
+  get: <T>(path: string) => Promise<T>,
+): Promise<Preview | null> {
+  const path = `/api/v1/dashboards/${slug}`;
+  const { dashboard } = await get<{ dashboard: DashboardRecord }>(path);
+  const source = dashboard.variables.find((entry) => entry.type === 'network');
+  const tiles: Preview['tiles'] = [];
+  let vars: Preview['vars'] = {};
+  // Required variables the server found unset: `all` can be one, with a value.
+  const unset = new Set<string>();
+  const waiting = (widget: DashboardWidget) => {
+    const needed = variablesOf(widget.visualization!.config);
+    const { requires } = widget.options;
+    if (requires) needed.add(requires);
+    return dashboard.variables.some(
+      (variable) => needed.has(variable.name) && !vars[variable.name],
+    );
+  };
+  let left = chartsOf(dashboard.widgets);
+  while (left.length && tiles.length < PREVIEW_TILES) {
+    const batch = left.splice(0, PREVIEW_TILES - tiles.length);
+    const search = new URLSearchParams(
+      batch.map((widget) => ['widget', widget.id]),
+    );
+    const data = await get<DataResponse>(`${path}/data?${search}`);
+    vars = { ...data.vars };
+    if (source?.fixed) vars[source.name] = source.default;
+    for (const widget of batch) {
+      const entry = data.widgets.find((each) => each.id === widget.id);
+      const { requires } = widget.options;
+      if (entry?.state === 'hidden' && requires) unset.add(requires);
+      if (waiting(widget)) continue;
+      if (entry?.state === 'ok')
+        tiles.push({ widget, payload: { state: 'ok', data: entry.data } });
+      else if (entry?.state === 'error')
+        tiles.push({ widget, payload: { state: 'error', error: entry.error } });
+    }
+    // What the answer shows to have nothing to draw is not asked for.
+    left = left.filter(
+      (widget) => !waiting(widget) && !unset.has(widget.options.requires ?? ''),
+    );
+  }
+  if (!tiles.length) return null;
+  const network = (source && vars[source.name]) || 'all';
+  return { slug, title, tiles, vars, network };
+}
+
+/** The first candidate with something to draw; one that fails is passed over. */
 export async function loadPreview(
   candidates: ReadonlyArray<Pick<DashboardRecord, 'slug' | 'title'>>,
   get: <T>(path: string) => Promise<T>,
 ): Promise<Preview | null> {
-  for (const { slug, title } of candidates) {
-    const path = `/api/v1/dashboards/${slug}`;
-    const { dashboard } = await get<{ dashboard: DashboardRecord }>(path);
-    const charts = chartsOf(dashboard.widgets);
-    const source = dashboard.variables.find((entry) => entry.type === 'network');
-    const tiles: Preview['tiles'] = [];
-    let vars: Preview['vars'] = {};
-    for (let at = 0; at < charts.length && tiles.length < PREVIEW_TILES; ) {
-      const batch = charts.slice(at, at + PREVIEW_TILES - tiles.length);
-      at += batch.length;
-      const search = new URLSearchParams(
-        batch.map((widget) => ['widget', widget.id]),
-      );
-      const data = await get<DataResponse>(`${path}/data?${search}`);
-      vars = { ...data.vars };
-      if (source?.fixed) vars[source.name] = source.default;
-      for (const widget of batch) {
-        const entry = data.widgets.find((each) => each.id === widget.id);
-        const needed = variablesOf(widget.visualization!.config);
-        if (widget.options.requires) needed.add(widget.options.requires);
-        const waiting = dashboard.variables.some(
-          (variable) => needed.has(variable.name) && !vars[variable.name],
-        );
-        if (waiting) continue;
-        if (entry?.state === 'ok')
-          tiles.push({ widget, payload: { state: 'ok', data: entry.data } });
-        else if (entry?.state === 'error')
-          tiles.push({
-            widget,
-            payload: { state: 'error', error: entry.error },
-          });
-      }
-    }
-    if (tiles.length)
-      return {
-        slug,
-        title,
-        tiles,
-        vars,
-        network: (source && vars[source.name]) || 'all',
-      };
+  for (const candidate of candidates) {
+    const preview = await previewOf(candidate, get).catch(() => null);
+    if (preview) return preview;
   }
   return null;
 }

@@ -23,7 +23,7 @@ export function useFailing(enabled: boolean): Failing[] {
   return useFailingRead(enabled) ?? NONE;
 }
 
-/** The same, `undefined` until it has been read. */
+/** The same, `undefined` until it has been read or has failed to be. */
 export function useFailingRead(enabled: boolean): Failing[] | undefined {
   const [failing, setFailing] = useState<Failing[]>();
   useEffect(() => {
@@ -33,7 +33,8 @@ export function useFailingRead(enabled: boolean): Failing[] | undefined {
       if (document.visibilityState !== 'visible') return;
       api<{ failing: Failing[] }>('/api/v1/runs/failing')
         .then((result) => live && setFailing(result.failing))
-        .catch(() => undefined);
+        // Read, with nothing to show: whoever waits for it can go on.
+        .catch(() => live && setFailing((current) => current ?? NONE));
     };
     load();
     const timer = setInterval(load, EVERY_MS);

@@ -88,8 +88,11 @@ describe(
       );
     };
 
-    const preview = (slug: string) =>
-      loadPreview([{ slug, title: slug }], get);
+    const preview = (...slugs: string[]) =>
+      loadPreview(
+        slugs.map((slug) => ({ slug, title: slug })),
+        get,
+      );
 
     before(async () => {
       const databases = await createTestDatabases('cairn_home');
@@ -191,7 +194,7 @@ describe(
       assert.equal(shown?.tiles[0].widget.options.requires, undefined);
     });
 
-    it('draws nothing when the allowed sources are not configured', async () => {
+    it('passes over a dashboard whose allowed sources are not configured', async () => {
       await dashboard(
         'elsewhere',
         [
@@ -204,7 +207,9 @@ describe(
         ],
         [{}],
       );
-      await assert.rejects(preview('elsewhere'), /No allowed data sources/);
+      await dashboard('usable', [], [{}]);
+      assert.equal(await preview('elsewhere'), null);
+      assert.equal((await preview('elsewhere', 'usable'))?.slug, 'usable');
     });
 
     it('reads only the widgets asked for, ignoring unknown ids', async () => {
