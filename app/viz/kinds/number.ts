@@ -8,6 +8,7 @@ import {
   formatValue,
   isTimeFormat,
   isTimeType,
+  toNumber,
 } from '../format';
 import { index, type Column } from './columns';
 
@@ -30,7 +31,7 @@ export function numberFigure(
   options: Options,
   columns: Column[],
   rows: unknown[][],
-): { figure: string; note: string } {
+): { figure: string; unit: string; note: string } {
   const at = index(columns, encoding.y?.[0] ?? columns[0]?.name);
   const noteAt = index(columns, encoding.note);
   const row = rows[0];
@@ -44,7 +45,7 @@ export function numberFigure(
     moment && isTimeFormat(options.format)
       ? formatTime(row?.[at], columns[at].type, options.format)
       : null;
-  const figure =
+  const formatted =
     chosen !== null
       ? chosen
       : moment
@@ -71,5 +72,36 @@ export function numberFigure(
   ]
     .filter(Boolean)
     .join(' · ');
-  return { figure, note };
+  // A missing value and a date have no unit.
+  const measured =
+    row && at >= 0 && row[at] !== null && row[at] !== undefined &&
+    !isTimeType(columns[at].type) && formatted !== '—';
+  if (!measured) return { figure: formatted, unit: '', note };
+  // The format's own unit is drawn like a custom one, and comes before it.
+  const [, figure, own = ''] =
+    toNumber(row[at]) === null
+      ? [formatted, formatted]
+      : ((options.format === 'percent'
+          ? /^(.*)(%)$/.exec(formatted)
+          : options.format === 'gigabytes'
+            ? /^(.*) ([KMG]B)$/.exec(formatted)
+            : null) ?? [formatted, formatted]);
+  return {
+    figure,
+    unit: [own, options.unit].filter(Boolean).join(' '),
+    note,
+  };
+}
+
+/** The unit as written after its figure: a percent sign sits against it. */
+export function unitSuffix(unit: string): string {
+  return !unit || unit.startsWith('%') ? unit : ` ${unit}`;
+}
+
+/**
+ * The length a figure is sized by, in characters of the figure's own size: the
+ * unit is drawn at half of it, counted a little over for wide capitals.
+ */
+export function figureChars(figure: string, unit: string): number {
+  return Math.max(figure.length + unitSuffix(unit).length * 0.55, 1);
 }

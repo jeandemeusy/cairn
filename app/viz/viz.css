@@ -30,6 +30,23 @@
   line-height: 1;
 }
 
+/* A number's unit: smaller and quieter than its figure. */
+.figure-unit {
+  color: var(--muted);
+  font-size: max(0.5em, 11px);
+  letter-spacing: normal;
+}
+
+/* Outside a dashboard's grid (an embed) a figure follows the tile's width
+   alone: one with a unit also shrinks to fit its length. */
+:not(.dashboard-cell) > .chart-card.menu-mode.metric > strong:has(.figure-unit) {
+  font-size: clamp(
+    16px,
+    min(12cqi, calc(100cqi / (var(--figure-chars, 6) * 0.64))),
+    58px
+  );
+}
+
 .viz-number p {
   margin: 0;
   color: var(--muted);

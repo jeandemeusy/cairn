@@ -70,6 +70,8 @@ export type Options = {
   stacked?: boolean;
   /** Text after a number tile's figure, or a fixed note under it. */
   caption?: string;
+  /** Number tile: text after the figure, such as `wxHOPR`. */
+  unit?: string;
   /** Table: the columns to show, in order; all when empty. */
   columns?: string[];
   /** Table rows per page. */
@@ -367,6 +369,11 @@ export function parseConfig(input: unknown): VisualizationConfig {
   }
   const caption = string(optionsIn.caption, 'options.caption');
   if (caption) options.caption = caption.slice(0, 300);
+  const unit = string(optionsIn.unit, 'options.unit')
+    ?.trim()
+    .slice(0, 24)
+    .trim();
+  if (unit) options.unit = unit;
   const columns = strings(optionsIn.columns, 'options.columns');
   if (columns?.length) options.columns = columns;
   if (optionsIn.pageSize !== undefined) {

@@ -29,6 +29,8 @@ import {
 
 import { csvCell } from '@/lib/csv';
 import type { Palette } from './chart-theme';
+import { Figure } from './viz/figure';
+import { figureChars, unitSuffix } from './viz/kinds/number';
 import { usePalette } from './style';
 
 
@@ -252,6 +254,7 @@ async function exportChart(
 async function exportFigure(
   title: string,
   figure: string,
+  unit: string,
   note: string,
   palette: Palette,
 ) {
@@ -270,11 +273,21 @@ async function exportFigure(
       'letter-spacing': '1.4',
     }),
   );
-  out.append(
-    svgText(figure, pad, pad + 92, faces.display, palette.ink, {
-      'font-size': '68',
-    }),
-  );
+  // With a unit the line is longer, so it is sized to stay inside the image.
+  const size = unit
+    ? Math.min(68, (width - pad * 2) / (figureChars(figure, unit) * 0.64))
+    : 68;
+  const value = svgText(figure, pad, pad + 92, faces.display, palette.ink, {
+    'font-size': String(size),
+  });
+  if (unit) {
+    const suffix = document.createElementNS(SVG_NS, 'tspan');
+    suffix.setAttribute('font-size', String(size / 2));
+    suffix.setAttribute('fill', palette.muted);
+    suffix.textContent = unitSuffix(unit);
+    value.append(suffix);
+  }
+  out.append(value);
   if (note) {
     out.append(
       svgText(note, pad, height - pad, faces.sans, palette.muted, {
@@ -335,6 +348,8 @@ export type TileProps = {
   className?: string;
   /** Number variant. */
   figure?: string;
+  /** Drawn smaller after the figure. */
+  figureUnit?: string;
   /** Shown in place of `figure` when the figure itself must not be shown. */
   figureView?: ReactNode;
   /** Chart variant: cloned at a taller height when enlarged, exported as PNG. */
@@ -463,6 +478,7 @@ export function Tile({
   footer,
   className,
   figure,
+  figureUnit = '',
   figureView,
   chart,
   rows,
@@ -526,7 +542,7 @@ export function Tile({
   const download = () => {
     if (chart) void exportChart(frame.current, title, palette, legend);
     else if (isNumber)
-      void exportFigure(title, figure, noteText ?? '', palette);
+      void exportFigure(title, figure, figureUnit, noteText ?? '', palette);
     else if (rows) exportCsv(rows(), title);
   };
 
@@ -677,7 +693,7 @@ export function Tile({
             {sub}
             {!menu && flag}
           </span>
-          <strong style={{ '--figure-chars': Math.max(figure.length, 1) } as CSSProperties}>{figureView ?? (details ? <button type="button" className="metric-value-detail" title="Why this value?" aria-label={`Why is ${title} ${figure}?`} onClick={() => detailsDialog.current?.showModal()}>{figure}</button> : figure)}</strong>
+          <strong style={{ '--figure-chars': figureChars(figure, figureUnit) } as CSSProperties}>{figureView ?? (details ? <button type="button" className="metric-value-detail" title="Why this value?" aria-label={`Why is ${title} ${figure}${unitSuffix(figureUnit)}?`} onClick={() => detailsDialog.current?.showModal()}><Figure figure={figure} unit={figureUnit} /></button> : <Figure figure={figure} unit={figureUnit} />)}</strong>
           {broken ? (
             <p className="metric-unavailable">
               {status?.reason}
@@ -783,7 +799,9 @@ export function Tile({
               unavailable
             ) : isNumber ? (
               <div className="modal-number">
-                <strong>{figure}</strong>
+                <strong>
+                  <Figure figure={figure} unit={figureUnit} />
+                </strong>
               </div>
             ) : chart ? (
               cloneElement(chart, { height: 560 })

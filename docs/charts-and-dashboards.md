@@ -150,6 +150,12 @@ ALTER ROLE cairn_charts SET statement_timeout = '15s';
 Give it nothing else: no membership in any role, no grant on any table. It
 must not be the app's own role. `npm run dev:db` creates it.
 
+A **number** chart draws its unit smaller beside the figure: the `%` of the
+percent format, the `KB`, `MB` or `GB` of the gigabytes one, and the chart's own
+**Unit** text (`options.unit`, up to 24 characters, such as `wxHOPR`). A custom
+unit follows the format's one, so a percent with the unit `APY` reads
+`12.3% APY`. A missing value and a date have no unit.
+
 A **dashboard** is a grid of charts and headings, in order, each 1 to 12 columns
 wide. **Edit** turns the page into its own editor:
 

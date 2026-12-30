@@ -255,6 +255,13 @@ function DisplayPanel({
   if (type === 'number')
     return (
       <Group title="Figure">
+        <Row label="Unit">
+          <Text
+            value={options.unit ?? ''}
+            placeholder="None"
+            onCommit={(unit) => set({ unit: unit || undefined })}
+          />
+        </Row>
         <Row label="Text under it">
           <Text
             value={options.caption ?? ''}
