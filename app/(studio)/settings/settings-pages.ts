@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 
 /** What the pages are for, in the order they are shown. */
-const GROUPS = ['Monitor', 'Content', 'Connect', 'Admin'] as const;
+const GROUPS = ['Monitor', 'Content', 'Connect', 'Accounts'] as const;
 
 export type SettingsGroup = (typeof GROUPS)[number];
 
@@ -81,7 +81,7 @@ export const SETTINGS_PAGES: SettingsPage[] = [
   },
   {
     href: '/settings/users',
-    group: 'Admin',
+    group: 'Accounts',
     icon: Users,
     title: 'Users',
     text: 'Who may sign in and with which role: viewers read, editors edit, admins manage accounts. Add people by email and hand them a link to choose a password.',
