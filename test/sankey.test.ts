@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { groupsOf, layoutSides } from '../app/viz/sankey-sides';
 import {
+  groupColumns,
   layoutSankey,
   mergeFlows,
   shortName,
   type Flow,
 } from '../app/viz/sankey';
 import { compileBuilder } from '../lib/viz/builder';
-import { parseType } from '../lib/viz/config';
+import { parseConfig, parseType } from '../lib/viz/config';
 
 const flow = (from: string, to: string, value: number): Flow => ({
   from,
@@ -141,5 +143,130 @@ describe('Sankey as a simple chart', () => {
       row: 'destination',
       value: 'total',
     });
+  });
+});
+
+describe('Sankey between groups', () => {
+  const between = (
+    fromGroup: string,
+    from: string,
+    toGroup: string,
+    to: string,
+    value: number,
+  ): Flow => ({ from, to, value, fromGroup, toGroup, row: [] });
+
+  it('gives groups in a line a column each, whoever has no part before', () => {
+    const flows = [
+      between('client', 'c', 'relay', 'r', 3),
+      between('relay', 'r', 'exit', 'e', 2),
+      // Without groups this relay would stand among the clients, and this
+      // exit, which is also a relay, in the middle.
+      between('relay', 's', 'exit', 'r', 4),
+    ];
+    assert.deepEqual(
+      [...groupColumns(flows)!.entries()],
+      [
+        ['client', 0],
+        ['relay', 1],
+        ['exit', 2],
+      ],
+    );
+    const layout = layoutSankey(flows, box);
+    assert.deepEqual(named(layout), ['0:c', '1:r', '1:s', '2:e', '2:r']);
+    fits(layout);
+  });
+
+  it('is not a line when a group is skipped, goes back or to itself', () => {
+    const line = between('a', '1', 'b', '2', 1);
+    for (const flows of [
+      [line, between('b', '2', 'c', '3', 1), between('a', '1', 'c', '3', 1)],
+      [line, between('b', '2', 'a', '1', 1)],
+      [line, between('b', '2', 'b', '3', 1)],
+    ])
+      assert.equal(groupColumns(flows), null);
+    assert.equal(groupColumns([flow('a', 'b', 1)]), null);
+  });
+
+  it('draws a side for each group, inside the box and without overlap', () => {
+    for (const count of [2, 3, 4, 5, 6])
+      for (const [width, height] of [
+        [900, 400],
+        [360, 420],
+      ]) {
+        const flows = Array.from({ length: 160 }, (_, at) =>
+          between(
+            `g${at % count}`,
+            `n${at % 40}`,
+            `g${(at * 7 + 1) % count}`,
+            `n${(at * 3) % 37}`,
+            1 + (at % 9),
+          ),
+        );
+        const { groups, nodes, links } = layoutSides(flows, {
+          width,
+          height,
+          label: 90,
+        });
+        assert.equal(groups.length, count);
+        const total = (list: Array<{ value: number }>) =>
+          list.reduce((sum, { value }) => sum + value, 0);
+        assert.equal(total(links), total(flows));
+        for (const node of nodes) {
+          const radians = (node.turn * Math.PI) / 180;
+          for (const reach of [0, 90]) {
+            const x = node.x + Math.cos(radians) * reach;
+            const y = node.y + Math.sin(radians) * reach;
+            assert.ok(x >= -1 && x <= width + 1, `${count} sides: ${x}`);
+            assert.ok(y >= -1 && y <= height + 1, `${count} sides: ${y}`);
+          }
+          for (const other of nodes)
+            if (other !== node && other.group === node.group)
+              assert.ok(
+                Math.hypot(other.x - node.x, other.y - node.y) >=
+                  (other.length + node.length) / 2 + 12.9,
+              );
+          // Nothing is drawn beyond the side a name is on.
+          for (const link of links) {
+            const numbers = link.path.match(/-?\d+(\.\d+)?/g)!.map(Number);
+            for (let at = 0; at < numbers.length; at += 2)
+              assert.ok(
+                (numbers[at] - node.x) * Math.cos(radians) +
+                  (numbers[at + 1] - node.y) * Math.sin(radians) <
+                  0.2,
+              );
+          }
+          // What it sends and receives is what it is as long as.
+          const own =
+            total(links.filter((link) => link.source === node)) +
+            total(links.filter((link) => link.target === node));
+          assert.ok(Math.abs(own - node.value) < 0.001);
+        }
+      }
+  });
+
+  it('starts with the group that only sends', () => {
+    assert.deepEqual(
+      groupsOf([
+        between('exit', 'e', 'relay', 'r', 90),
+        between('client', 'c', 'relay', 'r', 3),
+        between('client', 'c', 'exit', 'e', 1),
+      ]),
+      ['client', 'exit', 'relay'],
+    );
+  });
+
+  it('reads the groups from two more columns of a simple chart', () => {
+    const { encoding } = compileBuilder('sankey', {
+      groups: ['a', 'b', 'c', 'd'].map((column) => ({ column })),
+      measures: [{ fn: 'count', as: 'n' }],
+    });
+    assert.deepEqual(encoding, {
+      x: 'a',
+      row: 'b',
+      fromGroup: 'c',
+      toGroup: 'd',
+      value: 'n',
+    });
+    assert.deepEqual(parseConfig({ encoding }).encoding, encoding);
   });
 });

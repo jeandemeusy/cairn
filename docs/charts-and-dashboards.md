@@ -122,7 +122,11 @@ A **Sankey** shows how much goes from each name to each other name: a *from*, a
 *to* and a value column. A name that both receives and sends stands in the middle,
 so `client → relay` and `relay → exit` read as one path. When names send to each
 other (channels open both ways, say), senders are on the left and receivers on the
-right. The smallest names of a full column are drawn together as *n others*, and
+right. Two more columns, a *from group* and a *to group*, can say what each name is,
+a client or a relay say. Bands then take the colour of the group they come from.
+Groups that each send to the next one only are drawn as columns. Any others, clients
+that pay relays and exits while exits pay relays, are drawn as a shape with one side
+for each group: a triangle for three, up to six sides. The smallest names of a full column are drawn together as *n others*, and
 values of zero or less are left out.
 
 Changing a variable switches its control at once and changes the address

@@ -7,6 +7,9 @@ export type Flow = {
   from: string;
   to: string;
   value: number;
+  /** What each name is, a client or a relay say; both or neither. */
+  fromGroup?: string;
+  toGroup?: string;
   /** The row it was read from; none for several rows added up. */
   row: unknown[] | null;
 };
@@ -16,6 +19,7 @@ export type SankeyNode = {
   label: string;
   /** What several folded names stand for; empty for a name of its own. */
   folded: number;
+  group: string | undefined;
   column: number;
   value: number;
   x: number;
@@ -54,7 +58,12 @@ export function mergeFlows(flows: Flow[]): Flow[] {
   const byPair = new Map<string, Flow>();
   for (const flow of flows) {
     if (!(flow.value > 0) || !Number.isFinite(flow.value)) continue;
-    const key = JSON.stringify([flow.from, flow.to]);
+    const key = JSON.stringify([
+      flow.fromGroup,
+      flow.from,
+      flow.toGroup,
+      flow.to,
+    ]);
     const known = byPair.get(key);
     byPair.set(
       key,
@@ -91,12 +100,31 @@ function depths(flows: Flow[]): Map<string, number> | null {
 }
 
 /**
+ * The column of each group when groups stand in a line, each sending to the
+ * next one only; null when they do not, or when flows have no groups.
+ */
+export function groupColumns(flows: Flow[]): Map<string, number> | null {
+  const between = flows.flatMap(({ fromGroup, toGroup, value }) =>
+    value > 0 && fromGroup !== undefined && toGroup !== undefined
+      ? [{ from: fromGroup, to: toGroup, value, row: null }]
+      : [],
+  );
+  if (!between.length) return null;
+  const columns = depths(between);
+  return columns &&
+    between.every(({ from, to }) => columns.get(to)! - columns.get(from)! === 1)
+    ? columns
+    : null;
+}
+
+/**
  * Lays flows out from left to right in a box.
  *
  * A name that receives and sends stands between the two, so `client → relay`
  * and `relay → exit` read as one path. When that cannot be drawn, because two
  * names send to each other, every sender is on the left and every receiver on
- * the right, and a name that does both is on each side.
+ * the right, and a name that does both is on each side. Groups that stand in a
+ * line each have a column of their own.
  */
 export function layoutSankey(
   flows: Flow[],
@@ -105,24 +133,48 @@ export function layoutSankey(
   const merged = mergeFlows(flows);
   if (!merged.length || width <= 0 || height <= 0)
     return { nodes: [], links: [], columns: 0 };
-  const depth = depths(merged);
-  const place = (name: string, sends: boolean) => {
-    const column = depth ? depth.get(name)! : sends ? 0 : 1;
-    return { id: `${column}\u0000${name}`, column };
+  const byGroup = groupColumns(merged);
+  const depth = byGroup ? null : depths(merged);
+  const place = (name: string, sends: boolean, group: string | undefined) => {
+    const column = byGroup
+      ? byGroup.get(group!)!
+      : depth
+        ? depth.get(name)!
+        : sends
+          ? 0
+          : 1;
+    const id = byGroup
+      ? `${column}\u0000${group}\u0000${name}`
+      : `${column}\u0000${name}`;
+    return { id, column };
   };
 
   // What goes through each name, to know which to keep.
-  type Through = { label: string; column: number; in: number; out: number };
+  type Through = {
+    label: string;
+    group: string | undefined;
+    column: number;
+    in: number;
+    out: number;
+  };
   const through = new Map<string, Through>();
-  const add = (name: string, value: number, sends: boolean) => {
-    const { id, column } = place(name, sends);
-    const entry = through.get(id) ?? { label: name, column, in: 0, out: 0 };
-    entry[sends ? 'out' : 'in'] += value;
+  const add = (flow: Flow, sends: boolean) => {
+    const name = sends ? flow.from : flow.to;
+    const group = sends ? flow.fromGroup : flow.toGroup;
+    const { id, column } = place(name, sends, group);
+    const entry = through.get(id) ?? {
+      label: name,
+      group,
+      column,
+      in: 0,
+      out: 0,
+    };
+    entry[sends ? 'out' : 'in'] += flow.value;
     through.set(id, entry);
   };
   for (const flow of merged) {
-    add(flow.from, flow.value, true);
-    add(flow.to, flow.value, false);
+    add(flow, true);
+    add(flow, false);
   }
   const size = (entry: Through) => Math.max(entry.in, entry.out);
   const columns = Math.max(...[...through.values()].map((e) => e.column)) + 1;
@@ -142,7 +194,13 @@ export function layoutSankey(
     const base = { column, x, y: 0, height: 0, value: 0 };
     for (const [id, entry] of kept) {
       stands.set(id, id);
-      nodes.set(id, { ...base, id, label: entry.label, folded: 0 });
+      nodes.set(id, {
+        ...base,
+        id,
+        label: entry.label,
+        group: entry.group,
+        folded: 0,
+      });
     }
     if (!rest.length) continue;
     const id = `${column}\u0000\u0000others`;
@@ -151,6 +209,7 @@ export function layoutSankey(
       ...base,
       id,
       label: `${rest.length} others`,
+      group: rest[0][1].group,
       folded: rest.length,
     });
   }
@@ -158,8 +217,8 @@ export function layoutSankey(
   const pairs = new Map<string, SankeyLink>();
   const sums = new Map<string, { in: number; out: number }>();
   for (const flow of merged) {
-    const source = nodes.get(stands.get(place(flow.from, true).id)!)!;
-    const target = nodes.get(stands.get(place(flow.to, false).id)!)!;
+    const source = nodes.get(stands.get(place(flow.from, true, flow.fromGroup).id)!)!;
+    const target = nodes.get(stands.get(place(flow.to, false, flow.toGroup).id)!)!;
     const key = `${source.id}\u0001${target.id}`;
     const known = pairs.get(key);
     if (known) {

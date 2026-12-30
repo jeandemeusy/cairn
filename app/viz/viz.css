@@ -1218,6 +1218,30 @@
   display: block;
 }
 
+/* In the room above the drawing, left of the button that shows the table. */
+.viz-sankey-groups {
+  position: absolute;
+  inset: 0 32px auto 0;
+  display: flex;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 20px;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.viz-sankey-groups i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
 .viz-sankey-tip {
   position: absolute;
   z-index: 2;

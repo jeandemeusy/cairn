@@ -61,6 +61,12 @@ export type Encoding = {
   row?: string;
   /** The cell value of a heatmap or cohort grid; how much a Sankey's flow is. */
   value?: string;
+  /**
+   * Sankey: what the names it goes from and to are, a client or a relay say.
+   * Groups in a line are columns; otherwise each is a side of a shape.
+   */
+  fromGroup?: string;
+  toGroup?: string;
   /** Number tile: a second column read from the same row, shown as its note. */
   note?: string;
 };
@@ -365,7 +371,15 @@ export function parseConfig(input: unknown): VisualizationConfig {
       ? (raw.options as Record<string, unknown>)
       : {};
   const encoding: Encoding = {};
-  for (const key of ['x', 'series', 'row', 'value', 'note'] as const) {
+  for (const key of [
+    'x',
+    'series',
+    'row',
+    'value',
+    'fromGroup',
+    'toGroup',
+    'note',
+  ] as const) {
     const value = string(encodingIn[key], `encoding.${key}`);
     if (value) encoding[key] = value;
   }

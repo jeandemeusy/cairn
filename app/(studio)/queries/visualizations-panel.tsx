@@ -239,6 +239,20 @@ function EncodingFields({
                 onChange={(row) => set({ row })}
               />
             </Field>
+            <Field label="From group">
+              <Pick
+                value={encoding.fromGroup}
+                columns={columns}
+                onChange={(fromGroup) => set({ fromGroup })}
+              />
+            </Field>
+            <Field label="To group">
+              <Pick
+                value={encoding.toGroup}
+                columns={columns}
+                onChange={(toGroup) => set({ toGroup })}
+              />
+            </Field>
             <Field label="Value">
               <Pick
                 value={encoding.value}
