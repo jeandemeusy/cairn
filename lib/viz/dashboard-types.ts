@@ -25,6 +25,11 @@ export type Variable = {
   showLabel?: boolean;
   /** Leave the variable out of the dashboard controls; its value still applies. */
   hidden?: boolean;
+  /**
+   * For `text` and `select`: several values at once, with commas between them.
+   * A chart then keeps the rows that match any.
+   */
+  multiple?: boolean;
   /** Normalize text selections, including URL and drill-down values. */
   lowercase?: boolean;
   /**
@@ -82,6 +87,13 @@ export type Dashboard = {
   description: string;
   visibility: 'private' | 'unlisted' | 'public';
   variables: Variable[];
+  /**
+   * Read in tabs, one per heading: the name of the tab above the first one.
+   * `null` for one page.
+   */
+  firstTab: string | null;
+  /** How often all it shows is refreshed; `null` leaves that to each query. */
+  refreshSeconds: number | null;
   createdBy: string | null;
   updatedAt: string;
   archivedAt: string | null;

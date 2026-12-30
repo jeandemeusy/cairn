@@ -190,6 +190,23 @@ has no colour until **Good news** says which way is good. Where there is no
 percentage to give — a range of all time, a previous value of 0, stored rows that
 do not reach back over the previous period — the tile says so instead.
 
+A long dashboard can be read in **tabs** instead of as one page (**Edit →
+Settings → Sections**). Each heading then starts a tab, and the tiles above the
+first heading get one of their own, *Overview* unless renamed. Tabs share the
+dashboard's filters; the open one is in the address (`#nodes`) and only its
+tiles are drawn, though the data of all of them is read at once. A tab with a
+failed tile has a red dot. The editor keeps showing the whole dashboard as one
+page, so a tile is moved to another tab by dragging it under its heading. A
+heading cannot be used inside a tab: use a text tile there. In the API and in
+bundles this is `firstTab`, the first tab's name; `null` or absent means one page.
+
+A dashboard can have a **schedule** of its own (**Edit → Settings → Refresh everything**,
+`refreshSeconds` on the dashboard). Every query it shows is then rerun at least
+that often on the sources it offers, along with the stored fragments those read,
+whether or not the query has a schedule. A query keeps its own schedule, and the
+shorter interval wins. Refreshing a stored fragment makes every query over it due,
+also those of other dashboards.
+
 A **dashboard** is a grid of charts and headings, in order, each 1 to 12 columns
 wide. **Edit** turns the page into its own editor:
 
@@ -213,6 +230,13 @@ and a widget can be linked so that clicking a row or bar sets a variable here or
 on another dashboard, and can be shown only while a variable is set — which is
 how a drill-down works. Variables travel in the address
 (`/dashboards/usage?range=7d&client=0x…`), so any view can be linked to. A range variable also offers a **Custom** choice with a start and an optional end date (UTC; no end means until today), written in the address as `range=2026-01-31..2026-02-15` or `range=2026-01-31..`. The address also takes a trailing window the variable does not list, such as `range=2d`.
+A text or select variable can take **several values at once** (`"multiple": true`):
+viewers pick or paste as many as they like, up to 50, and they travel with commas
+between them (`client=0x…,0x…`). A chart's filter step on it then keeps the rows
+that match any of them, whether it says *is* or *is one of*, and *is not* leaves
+them all out. SQL gets the list as one text, to be split:
+`WHERE client = ANY (string_to_array({{client}}, ','))`. A value cannot itself hold
+a comma.
 Editors can save named views of the current variables for dashboard readers.
 Tile settings let them choose a destination dashboard and one of its variables
 for a row or bar click. Click a number or select **Why this value?** from a
@@ -227,6 +251,10 @@ be opened where permissions allow.
 The line beside the variables says how old the oldest result is, and how many
 tiles failed or are stale. **N failed** is a button: it goes to the first failed
 tile in the order the page shows them, then to the next on each press.
+
+**Views.** The list of dashboards tells editors how many times each was opened in
+the last 30 days. A browser counts once per half hour. Cairn keeps a number per
+dashboard and day and nothing about who looked: no account, no address.
 
 Home shows a visitor who has no favorites and nothing recently viewed the first
 chart tiles of the most recently updated dashboard they may read, on its default

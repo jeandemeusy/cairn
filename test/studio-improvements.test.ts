@@ -261,6 +261,8 @@ describe(
           medianMs: number | null;
           p95Ms: number | null;
           limitMs: number;
+          totalMs: number;
+          scheduledMs: number;
         }>;
       };
       assert.equal(times.window, '24h');
@@ -272,6 +274,28 @@ describe(
       assert.ok((mine.p95Ms ?? 0) >= (mine.medianMs ?? 0));
       // Without a limit of its own, a stored run stops at the server's.
       assert.equal(mine.limitMs, 120_000);
+      // Both were asked for, none was on a schedule.
+      assert.ok(Math.abs(mine.totalMs - 2 * (mine.medianMs ?? 0)) <= 1);
+      assert.equal(mine.scheduledMs, 0);
+      // A failed run counts for the time it was given, not one that ends
+      // before it starts.
+      const runs = await app.appDb();
+      const history = await runs.query<{ id: string }>(
+        `INSERT INTO query_run_history (query_version_id, network, started_at, finished_at, status, trigger)
+         SELECT h.query_version_id, h.network, now() - ago, now() - ago + took, 'failed', 'schedule'
+         FROM (SELECT DISTINCT query_version_id, network FROM query_run_history h
+               JOIN query_versions v ON v.id = h.query_version_id JOIN queries q ON q.id = v.query_id
+               WHERE q.slug = 'run-history') AS h,
+              (VALUES (interval '1 hour', interval '3 seconds'), ('2 hours', '-1 hour')) AS t (ago, took)
+         RETURNING id`,
+      );
+      const { runTimes } = await import('../lib/query/run-times');
+      const later = (await runTimes('24h')).find((entry) => entry.slug === 'run-history');
+      assert.equal(later?.scheduledMs, 3_000);
+      assert.equal(later?.totalMs, mine.totalMs + 3_000);
+      await runs.query('DELETE FROM query_run_history WHERE id = ANY ($1)', [
+        history.rows.map((row) => row.id),
+      ]);
 
       // The runs themselves, a page at a time.
       type Page = {

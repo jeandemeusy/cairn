@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 import { DashboardView } from '../dashboard-view';
-import { Favorite, Visit } from '../../personal';
+import { CountOpen, Favorite, Visit } from '../../personal';
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -24,6 +24,7 @@ export default async function DashboardPage({ params, searchParams }: Props) {
   return (
     <>
       <Visit item={{ kind: 'dashboard', slug }} />
+      <CountOpen slug={slug} />
       <div className="personal-page-action">
         <Favorite item={{ kind: 'dashboard', slug }} />
       </div>

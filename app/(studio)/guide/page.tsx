@@ -434,7 +434,9 @@ export default function GuidePage() {
               Drag and resize it on the same grid, choose plain or card
               appearance, and use Markdown for headings, lists, emphasis, code
               and links. Text that does not fit can be scrolled within the tile.
-              Section headings remain full-width and appear in the sidebar.
+              Section headings remain full-width and appear in the sidebar. Under{' '}
+              <strong>Settings → Sections</strong>, a dashboard can show them as
+              tabs instead of one page.
             </p>
             <p>
               Add an <strong>Image</strong> tile for a logo, a diagram or a

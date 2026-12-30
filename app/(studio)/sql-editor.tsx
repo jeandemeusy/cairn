@@ -50,6 +50,8 @@ export type SqlEditorHandle = {
   selection: () => { start: number; end: number; text: string };
   /** Replaces the whole text, as one step that Cmd/Ctrl+Z undoes. */
   replace: (text: string) => void;
+  /** Puts the caret at an offset, in view, and focuses. */
+  goTo: (offset: number) => void;
 };
 
 type Props = {
@@ -70,6 +72,8 @@ type Props = {
   height?: number;
   /** Break long lines at the editor's edge instead of scrolling sideways. */
   wrap?: boolean;
+  /** The line an error is on, from 1, marked until it is taken away. */
+  errorLine?: number;
 };
 
 const LINE_HEIGHT = 20;
@@ -125,6 +129,7 @@ export function SqlEditor({
   label,
   height = 320,
   wrap = false,
+  errorLine,
 }: Props) {
   const status = useId();
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -396,6 +401,19 @@ export function SqlEditor({
         const caret = Math.min(field?.selectionStart ?? 0, text.length);
         edit(text, caret, caret, false);
       },
+      goTo(offset: number) {
+        const field = textarea.current;
+        if (!field) return;
+        field.focus({ preventScroll: true });
+        field.setSelectionRange(offset, offset);
+        const { row } = caretCell(value, offset, perRowRef.current);
+        field.scrollTop = Math.max(
+          0,
+          PADDING + row * LINE_HEIGHT - field.clientHeight / 3,
+        );
+        field.scrollLeft = 0;
+        field.scrollIntoView({ block: 'nearest' });
+      },
     }),
     [edit, readOnly, value],
   );
@@ -563,6 +581,7 @@ export function SqlEditor({
           {rows.map((count, index) => (
             <span
               key={index}
+              className={index + 1 === errorLine ? 'sql-error-line' : undefined}
               style={count > 1 ? { height: count * LINE_HEIGHT } : undefined}
             >
               {index + 1}
@@ -572,6 +591,20 @@ export function SqlEditor({
       </div>
       <div className="sql-surface">
         <pre ref={painted} className="sql-paint" aria-hidden="true">
+          {errorLine !== undefined && errorLine <= rows.length && (
+            <i
+              className="sql-error-band"
+              style={{
+                top:
+                  PADDING +
+                  rows
+                    .slice(0, errorLine - 1)
+                    .reduce((sum, count) => sum + count, 0) *
+                    LINE_HEIGHT,
+                height: rows[errorLine - 1] * LINE_HEIGHT,
+              }}
+            />
+          )}
           <code>
             {tokens.map((token, index) =>
               token.kind === 'plain' ? (

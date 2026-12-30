@@ -203,6 +203,7 @@ WHERE customer = {{customer}} AND time >= {{range.start}} AND time < {{range.end
     {
       slug: 'shop',
       title: 'Shop',
+      firstTab: 'Overview',
       variables: [range],
       widgets: [
         { kind: 'text', text: 'Sales', width: 12, height: 80 },

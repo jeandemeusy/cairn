@@ -45,20 +45,26 @@ import { FragmentTests } from './fragment-tests';
 import { HelpTip } from '../help-tip';
 import { formatSql } from '../sql-format';
 import { ShareButton } from '../share';
-import { ErrorBox } from './error-box';
+import { ErrorBox, positionOf } from './error-box';
 import { EditorTools } from './editor-tools';
 import { NetworkSwitch, ParamChips } from './editor-foot-controls';
 import { FragmentImpact } from './fragment-impact';
 import { buildCompletions } from './completions';
 import { MetaChips } from './meta-chips';
 import { MoreMenu } from './more-menu';
+import type { SqlPosition } from '@/lib/query/origin';
 import { resultAddress } from '@/lib/commands';
 import { useOrigin } from '../copy-field';
 import { PreviewResult } from './preview-result';
 import { ResultTabs, type Tab } from './results-tabs';
 import { RunButton } from './run-button';
 import { StoredResult } from './stored-result';
-import { runCost, compactCount, type RunCost } from '@/lib/query/run-cost';
+import {
+  runCost,
+  compactCount,
+  dayCost,
+  type RunCost,
+} from '@/lib/query/run-cost';
 import type { Suggestion } from '@/lib/viz/suggest';
 
 /**
@@ -108,6 +114,8 @@ export function Workbench({
   const [values, setValues] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewError, setPreviewError] = useState<ApiError | null>(null);
+  // The SQL that failed, and where in it what was run began.
+  const [failedSql, setFailedSql] = useState({ sql: '', from: 0 });
   const [running, setRunning] = useState(false);
   const [stored, setStored] = useState<ResultPage | null>(null);
   const [storedError, setStoredError] = useState<ApiError | null>(null);
@@ -169,6 +177,8 @@ export function Workbench({
   const [storedRevision, setStoredRevision] = useState(0);
   // What recent stored runs say it costs: shown next to Run, once there is history.
   const [cost, setCost] = useState<RunCost | null>(null);
+  // How many data sources its recent stored runs were on.
+  const [costSources, setCostSources] = useState(1);
   // A chart suggested from a result, for the New chart tab to open with.
   const [suggested, setSuggested] = useState<Suggestion | null>(null);
   const [versionsRevision, setVersionsRevision] = useState(0);
@@ -365,10 +375,14 @@ export function Workbench({
   useEffect(() => {
     if (!slug || !showsStored || !editor) return;
     let live = true;
-    api<{ runs: Parameters<typeof runCost>[0] }>(
+    api<{ runs: Array<Parameters<typeof runCost>[0][number] & { network: string }> }>(
       `/api/v1/runs/history?${new URLSearchParams({ query: slug, window: '30d', limit: '30' })}`,
     )
-      .then((page) => live && setCost(runCost(page.runs)))
+      .then((page) => {
+        if (!live) return;
+        setCost(runCost(page.runs));
+        setCostSources(new Set(page.runs.map((run) => run.network)).size);
+      })
       .catch(() => live && setCost(null));
     return () => {
       live = false;
@@ -442,6 +456,8 @@ export function Workbench({
       if (!editor || running) return;
       // A selection runs on its own, with the query's parameters.
       const part = selection.trim();
+      const picked = part ? sqlEditor.current?.selection() : undefined;
+      const from = picked ? picked.start + picked.text.search(/\S|$/) : 0;
       // This run's own token: Cancel stops exactly it, on whichever server.
       const runKey = crypto.randomUUID();
       runKeyRef.current = runKey;
@@ -471,7 +487,10 @@ export function Workbench({
       } catch (error) {
         setPreview(null);
         if ((error as ApiError).details?.cancelled) setCancelled(true);
-        else setPreviewError(error as ApiError);
+        else {
+          setPreviewError(error as ApiError);
+          setFailedSql({ sql: draft.sql, from });
+        }
       } finally {
         runKeyRef.current = null;
         setRunning(false);
@@ -490,6 +509,20 @@ export function Workbench({
       tab,
     ],
   );
+
+  // Of no use once the SQL is edited: the place would be another one.
+  const errorPosition = useMemo<SqlPosition | null>(() => {
+    const position = positionOf(previewError);
+    if (!position || failedSql.sql !== draft.sql) return null;
+    const offset = failedSql.from + position.offset;
+    const lines = draft.sql.slice(0, offset).split('\n');
+    return {
+      ...position,
+      offset,
+      line: lines.length,
+      column: lines[lines.length - 1].length + 1,
+    };
+  }, [previewError, failedSql, draft.sql]);
 
   /** Formats the SQL in place, as one step Cmd/Ctrl+Z undoes. */
   const format = useCallback(() => {
@@ -751,6 +784,13 @@ export function Workbench({
   const storedRunning = Boolean(
     stored?.networks.some((entry) => entry.lastAttempt?.status === 'running'),
   );
+  const [refreshedBy] = dashboards
+    .filter(
+      (host) =>
+        host.refreshSeconds !== null &&
+        host.refreshSeconds < (draft.refreshSeconds ?? Infinity),
+    )
+    .sort((a, b) => a.refreshSeconds! - b.refreshSeconds!);
   const lastRun = stored?.networks
     .filter((entry) => entry.finishedAt)
     .sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? ''))[0];
@@ -827,6 +867,11 @@ export function Workbench({
               />
             )}
             <MetaChips
+              scheduleCost={
+                editor && cost && draft.refreshSeconds
+                  ? dayCost(cost.medianMs, draft.refreshSeconds, costSources)
+                  : null
+              }
               creating={creating}
               draft={draft}
               update={update}
@@ -837,6 +882,7 @@ export function Workbench({
               lastRun={lastRun}
               runFailed={runFailed}
               runStale={runStale}
+              refreshedBy={refreshedBy}
               onShowStored={() => {
                 setTab('results');
                 setResultMode('stored');
@@ -990,6 +1036,7 @@ export function Workbench({
             onSelectionChange={setSelection}
             readOnly={readOnly}
             wrap={wrapLines}
+            errorLine={errorPosition?.line}
             completions={completions}
             columns={columnsByTable}
             height={fitEditorHeight(draft.sql, 160, readOnly ? 320 : 480)}
@@ -1136,7 +1183,9 @@ export function Workbench({
                     onReload={() => setStoredRevision((value) => value + 1)}
                     sqlDirty={sqlDirty}
                     slug={draft.slug}
-                    refreshSeconds={draft.refreshSeconds}
+                    refreshSeconds={
+                      refreshedBy?.refreshSeconds ?? draft.refreshSeconds
+                    }
                     // As saved: that is what a script meets.
                     visibility={query?.visibility ?? draft.visibility}
                     title={query?.title ?? draft.title}
@@ -1147,6 +1196,11 @@ export function Workbench({
                   <PreviewResult
                     preview={preview}
                     previewError={previewError}
+                    errorPosition={errorPosition}
+                    onErrorPosition={() =>
+                      errorPosition &&
+                      sqlEditor.current?.goTo(errorPosition.offset)
+                    }
                     previewOf={previewOf}
                     name={draft.slug || 'preview'}
                     canChart={editor && hasStored && !query?.archivedAt}

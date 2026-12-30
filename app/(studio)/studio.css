@@ -2037,6 +2037,37 @@ button.chip {
   height: var(--sql-line-height);
 }
 
+/* The line the last run failed on. */
+.sql-gutter .sql-error-line {
+  margin: 0 -8px 0 0;
+  padding-right: 8px;
+  background: var(--danger);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.sql-error-band {
+  position: absolute;
+  right: 0;
+  left: 0;
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+}
+
+.sql-paint code {
+  position: relative;
+}
+
+.error-place {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .sql-surface {
   position: relative;
   min-width: 0;
@@ -4414,6 +4445,75 @@ button.chip {
   }
 }
 
+/* A dashboard's tabs close the bar: the open one is underlined on its edge. */
+.dashboard-tabs {
+  display: flex;
+  flex: 1 0 100%;
+  gap: 24px;
+  min-width: 0;
+  margin: -6px 0 -10px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.dashboard-tabs button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dashboard-tabs button:hover,
+.dashboard-tabs button[aria-selected='true'] {
+  color: var(--ink);
+}
+
+.dashboard-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent-2);
+}
+
+.dashboard-tabs button:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: -2px;
+}
+
+/* A tile of that tab failed. */
+.dashboard-tabs button > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* While editing, what starts a tab says so. */
+.tab-mark {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.first-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--grid-gap);
+}
+
 .dashboard-vars .network-switch {
   margin: 0;
 }
@@ -4522,6 +4622,38 @@ button.chip {
   border: 0;
   background: none;
   color: inherit;
+  cursor: pointer;
+}
+
+.var-several {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+}
+
+.var-several legend {
+  float: left;
+  color: var(--muted);
+}
+
+.var-several .var-input .studio-input {
+  width: 130px;
+}
+
+.var-clear {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
@@ -5764,6 +5896,25 @@ button.chip {
   outline-offset: 0;
 }
 
+.dashboard-heading.starts-tab.editing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.starts-tab .heading-edit,
+.first-tab .heading-edit {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  margin-left: 0;
+}
+
+.starts-tab .heading-note-edit {
+  flex: 0 0 min(100%, 72ch);
+}
+
 .heading-note-edit {
   display: block;
   width: min(100%, 72ch);
@@ -5953,6 +6104,20 @@ button.chip {
 
 .visibility-choice small {
   color: var(--muted);
+}
+
+.drawer-schedule {
+  display: grid;
+  gap: 8px;
+}
+
+.drawer-schedule h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.drawer-schedule p {
+  margin: 0;
 }
 
 .danger-zone {

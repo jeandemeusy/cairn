@@ -5,12 +5,15 @@ import { ChartSuggestion } from './chart-suggestion';
 import { ErrorBox } from './error-box';
 import { QueryPlan } from './query-plan';
 import { ResultsTable } from '../results-table';
+import type { SqlPosition } from '@/lib/query/origin';
 import type { Suggestion } from '@/lib/viz/suggest';
 
 /** What a run of the SQL as it is now returned: rows or a plan, or why not. */
 export function PreviewResult({
   preview,
   previewError,
+  errorPosition,
+  onErrorPosition,
   previewOf,
   name,
   canChart,
@@ -20,6 +23,9 @@ export function PreviewResult({
 }: {
   preview: Preview | null;
   previewError: ApiError | null;
+  /** Where in the editor's SQL the error is, while that SQL is still there. */
+  errorPosition: SqlPosition | null;
+  onErrorPosition: () => void;
   previewOf: { explain: 'plan' | 'analyze' | null; selection: boolean };
   name: string;
   /** An editor may chart this query's stored result. */
@@ -30,7 +36,11 @@ export function PreviewResult({
 }) {
   return (
     <>
-      <ErrorBox error={previewError} />
+      <ErrorBox
+        error={previewError}
+        position={errorPosition}
+        onGo={onErrorPosition}
+      />
       {preview && previewOf.explain && (
         <QueryPlan
           preview={preview}

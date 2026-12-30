@@ -170,17 +170,20 @@ export function HeadingCell({
   box,
   onWidget,
   editable,
+  tab = false,
 }: Omit<CellProps, 'editing'> & {
   /** The section's id, which the sidebar links to. */
   anchor: string | undefined;
   /** The heading's text can be edited: the layout editor is open on a draft. */
   editable: boolean;
+  /** It starts a tab: marked so while editing; read, only its note shows. */
+  tab?: boolean;
 }) {
   return (
     <section
       id={anchor}
       data-widget={widget.id}
-      className={`dashboard-heading span-12${widget.options.layout ? ' has-layout' : ''}${classes}`}
+      className={`dashboard-heading span-12${tab ? ' starts-tab' : ''}${widget.options.layout ? ' has-layout' : ''}${classes}`}
       ref={(node) => {
         if (node) tileNodes.current.set(widget.id, node);
         else tileNodes.current.delete(widget.id);
@@ -197,9 +200,10 @@ export function HeadingCell({
       {toolbar}
       {editable ? (
         <>
+          {tab && <span className="tab-mark">Tab</span>}
           <input
             className="heading-edit"
-            aria-label="Heading"
+            aria-label={tab ? 'Tab name' : 'Heading'}
             value={widget.text}
             placeholder="Section title"
             onChange={(event) =>
@@ -225,7 +229,7 @@ export function HeadingCell({
         </>
       ) : (
         <>
-          <h2>{widget.text}</h2>
+          {!tab && <h2>{widget.text}</h2>}
           {widget.options.note && (
             <p className="studio-muted">{widget.options.note}</p>
           )}

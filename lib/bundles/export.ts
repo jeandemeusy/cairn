@@ -215,6 +215,10 @@ export async function exportDashboard(slug: string): Promise<Bundle> {
     variables: dashboard.variables.map(({ source, ...variable }) =>
       source && !queries.has(source.query) ? variable : { ...variable, source },
     ),
+    ...(dashboard.firstTab ? { firstTab: dashboard.firstTab } : {}),
+    ...(dashboard.refreshSeconds
+      ? { refreshSeconds: dashboard.refreshSeconds }
+      : {}),
     widgets: dashboard.widgets.map((widget) =>
       widget.kind === 'visualization' && widget.visualization
         ? {

@@ -637,6 +637,8 @@ async function install(
       title: dashboard.title,
       description: dashboard.description,
       variables: dashboard.variables,
+      firstTab: dashboard.firstTab ?? null,
+      refreshSeconds: dashboard.refreshSeconds ?? null,
     };
     const existing = await getDashboard(dashboard.slug);
     if (existing) {

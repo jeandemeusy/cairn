@@ -20,7 +20,12 @@ import {
   type Visualization,
 } from './store';
 import { isAcceptedRangeValue } from './range';
-import { MAX_VARIABLE_LENGTH, normalizeVariableValue } from './variable-value';
+import {
+  joinValues,
+  MAX_VARIABLE_LENGTH,
+  normalizeVariableValue,
+  splitValues,
+} from './variable-value';
 
 /**
  * Everything a dashboard shows, in one call: its variables resolved against
@@ -84,6 +89,18 @@ export function resolveVariables(
     }
     let value = supplied[variable.name];
     if (value === undefined || value === '') value = variable.default;
+    if (variable.multiple) {
+      const { options } = variable;
+      const known = (given: string | undefined) =>
+        joinValues(
+          splitValues(given).filter((entry) => options?.includes(entry) ?? true),
+        );
+      out[variable.name] = normalizeVariableValue(
+        variable,
+        known(value) ?? known(variable.default),
+      );
+      continue;
+    }
     if (value !== undefined) {
       if (!isAcceptedRangeValue(variable, value)) value = variable.default;
       if (variable.type === 'text') value = value?.slice(0, MAX_VARIABLE_LENGTH);
@@ -208,6 +225,8 @@ export async function visualizationData(
   network: string,
   vars: Record<string, string | undefined>,
   sources?: string[],
+  /** The variables that take several values. */
+  several: string[] = [],
 ): Promise<VisualizationData> {
   const query = await getQuery(visualization.query);
   if (!query) throw new Error(`Query ${visualization.query} vanished`);
@@ -221,6 +240,7 @@ export async function visualizationData(
     config: visualization.config,
     targets,
     vars,
+    several,
     cacheKey: `${visualization.id}:${visualization.updatedAt}`,
   };
   return withComparison(await runVisualization(run), visualization.type, run);
@@ -243,6 +263,9 @@ export async function dashboardData(
 }> {
   const vars = resolveVariables(dashboard.variables, supplied);
   const network = networkOf(dashboard.variables, vars);
+  const several = dashboard.variables
+    .filter((variable) => variable.multiple)
+    .map((variable) => variable.name);
   const sources = dashboardTargets(dashboard.variables, vars).map(
     (source) => source.id,
   );
@@ -279,6 +302,7 @@ export async function dashboardData(
           network,
           vars,
           sources,
+          several,
         );
         return {
           id: widget.id,

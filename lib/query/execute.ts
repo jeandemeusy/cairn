@@ -16,6 +16,7 @@ import {
 } from './params';
 import { timeoutFor } from './limits';
 import { runReadOnly } from './runner';
+import { locate } from './origin';
 import { fragmentResolver } from './store';
 import { planFor } from './stored';
 
@@ -223,6 +224,8 @@ export async function preview(
           runReadOnly({
             network: used.runOn,
             text: used.compiled.text,
+            locate: (offset) =>
+              locate(used.compiled.origins, source.sql, offset),
             values: used.values,
             rowLimit,
             timeoutMs: timeoutFor('preview', options.timeoutSeconds),

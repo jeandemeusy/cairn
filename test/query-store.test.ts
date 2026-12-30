@@ -249,6 +249,27 @@ describe(
       });
     });
 
+    it('says on which line of the SQL the database found an error', async () => {
+      const failed = async (sql: string, extra: Record<string, unknown> = {}) => {
+        const response = await adhoc(sql, { network: 'jura', ...extra });
+        assert.equal(response.status, 400);
+        const { position } = (await body(response)) as {
+          position?: { line: number; column: number };
+        };
+        return [position?.line, position?.column];
+      };
+      const typo = "SELECT 'é😀' AS a,\n  {{days}} AS b,\n  nothing AS c";
+      const days = {
+        parameters: [{ name: 'days', type: 'integer', default: 7 }],
+      };
+      assert.deepEqual(await failed(typo, days), [3, 3]);
+      assert.deepEqual(await failed(typo, { ...days, explain: 'plan' }), [3, 3]);
+      // Broken off: the last line, not one past it.
+      assert.equal((await failed('SELECT 1\nFROM (SELECT 2'))[0], 2);
+      // Found while running, which has no place.
+      assert.deepEqual(await failed('SELECT 1 / (1 - 1)'), [undefined, undefined]);
+    });
+
     describe('ad-hoc runs', () => {
       it('stacks networks under a network column', async () => {
         const response = await adhoc(

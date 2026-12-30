@@ -95,13 +95,22 @@ over if it goes away. A failed run keeps the previous result serving and
 records the error on it. At most `CAIRN_SCHEDULER_CONCURRENCY` scheduled runs
 are in flight at once.
 
+**Errors in SQL** come with their place: the line and column in the query as it
+was written, not in the statement sent to the database. The editor marks the line,
+and names the fragment and its line when the error is inside one (`position` in
+the answer of `/api/v1/run`). An error met while rows are read, such as a
+division by zero, has none.
+
 **Query health** under Manage shows active runs, problems with default
 parameter values on each source, affected dashboards, and how long runs take:
 each query's median and 95th-percentile run time over the last day, week or
-month, slowest first, and any one query's runs over time against its time
+month, slowest first, the database time all its runs took together, and any one
+query's runs over time against its time
 limit (`/api/v1/runs/times`). **All runs** lists every recorded run, filterable
 by query, source and status and paged as far back as history goes
-(`/api/v1/runs/history`). Preview runs are not recorded. The sidebar and the
+(`/api/v1/runs/history`). Preview runs are not recorded. Next to its schedule, a
+query shows what that schedule comes to in a day: its runs on every source, times
+its usual run time. The sidebar and the
 **Query health** tile count the scheduled queries and stored fragments whose
 last two runs failed (`/api/v1/runs/failing`).
 

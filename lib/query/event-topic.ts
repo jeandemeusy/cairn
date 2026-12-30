@@ -66,8 +66,14 @@ function canonicalSignature(signature: string): boolean {
   return types() && signature[at] === ')' && at === signature.length - 1;
 }
 
-/** Expand literal event_topic calls in SQL code, including fragment arguments. */
-export function expandEventTopics(sql: string): string {
+/** A stretch of the result, `at` to `end`, that replaced `from` to `to`. */
+export type Edit = { at: number; end: number; from: number; to: number };
+
+/**
+ * Expand literal event_topic calls in SQL code, including fragment arguments.
+ * Each replacement is added to `edits`.
+ */
+export function expandEventTopics(sql: string, edits: Edit[] = []): string {
   const code: boolean[] = [];
   for (const segment of segments(sql))
     for (let i = 0; i < segment.text.length; i++) code.push(segment.code);
@@ -90,10 +96,11 @@ export function expandEventTopics(sql: string): string {
         "event_topic requires one canonical event signature literal, such as event_topic('Transfer(address,address,uint256)')",
       );
     }
-    out +=
-      sql.slice(cursor, start) +
-      `'\\x${bytesToHex(keccak_256(new TextEncoder().encode(call[1])))}'::bytea`;
+    out += sql.slice(cursor, start);
+    const at = out.length;
+    out += `'\\x${bytesToHex(keccak_256(new TextEncoder().encode(call[1])))}'::bytea`;
     cursor = start + call[0].length;
+    edits.push({ at, end: out.length, from: start, to: cursor });
   }
   return out + sql.slice(cursor);
 }

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { compactCount, runCost, type RecentRun } from "../lib/query/run-cost";
+import { tookInAll } from "../app/(studio)/time";
+import {
+  compactCount,
+  dayCost,
+  runCost,
+  type RecentRun,
+} from "../lib/query/run-cost";
 
 const run = (
   durationMs: number | null,
@@ -11,6 +17,21 @@ const run = (
 ): RecentRun => ({ status, durationMs, rowCount, limitMs });
 
 describe("run cost", () => {
+  it("adds a schedule up to a day, over every data source", () => {
+    assert.deepEqual(dayCost(2_000, 300, 2), { runs: 576, ms: 1_152_000 });
+    assert.deepEqual(dayCost(2_000, 86_400, 1), { runs: 1, ms: 2_000 });
+    assert.equal(dayCost(2_000, 86_400, 0).runs, 1);
+  });
+
+  it("writes run time added up", () => {
+    assert.deepEqual(
+      [0, 400, 48_000, 27 * 60_000, 192 * 60_000, 180 * 60_000, 52 * 3_600_000].map(
+        tookInAll,
+      ),
+      ["0 s", "under 1 s", "48 s", "27 min", "3 h 12 min", "3 h", "2 d 4 h"],
+    );
+  });
+
   it("says nothing without enough history", () => {
     assert.equal(runCost([]), null);
     assert.equal(runCost([run(100), run(200)]), null);

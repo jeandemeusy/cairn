@@ -254,6 +254,8 @@ export type DashboardVariable = {
    * and a value from the URL or a click still applies.
    */
   hidden?: boolean;
+  /** Text and select: several values at once, with commas between them. */
+  multiple?: boolean;
   lowercase?: boolean;
   /** Text variable: suggest values from a column of a query's stored result. */
   source?: { query: string; value: string; label?: string };
@@ -265,6 +267,7 @@ export type ChartHost = {
   title: string;
   charts: number;
   variables: DashboardVariable[];
+  refreshSeconds: number | null;
   /** The charts of that query it shows. */
   chartIds: string[];
 };
@@ -312,6 +315,10 @@ export type DashboardRecord = {
   description: string;
   visibility: Visibility;
   variables: DashboardVariable[];
+  /** Names the tab above the first heading; `null` when read as one page. */
+  firstTab: string | null;
+  /** How often all it shows is refreshed; `null` leaves that to each query. */
+  refreshSeconds: number | null;
   createdBy: string | null;
   updatedAt: string;
   archivedAt: string | null;

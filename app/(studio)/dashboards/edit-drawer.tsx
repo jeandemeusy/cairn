@@ -1,11 +1,14 @@
 'use client';
 
-import { Globe, Lock, X } from 'lucide-react';
+import { Globe, Lock, PanelTop, Rows3, X } from 'lucide-react';
+
+import { FIRST_TAB } from '@/lib/viz/dashboard-tabs';
 
 import type { Network } from '../api';
 import type { EditSettings } from './edit-history';
 import type { EditPanel } from './edit-bar';
 import { HelpTip } from '../help-tip';
+import { refreshOptions } from '../refresh-options';
 import { TileSettings } from './tile-settings';
 import { VariablesEditor } from './variables-editor';
 import type { DraftWidget } from './widget-data';
@@ -107,6 +110,64 @@ export function EditDrawer({
               </label>
             ))}
           </fieldset>
+          <fieldset className="visibility-choice">
+            <legend>Sections</legend>
+            {(
+              [
+                [false, Rows3, 'One page', 'Headings between the tiles'],
+                [
+                  true,
+                  PanelTop,
+                  'Tabs',
+                  'Each heading starts a tab; they share the filters',
+                ],
+              ] as const
+            ).map(([tabs, Icon, title, hint]) => (
+              <label key={title}>
+                <input
+                  type="radio"
+                  name="sections"
+                  checked={(settings.firstTab !== null) === tabs}
+                  onChange={() =>
+                    onSettings({
+                      ...settings,
+                      firstTab: tabs ? FIRST_TAB : null,
+                    })
+                  }
+                />
+                <Icon size={15} aria-hidden="true" />
+                <span>
+                  {title}
+                  <small>{hint}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <section className="drawer-schedule">
+            <h3>Refresh everything</h3>
+            <select
+              className="studio-input"
+              aria-label="Refresh everything"
+              value={settings.refreshSeconds ?? ''}
+              onChange={(event) =>
+                onSettings({
+                  ...settings,
+                  refreshSeconds: Number(event.target.value) || null,
+                })
+              }
+            >
+              {refreshOptions(settings.refreshSeconds).map((option) => (
+                <option key={option.label} value={option.value ?? ''}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <p className="studio-muted">
+              {settings.refreshSeconds
+                ? 'Every query shown here, and the stored fragments they read, is refreshed at least this often. A query with a shorter schedule keeps it.'
+                : 'Each query follows its own schedule.'}
+            </p>
+          </section>
           <section className="danger-zone">
             <h3>Archive</h3>
             <p className="studio-muted">

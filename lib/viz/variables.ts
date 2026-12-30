@@ -71,6 +71,15 @@ export function parseVariables(input: unknown): Variable[] {
         );
       variable.lowercase = true;
     }
+    if (entry.multiple !== undefined && typeof entry.multiple !== 'boolean')
+      throw badRequest(`${where}.multiple must be a boolean`);
+    if (entry.multiple === true) {
+      if (type !== 'text' && type !== 'select')
+        throw badRequest(
+          `${where}.multiple is only available for text and select variables`,
+        );
+      variable.multiple = true;
+    }
     if (entry.source !== undefined && entry.source !== null) {
       if (type !== 'text')
         throw badRequest(
@@ -123,6 +132,10 @@ export function parseVariables(input: unknown): Variable[] {
           : [];
       if (!options.length)
         throw badRequest(`${where}.options are required for a select`);
+      if (variable.multiple && options.some((option) => option.includes(',')))
+        throw badRequest(
+          `${where}.options cannot hold a comma when several can be chosen`,
+        );
       variable.options = options.slice(0, 20);
       if (typeof entry.labels === 'object' && entry.labels !== null) {
         const labels: Record<string, string> = {};

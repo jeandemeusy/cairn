@@ -8,7 +8,7 @@ import type { Options } from '@/lib/viz/config';
 import { usePalette } from '../../../style';
 import { VisualizationBody } from '../../../viz/visualization';
 import { api, ApiError } from '../../api';
-import { took } from '../../time';
+import { took, tookInAll } from '../../time';
 
 export const WINDOWS = ['24h', '7d', '30d'] as const;
 export type Window = (typeof WINDOWS)[number];
@@ -29,6 +29,8 @@ type RunTime = {
   maxMs: number | null;
   lastMs: number | null;
   limitMs: number;
+  totalMs: number;
+  scheduledMs: number;
 };
 
 export type Run = {
@@ -97,6 +99,11 @@ export function RunTimes() {
     () => (queries ?? []).filter((query) => query.p95Ms !== null),
     [queries],
   );
+  const total = (queries ?? []).reduce((sum, query) => sum + query.totalMs, 0);
+  const scheduled = (queries ?? []).reduce(
+    (sum, query) => sum + query.scheduledMs,
+    0,
+  );
 
   return (
     <section className="run-times">
@@ -134,6 +141,13 @@ export function RunTimes() {
       </p>
       {error && <p className="studio-error">{error}</p>}
       {!queries && !error && <p className="studio-muted">Loading…</p>}
+      {total > 0 && (
+        <p>
+          <strong>{tookInAll(total)} of database time</strong> in the{' '}
+          {WINDOW_LABEL[window].toLowerCase()},{' '}
+          {Math.round((scheduled / total) * 100)}% of it for schedules.
+        </p>
+      )}
       {queries &&
         (timed.length === 0 ? (
           <p className="studio-muted">
@@ -163,9 +177,10 @@ export function RunTimes() {
   );
 }
 
-type Sort = 'slowest' | 'runs' | 'failures';
+type Sort = 'slowest' | 'total' | 'runs' | 'failures';
 const SORTS: Record<Sort, { label: string; order: (a: RunTime, b: RunTime) => number }> = {
   slowest: { label: 'Slowest', order: (a, b) => (b.p95Ms ?? 0) - (a.p95Ms ?? 0) },
+  total: { label: 'Most time in all', order: (a, b) => b.totalMs - a.totalMs },
   runs: { label: 'Most runs', order: (a, b) => b.runs - a.runs },
   failures: {
     label: 'Most failures',
@@ -199,7 +214,13 @@ function RunTimeBars({
     [queries, sort],
   );
   const shown = all ? ordered : ordered.slice(0, BARS_SHOWN);
-  const longest = Math.max(1, ...queries.map((query) => query.p95Ms ?? 0));
+  // Sorted by the time all runs took, that is what the bars show.
+  const inAll = sort === 'total';
+  const sum = Math.max(1, queries.reduce((ms, query) => ms + query.totalMs, 0));
+  const longest = Math.max(
+    1,
+    ...queries.map((query) => (inAll ? query.totalMs : (query.p95Ms ?? 0))),
+  );
   const at = (ms: number | null) => `${Math.min(100, ((ms ?? 0) / longest) * 100)}%`;
   const solid = {
     background: palette.accent,
@@ -217,11 +238,13 @@ function RunTimeBars({
       <div className="run-bars-head">
         <p className="run-bars-legend">
           <span>
-            <i style={solid} /> Median
+            <i style={solid} /> {inAll ? 'All runs together' : 'Median'}
           </span>
-          <span>
-            <i style={range} /> Up to the 95th percentile
-          </span>
+          {!inAll && (
+            <span>
+              <i style={range} /> Up to the 95th percentile
+            </span>
+          )}
         </p>
         <fieldset className="segmented">
           <legend className="sr-only">Sort</legend>
@@ -255,19 +278,30 @@ function RunTimeBars({
                   </small>
                 </span>
                 <span className="run-bar-track" aria-hidden="true">
-                  <i
-                    className="run-bar-range"
-                    style={{ width: at(query.p95Ms), ...range }}
-                  />
+                  {!inAll && (
+                    <i
+                      className="run-bar-range"
+                      style={{ width: at(query.p95Ms), ...range }}
+                    />
+                  )}
                   <i
                     className="run-bar-median"
-                    style={{ width: at(query.medianMs), ...solid }}
+                    style={{
+                      width: at(inAll ? query.totalMs : query.medianMs),
+                      ...solid,
+                    }}
                   />
                 </span>
                 <span className="run-bar-value">
-                  <strong>{took(query.medianMs)}</strong>
-                  <small>95th {took(query.p95Ms)}</small>
-                  {share >= 0.25 && (
+                  <strong>
+                    {inAll ? tookInAll(query.totalMs) : took(query.medianMs)}
+                  </strong>
+                  <small>
+                    {inAll
+                      ? `${Math.round((query.totalMs / sum) * 100)}% of all`
+                      : `95th ${took(query.p95Ms)}`}
+                  </small>
+                  {!inAll && share >= 0.25 && (
                     <small className="run-bar-limit">
                       {Math.round(share * 100)}% of limit
                     </small>
@@ -287,7 +321,7 @@ function RunTimeBars({
         <span />
         <span className="run-bars-ticks">
           {ticks.map((ms, index) => (
-            <span key={index}>{index === 0 ? '0' : took(ms)}</span>
+            <span key={index}>{index === 0 ? '0' : inAll ? tookInAll(ms) : took(ms)}</span>
           ))}
         </span>
         <span />
@@ -457,6 +491,10 @@ function QueryRuns({
         <div>
           <dt>Slowest</dt>
           <dd>{took(query.maxMs) || '—'}</dd>
+        </div>
+        <div>
+          <dt>All runs</dt>
+          <dd>{tookInAll(query.totalMs)}</dd>
         </div>
         <div>
           <dt>Time limit</dt>

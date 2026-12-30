@@ -20,6 +20,7 @@ import {
   runPrepared,
 } from './execute';
 import { limits, rowLimitFor, timeoutFor } from './limits';
+import { locate } from './origin';
 import { runReadOnly, TYPES } from './runner';
 import { planFor } from './stored';
 import { fragmentResolver, type QueryRecord, type QueryVersion } from './store';
@@ -189,6 +190,8 @@ export async function materialize(options: {
         runReadOnly({
           network: used.runOn,
           text: used.compiled.text,
+          locate: (offset) =>
+            locate(used.compiled.origins, version.sql, offset),
           values: used.values,
           rowLimit: rowLimitFor(query.rowLimit),
           // Generous next to an editor preview by default: a scheduled refresh of

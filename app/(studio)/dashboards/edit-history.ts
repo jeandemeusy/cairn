@@ -13,6 +13,8 @@ export type EditSettings = {
   description: string;
   visibility: Visibility;
   variables: DashboardVariable[];
+  firstTab: string | null;
+  refreshSeconds: number | null;
 };
 export type EditSnapshot = { draft: DraftWidget[] | null; settings: EditSettings | null };
 export type EditHistory = { present: EditSnapshot; past: EditSnapshot[]; future: EditSnapshot[] };

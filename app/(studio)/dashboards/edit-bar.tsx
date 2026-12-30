@@ -34,6 +34,7 @@ export function EditBar({
   catalog,
   onChart,
   onHeading,
+  tabbed,
   onText,
   onImage,
   imageError,
@@ -58,6 +59,8 @@ export function EditBar({
   catalog: SavedVisualization[];
   onChart: (visualization: SavedVisualization) => void;
   onHeading: () => void;
+  /** The dashboard is read in tabs, so a heading starts one. */
+  tabbed: boolean;
   onText: () => void;
   onImage: (file: File | undefined) => Promise<void>;
   imageError: string;
@@ -133,11 +136,11 @@ export function EditBar({
       <button
         type="button"
         className="edit-bar-button"
-        title="Add a heading"
+        title={tabbed ? 'Add a tab' : 'Add a heading'}
         onClick={onHeading}
       >
         <Type size={15} aria-hidden="true" />
-        <span className="edit-label">Heading</span>
+        <span className="edit-label">{tabbed ? 'Tab' : 'Heading'}</span>
       </button>
       <button
         type="button"

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { seesPrivate, type Audience } from '../auth/audience';
+import { shorter } from '../query/interval';
 import { networks } from '../query/networks';
 import { runStates } from '../query/results';
 import { allowedSources } from '../query/sources';
@@ -84,7 +85,7 @@ export async function dashboardProvenance(
         )
         .map((network) => ({ id: network.id, label: network.label })),
       lastRefresh: byState.get(record.slug)?.finishedAt ?? null,
-      refreshSeconds: record.refreshSeconds,
+      refreshSeconds: shorter(record.refreshSeconds, dashboard.refreshSeconds),
     };
   });
 }

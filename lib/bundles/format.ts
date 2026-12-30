@@ -1,4 +1,5 @@
 import { badRequest } from '../api/errors';
+import { refreshInterval } from '../query/interval';
 import { segments } from '../query/scan';
 import { checkImage, IMAGE_MAX_BYTES } from '../viz/image-bytes';
 
@@ -86,6 +87,10 @@ export type BundleDashboard = {
   description: string;
   visibility: 'private' | 'unlisted' | 'public';
   variables: unknown[];
+  /** Read in tabs, one per heading: the name of the one above the first. */
+  firstTab?: string;
+  /** How often all it shows is refreshed, on top of each query's schedule. */
+  refreshSeconds?: number;
   widgets: BundleWidget[];
 };
 
@@ -321,6 +326,18 @@ export function parseBundle(input: unknown): Bundle {
                 return variable;
               },
             ),
+      ...(dashboard.firstTab === undefined || dashboard.firstTab === null
+        ? {}
+        : {
+            firstTab: text(dashboard, 'firstTab', where, {
+              required: true,
+              max: 80,
+            }).trim(),
+          }),
+      ...(dashboard.refreshSeconds === undefined ||
+      dashboard.refreshSeconds === null
+        ? {}
+        : { refreshSeconds: refreshInterval(dashboard)! }),
       widgets: list(dashboard.widgets, `${where}.widgets`, 100).map(
         (item, index) => {
           const at2 = `${where}.widgets[${index}]`;
