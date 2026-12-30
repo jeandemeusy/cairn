@@ -4,8 +4,11 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Clock3, LayoutDashboard, Search } from 'lucide-react';
 import { api, type DashboardRecord, type QuerySummary } from './api';
+import { Attention } from './attention';
+import { DashboardPreview, usePreview } from './dashboard-preview';
 import { ItemCard } from './item-card';
 import { usePersonal, type PersonalItem } from './personal';
+import { pickDashboard } from './preview';
 import { useSession } from './session';
 
 /** How many recently viewed items show before "Show all". */
@@ -15,7 +18,7 @@ type Dashboard = Omit<DashboardRecord, 'widgets'> & {
   charts?: number;
 };
 export function Home() {
-  const { user } = useSession();
+  const { user, member } = useSession();
   const [dashboards, setDashboards] = useState<Dashboard[]>([]);
   const [queries, setQueries] = useState<QuerySummary[]>([]);
   const [error, setError] = useState('');
@@ -46,7 +49,7 @@ export function Home() {
     return () => {
       live = false;
     };
-  }, [user]);
+  }, [member]);
   const find = (item: PersonalItem) =>
     item.kind === 'dashboard'
       ? dashboards.find((d) => d.slug === item.slug)
@@ -101,12 +104,25 @@ export function Home() {
     dashboards.map((d) => ({ kind: 'dashboard', slug: d.slug })),
     false,
   );
-  const queryCount = queries.filter((q) => q.kind === 'query').length;
-  const stats = [
-    { label: 'Dashboards', value: dashboards.length, href: '/dashboards' },
-    { label: 'Saved queries', value: queryCount, href: '/queries' },
-    { label: 'Favorites', value: favoriteCards.length, href: undefined },
-  ];
+  // A first visit, with nothing of one's own yet, is shown what a dashboard
+  // looks like. Who is looking decides which, so that is waited for.
+  const firstVisit = !favoriteCards.length && !recentRows.length;
+  const ready = loaded && member !== undefined;
+  const pick =
+    ready && !error && firstVisit
+      ? pickDashboard(dashboards, member !== null)
+      : undefined;
+  const preview = usePreview(
+    pick?.charts ? pick.slug : undefined,
+    member?.username ?? '',
+  );
+  const waiting = !ready || preview === undefined;
+  const others = cards(
+    dashboards
+      .filter((d) => d.slug !== pick?.slug)
+      .map((d) => ({ kind: 'dashboard', slug: d.slug })),
+    false,
+  );
   return (
     <main className="studio-page">
       <header className="page-head">
@@ -117,83 +133,82 @@ export function Home() {
           </p>
         </div>
       </header>
+      <Attention enabled={Boolean(user)} />
       {error && <p className="studio-error">{error}</p>}
-      {!loaded && <p className="studio-muted">Loading…</p>}
-      {loaded && !error && (
+      {waiting && <p className="studio-muted">Loading…</p>}
+      {!waiting && !error && pick && preview && (
         <>
-          <div className="landing-stats">
-            {stats.map((stat) => {
-              const inner = (
-                <>
-                  <span>{stat.label}</span>
-                  <strong>{stat.value}</strong>
-                  {stat.href && <ArrowRight size={15} aria-hidden="true" />}
-                </>
-              );
-              return stat.href ? (
-                <Link className="landing-stat" href={stat.href} key={stat.label}>
-                  {inner}
-                </Link>
-              ) : (
-                <div className="landing-stat" key={stat.label}>
-                  {inner}
-                </div>
-              );
-            })}
-          </div>
-          <div className="landing-columns">
+          <DashboardPreview
+            slug={pick.slug}
+            title={pick.title}
+            preview={preview}
+          />
+          {others.length > 0 && (
             <section className="landing-section">
               <div className="landing-section-head">
-                <h2>{favoriteCards.length ? 'Favorites' : 'Dashboards'}</h2>
+                <h2>Other dashboards</h2>
                 <Link className="landing-more" href="/dashboards">
                   Browse all <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </div>
-              <p className="landing-hint">
-                {favoriteCards.length
-                  ? 'The dashboards and queries you keep within reach.'
-                  : 'Choose a dashboard to get started. Star the ones you use most and they will wait for you here.'}
-              </p>
-              {(favoriteCards.length ? favoriteCards : suggested).length ? (
-                <div className="landing-cards">
-                  {favoriteCards.length ? favoriteCards : suggested}
-                </div>
-              ) : (
-                <p className="studio-muted">No dashboards available yet.</p>
-              )}
+              <div className="landing-cards">{others}</div>
             </section>
-            <aside className="landing-section">
-              <div className="landing-section-head">
-                <h2>Recently viewed</h2>
-              </div>
-              <p className="landing-hint">On this browser.</p>
-              {recentRows.length ? (
-                <>
-                  <ul className={`recent-list${allRecent ? ' all' : ''}`}>
-                    {allRecent ? recentRows : recentRows.slice(0, RECENT_SHOWN)}
-                  </ul>
-                  {recentRows.length > RECENT_SHOWN && (
-                    <button
-                      type="button"
-                      className="landing-link recent-toggle"
-                      onClick={() => setAllRecent(!allRecent)}
-                    >
-                      {allRecent
-                        ? 'Show fewer'
-                        : `Show all ${recentRows.length}`}
-                    </button>
-                  )}
-                </>
-              ) : (
-                <div className="landing-empty">
-                  <Clock3 size={18} aria-hidden="true" />
-                  <strong>Nothing viewed yet</strong>
-                  <span>Open a dashboard or query and it will appear here.</span>
-                </div>
-              )}
-            </aside>
-          </div>
+          )}
         </>
+      )}
+      {!waiting && !error && !preview && (
+        <div className="landing-columns">
+          <section className="landing-section">
+            <div className="landing-section-head">
+              <h2>{favoriteCards.length ? 'Favorites' : 'Dashboards'}</h2>
+              <Link className="landing-more" href="/dashboards">
+                Browse all <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+            <p className="landing-hint">
+              {favoriteCards.length
+                ? 'The dashboards and queries you keep within reach.'
+                : 'Choose a dashboard to get started. Star the ones you use most and they will wait for you here.'}
+            </p>
+            {(favoriteCards.length ? favoriteCards : suggested).length ? (
+              <div className="landing-cards">
+                {favoriteCards.length ? favoriteCards : suggested}
+              </div>
+            ) : (
+              <p className="studio-muted">No dashboards available yet.</p>
+            )}
+          </section>
+          <aside className="landing-section">
+            <div className="landing-section-head">
+              <h2>Recently viewed</h2>
+            </div>
+            <p className="landing-hint">On this browser.</p>
+            {recentRows.length ? (
+              <>
+                <ul className={`recent-list${allRecent ? ' all' : ''}`}>
+                  {allRecent ? recentRows : recentRows.slice(0, RECENT_SHOWN)}
+                </ul>
+                {recentRows.length > RECENT_SHOWN && (
+                  <button
+                    type="button"
+                    className="landing-link recent-toggle"
+                    onClick={() => setAllRecent(!allRecent)}
+                  >
+                    {allRecent
+                      ? 'Show fewer'
+                      : `Show all ${recentRows.length}`}
+                  </button>
+                )}
+              </>
+            ) : (
+              <div className="landing-empty">
+                <Clock3 size={18} aria-hidden="true" />
+                <strong>Nothing viewed yet</strong>
+                <span>Open a dashboard or query and it will appear here.</span>
+              </div>
+            )}
+          </aside>
+        </div>
       )}
     </main>
   );

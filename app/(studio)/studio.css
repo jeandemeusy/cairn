@@ -3249,62 +3249,6 @@ button.chip {
 
 /* Home and Dashboards: cards and bands drawn like the dashboard's own tiles. */
 
-.landing-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--grid-gap);
-  margin-bottom: 36px;
-}
-
-.landing-stat {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px 26px 24px;
-  border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--tile-radius);
-  background: var(--surface);
-  box-shadow: var(--tile-shadow);
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.landing-stat > span {
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.landing-stat > strong {
-  font-family: var(--font-display);
-  font-size: clamp(30px, 3vw, 44px);
-  font-weight: var(--display-weight);
-  letter-spacing: -0.04em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.landing-stat > svg {
-  position: absolute;
-  top: 22px;
-  right: 24px;
-  color: var(--muted-3);
-  transition:
-    color 140ms ease,
-    transform 140ms ease;
-}
-
-a.landing-stat:hover {
-  border-color: var(--ink);
-}
-
-a.landing-stat:hover > svg {
-  color: var(--ink);
-  transform: translateX(2px);
-}
-
 .landing-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
