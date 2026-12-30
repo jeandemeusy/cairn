@@ -30,6 +30,8 @@ import {
 import { csvCell } from '@/lib/csv';
 import type { Palette } from './chart-theme';
 import { Figure } from './viz/figure';
+import { PagerSlot } from './viz/pager';
+import { TitleNote } from './viz/title-note';
 import { figureChars, unitSuffix } from './viz/kinds/number';
 import { usePalette } from './style';
 
@@ -343,6 +345,8 @@ export type TileProps = {
   /** Plain-text note, drawn into the exported image of a number tile. */
   noteText?: string;
   note?: ReactNode;
+  /** What the tile shows, in words: behind its title, and in full when enlarged. */
+  about?: string;
   /** Rendered under the body: pagers and the like. */
   footer?: ReactNode;
   className?: string;
@@ -474,6 +478,7 @@ export function Tile({
   legend,
   showLegend = true,
   note,
+  about,
   noteText,
   footer,
   className,
@@ -566,6 +571,7 @@ export function Tile({
     </span>
   );
 
+  const [pagerSlot, setPagerSlot] = useState<HTMLElement | null>(null);
   const body = (
     <div className="chart-frame" ref={frame}>
       {broken
@@ -581,12 +587,24 @@ export function Tile({
   // A table has a footer strip, so the controls join it and cannot overlap the
   // pager. A chart has none, so they float over its bottom-right corner.
   const hasFoot = Boolean(search || footer || rowCount !== undefined);
-  const heading = source ? (
-    <Link className="tile-title-link" href={source.href} title={source.label}>
+  const name = source ? (
+    <Link
+      className="tile-title-link"
+      href={source.href}
+      // The browser's own tooltip would cover the note.
+      title={about ? undefined : source.label}
+    >
       {title}
     </Link>
   ) : (
     title
+  );
+  const heading = about ? (
+    <TitleNote title={title} note={about}>
+      {name}
+    </TitleNote>
+  ) : (
+    name
   );
   // The query, download and embed actions, shared by the menu and the enlarged
   // modal; `enlarge` sits before the embed action when given.
@@ -716,7 +734,7 @@ export function Tile({
             {!menu && flag}
             {badge}
           </div>
-          {body}
+          <PagerSlot value={pagerSlot}>{body}</PagerSlot>
           {showLegend && legend && legend.length > 0 && (
             <div className="tile-legend">
               <ChartLegend items={legend} />
@@ -751,6 +769,7 @@ export function Tile({
               )}
               <div className="tile-foot-end">
                 {footer}
+                <span className="tile-pager" ref={setPagerSlot} />
                 {menu ? metaActions : actions}
               </div>
             </div>
@@ -813,6 +832,7 @@ export function Tile({
               children
             )}
             {!broken && note}
+            {about && <p className="tile-note">{about}</p>}
             {legend && legend.length > 0 && (
               <div className="modal-legend">
                 <ChartLegend items={legend} />

@@ -1,12 +1,20 @@
 'use client';
 
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Copy } from 'lucide-react';
 
 import { tableLink } from '@/lib/viz/links';
 import { asText } from '@/lib/viz/text';
 
 import { formatCell, formatTableText, isTimeType, timeParts } from '../format';
+import { Pager, PagerSlot } from '../pager';
 import { barFraction, barScale, isNumericType, signOf } from '../table-cells';
 import { sortTableRows } from '../table-sort';
 import { index, type VisualizationProps } from './shared';
@@ -45,6 +53,8 @@ export function Table({
     direction: 'asc' | 'desc';
   } | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
+  // The pager then takes no height from the rows.
+  const inFooter = useContext(PagerSlot) !== null;
   const shown = options.columns?.length
     ? options.columns
         .map((name) => ({ name, at: index(columns, name) }))
@@ -97,7 +107,7 @@ export function Table({
           .height ?? 0;
       const pager =
         node.querySelector('.viz-table-pager')?.getBoundingClientRect()
-          .height ?? 28;
+          .height ?? (inFooter ? 0 : 28);
       setCapacity(
         Math.max(
           1,
@@ -111,20 +121,18 @@ export function Table({
       observer.observe(node.querySelector('table')!);
     measure();
     return () => observer.disconnect();
-  }, [columns, rows, current, size, height, overflow]);
+  }, [columns, rows, current, size, height, overflow, inFooter]);
   return (
     <div
       className={`viz-table${overflow ? ' has-horizontal-overflow' : ''}`}
       ref={tableRef}
       style={{ maxHeight: height }}
     >
-      <div className="viz-table-tools">
-        <span>
-          {overflow
-            ? 'Scroll horizontally to see all columns →'
-            : 'Sort loaded rows by column'}
-        </span>
-      </div>
+      {overflow && (
+        <div className="viz-table-tools">
+          <span>Scroll horizontally to see all columns →</span>
+        </div>
+      )}
       <table>
         <thead>
           <tr>
@@ -343,27 +351,7 @@ export function Table({
             ))}
         </tbody>
       </table>
-      {pages > 1 && (
-        <div className="viz-table-pager">
-          <button
-            type="button"
-            disabled={current === 0}
-            onClick={() => setPage(current - 1)}
-          >
-            Previous
-          </button>
-          <span>
-            {current + 1} / {pages}
-          </span>
-          <button
-            type="button"
-            disabled={current >= pages - 1}
-            onClick={() => setPage(current + 1)}
-          >
-            Next
-          </button>
-        </div>
-      )}
+      <Pager page={current} pages={pages} onPage={setPage} />
     </div>
   );
 }

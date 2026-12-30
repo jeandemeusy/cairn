@@ -337,7 +337,7 @@ export function WidgetTile({
       columns,
       rows,
     );
-    const text = [data && !rows.length ? empty : derived, note].filter(Boolean).join(' · ');
+    const text = data && !rows.length ? empty : derived;
     const change = data
       ? comparisonLine(
           spec.encoding,
@@ -365,7 +365,7 @@ export function WidgetTile({
               <span className="tile-hidden-tag">{waiting}</span>
             </span>
           }
-          note={note ? <p title={note}>{note}</p> : undefined}
+          about={note}
           noteText={note}
           menu
           expanded={expanded}
@@ -389,7 +389,8 @@ export function WidgetTile({
             </p>
           ) : undefined
         }
-        noteText={full}
+        about={note}
+        noteText={[full, note].filter(Boolean).join(' · ')}
         rows={csv}
         source={plain ? undefined : source}
         details={plain ? undefined : details}
@@ -445,7 +446,7 @@ export function WidgetTile({
         className={`${isTable ? 'table-card' : 'service-chart'} is-waiting ${className}`}
         title={title}
         chart={isTable ? undefined : veiled}
-        note={note ? <p className="tile-note">{note}</p> : undefined}
+        about={note}
         menu
         expanded={expanded}
         onExpand={onExpand}
@@ -469,7 +470,7 @@ export function WidgetTile({
           ? { value: needle, onChange: setNeedle, placeholder: 'Filter rows…' }
           : undefined
       }
-      note={note ? <p className="tile-note">{note}</p> : undefined}
+      about={note}
       source={plain ? undefined : source}
       details={plain ? undefined : details}
       subtitle={subtitle}
