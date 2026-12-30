@@ -4525,6 +4525,38 @@ button.chip {
   cursor: pointer;
 }
 
+.var-several {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+}
+
+.var-several legend {
+  float: left;
+  color: var(--muted);
+}
+
+.var-several .var-input .studio-input {
+  width: 130px;
+}
+
+.var-clear {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .var-input {
   display: inline-flex;
   align-items: center;

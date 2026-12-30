@@ -6,7 +6,11 @@ import { badRequest, notFound } from '../api/errors';
 import { recordAudit, type Actor } from '../auth/audit';
 import { appDb, transaction } from '../db/app';
 import { isAcceptedRangeValue } from '../viz/range';
-import { MAX_VARIABLE_LENGTH } from '../viz/variable-value';
+import {
+  MAX_VALUES,
+  MAX_VARIABLE_LENGTH,
+  splitValues,
+} from '../viz/variable-value';
 
 /**
  * Embed tokens: a secret in a link that shows one chart of one dashboard.
@@ -118,7 +122,12 @@ export async function createEmbedToken(
   const embed = await transaction(async (client) => {
     const { rows: shown } = await client.query<{
       id: string;
-      variables: Array<{ name: string; type: string; options?: string[] }>;
+      variables: Array<{
+        name: string;
+        type: string;
+        options?: string[];
+        multiple?: boolean;
+      }>;
     }>(
       `SELECT d.id, d.variables FROM dashboards d
         WHERE d.slug = $1 AND d.archived_at IS NULL
@@ -138,7 +147,8 @@ export async function createEmbedToken(
       }
       // A value the dashboard would refuse (outside the options, or a future
       // or nonexistent day) would make the link show nothing.
-      if (!isAcceptedRangeValue(variable, value)) {
+      const given = variable.multiple ? splitValues(value) : [value];
+      if (!given.every((entry) => isAcceptedRangeValue(variable, entry))) {
         throw badRequest(`filter "${name}" is not an accepted value: ${value}`);
       }
     }
@@ -186,7 +196,13 @@ function readFilters(raw: unknown): Record<string, string> {
   }
   const out: Record<string, string> = {};
   for (const [name, value] of entries) {
-    if (typeof value !== 'string' || value.length > MAX_VARIABLE_LENGTH) {
+    // Of a list with commas, each value may be that long.
+    const parts = typeof value === 'string' ? value.split(',') : [];
+    if (
+      typeof value !== 'string' ||
+      parts.length > MAX_VALUES ||
+      parts.some((part) => part.length > MAX_VARIABLE_LENGTH)
+    ) {
       throw badRequest(
         `filter "${name}" must be text of at most ${MAX_VARIABLE_LENGTH} characters`,
       );

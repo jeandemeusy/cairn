@@ -206,6 +206,13 @@ and a widget can be linked so that clicking a row or bar sets a variable here or
 on another dashboard, and can be shown only while a variable is set — which is
 how a drill-down works. Variables travel in the address
 (`/dashboards/usage?range=7d&client=0x…`), so any view can be linked to. A range variable also offers a **Custom** choice with a start and an optional end date (UTC; no end means until today), written in the address as `range=2026-01-31..2026-02-15` or `range=2026-01-31..`. The address also takes a trailing window the variable does not list, such as `range=2d`.
+A text or select variable can take **several values at once** (`"multiple": true`):
+viewers pick or paste as many as they like, up to 50, and they travel with commas
+between them (`client=0x…,0x…`). A chart's filter step on it then keeps the rows
+that match any of them, whether it says *is* or *is one of*, and *is not* leaves
+them all out. SQL gets the list as one text, to be split:
+`WHERE client = ANY (string_to_array({{client}}, ','))`. A value cannot itself hold
+a comma.
 Editors can save named views of the current variables for dashboard readers.
 Tile settings let them choose a destination dashboard and one of its variables
 for a row or bar click. Click a number or select **Why this value?** from a

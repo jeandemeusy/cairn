@@ -49,6 +49,7 @@ export const resultAddress = (
 /**
  * The rows a chart draws, under these dashboard filters. `sources` are those
  * the dashboard is limited to, when it is: `all` would be every one otherwise.
+ * `several` are the filters whose value is a list with commas.
  */
 export const chartAddress = (
   origin: string,
@@ -56,9 +57,12 @@ export const chartAddress = (
   network: string,
   variables: Record<string, string | undefined>,
   sources: string[] = [],
+  several: string[] = [],
 ): string => {
   const search = filters(network, 'v', variables);
   for (const source of sources) search.append('source', source);
+  for (const name of several)
+    if (variables[name]) search.append('several', name);
   return `${origin}/api/v1/visualizations/${encodeURIComponent(id)}/data?${search}`;
 };
 

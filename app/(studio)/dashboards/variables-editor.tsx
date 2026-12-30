@@ -109,6 +109,10 @@ export function VariablesEditor({
                 type,
                 networks: undefined,
                 lowercase: type === 'text' ? variable.lowercase : undefined,
+                multiple:
+                  type === 'text' || type === 'select'
+                    ? variable.multiple
+                    : undefined,
                 source: type === 'text' ? variable.source : undefined,
                 options:
                   type === 'range'
@@ -151,6 +155,21 @@ export function VariablesEditor({
             />
             Hide on dashboard (keeps its default or URL value)
           </label>
+          {(variable.type === 'text' || variable.type === 'select') && (
+            <label
+              className="variable-label-option"
+              title="Charts then keep the rows that match any of them"
+            >
+              <input
+                type="checkbox"
+                checked={variable.multiple === true}
+                onChange={(event) =>
+                  set(at, { multiple: event.target.checked ? true : undefined })
+                }
+              />
+              Several values at once
+            </label>
+          )}
           {variable.type === 'text' && (
             <label className="variable-label-option">
               <input
