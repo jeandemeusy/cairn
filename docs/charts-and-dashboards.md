@@ -22,7 +22,11 @@ of settings, in tabs (a chart type shows the ones it has a use for):
   The right axis shows once a series is on it, and can align its zero with the
   left one (each axis keeps its own scale, and their grid lines meet);
 - **Columns** (a table) — one row per column: drag it to reorder, give it a
-  header, a display format, an alignment, a width or a link, or hide it;
+  header, a display format, an alignment, a width or a link, or hide it. A
+  numeric column not shown as text can also be coloured by sign (positive
+  green, negative red, zero unchanged) and draw a bar beside each number,
+  scaled to the largest absolute value in all loaded rows. In a config these
+  are `signColor` and `bar` under `options.tableColumns`;
 - **Series** — one row per series as drawn: pick its colour (the style's
   swatches or any colour), rename it, draw it as columns, a line or an area
   whatever the chart type (a line over bars), put it on the right axis, dash it

@@ -5,6 +5,8 @@ import { GripVertical } from 'lucide-react';
 
 import type { Format, Options, TableColumnOptions } from '@/lib/viz/config';
 
+import { isNumericType } from '../../viz/table-cells';
+
 import { FormatOptions, type ScopeColumn } from './columns';
 
 /**
@@ -93,6 +95,8 @@ export function TableColumns({
               <th>Display</th>
               <th>Align</th>
               <th>Width</th>
+              <th className="opt-tick">Sign colour</th>
+              <th className="opt-tick">Bar</th>
               <th>Link</th>
               <th className="opt-tick">Shown</th>
             </tr>
@@ -272,6 +276,23 @@ export function TableColumns({
                       }
                     />
                   </td>
+                  {(['signColor', 'bar'] as const).map((key) => (
+                    <td key={key} className="opt-tick">
+                      {isNumericType(column.type) && (
+                        <input
+                          type="checkbox"
+                          checked={!display?.text && Boolean(display?.[key])}
+                          disabled={display?.text}
+                          aria-label={`${key === 'bar' ? 'Bar' : 'Sign colour'} for ${column.name}`}
+                          onChange={(event) =>
+                            setDisplay(column.name, {
+                              [key]: event.target.checked,
+                            })
+                          }
+                        />
+                      )}
+                    </td>
+                  ))}
                   <td className="opt-link">
                     <input
                       aria-label={`Link URL for ${column.name}`}

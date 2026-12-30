@@ -296,6 +296,9 @@
 .viz-table th {
   position: sticky;
   top: 0;
+
+  /* Above the cells that carry a bar, which are positioned too. */
+  z-index: 1;
   padding: 2px 10px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
@@ -322,6 +325,45 @@
 
 .viz-table.has-horizontal-overflow th:first-child {
   z-index: 2;
+}
+
+/* Colour by sign; the minus sign stays, so colour is never the only cue. */
+.viz-table td.positive {
+  color: var(--ok-ink);
+}
+
+.viz-table td.negative {
+  color: var(--danger-ink);
+}
+
+/* A bar beside the number, in room of its own on the cell's left, so that
+   neither crosses the other. A pinned first column is sticky already, by a more
+   specific rule. */
+.viz-table td.bar-column {
+  position: relative;
+  padding-left: 60px;
+}
+
+.viz-cell-bar {
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  left: 10px;
+  width: max(2px, calc(44px * var(--bar)));
+  background: color-mix(in srgb, var(--ink) 38%, transparent);
+  pointer-events: none;
+}
+
+.viz-cell-bar.negative {
+  background: color-mix(in srgb, var(--danger) 60%, transparent);
+}
+
+[data-style='neubrutal'] .viz-cell-bar {
+  background: var(--ink);
+}
+
+[data-style='neubrutal'] .viz-cell-bar.negative {
+  background: var(--danger);
 }
 
 /* Fixed-width columns clip cleanly instead of spilling into the next cell. */
