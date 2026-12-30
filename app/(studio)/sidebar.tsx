@@ -411,9 +411,12 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
           </div>
           {member === undefined ? null : member ? (
             <>
-              <div
+              <Link
                 className="sidebar-who"
-                title={`Signed in as ${member.email ?? member.username} (${member.role})`}
+                href="/account"
+                title={`Account: signed in as ${member.email ?? member.username} (${member.role})`}
+                aria-current={pathname === '/account' ? 'page' : undefined}
+                onClick={close}
               >
                 <span className="sidebar-who-avatar" aria-hidden="true">
                   {initialsOf(member.email ?? member.username)}
@@ -422,7 +425,7 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
                   <strong>{member.email ?? 'Super admin'}</strong>
                   <small>{member.role}</small>
                 </span>
-              </div>
+              </Link>
               <button
                 type="button"
                 className="nav-link"

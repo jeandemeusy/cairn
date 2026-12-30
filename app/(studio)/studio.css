@@ -367,6 +367,17 @@
   min-width: 0;
   margin-bottom: 4px;
   padding: 6px 8px;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.sidebar-who:hover {
+  background: var(--hover);
+}
+
+.sidebar-who[aria-current='page'] {
+  background: var(--pressed);
 }
 
 .sidebar-who-avatar {

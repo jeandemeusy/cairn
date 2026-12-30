@@ -33,8 +33,8 @@ be demoted or disabled, and the environment-managed account is changed only
 through the environment. Each of these changes is written to an audit log,
 which Settings, Users shows, in the transaction that makes the change.
 
-Anyone signed in with an email can change their own password in Settings,
-Account, under the same length rules. It takes a session, never an API token,
+Anyone signed in with an email can change their own password on their account
+page, behind their name in the sidebar, under the same length rules. It takes a session, never an API token,
 and the current password; a wrong one counts as a failed login, under the same
 limits, so the form is no second way to guess it. Each check of it is kept with
 the login attempts (below), and an account may make 10 requests with the right current password a minute. The new

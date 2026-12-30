@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useId, useState } from 'react';
 
-import { api, ApiError, messageOf } from '../../api';
-import { useSession } from '../../session';
+import { api, ApiError, messageOf } from '../api';
+import { useSession } from '../session';
 
 const MIN_LENGTH = 12;
 
@@ -150,7 +150,7 @@ export function AccountSettings() {
 
       {member === null && (
         <p className="studio-muted">
-          <Link href="/login?next=/settings/account">Sign in</Link> to see your
+          <Link href="/login?next=/account">Sign in</Link> to see your
           account.
         </p>
       )}
