@@ -321,6 +321,7 @@
 .more-pop {
   position: fixed;
   inset: auto;
+  width: 224px;
   margin: 0;
   padding: 6px;
   border: var(--tile-border) solid var(--tile-border-color);
@@ -328,21 +329,44 @@
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-pop);
+  font-size: 13px;
 }
 
 .more-pop:popover-open {
   display: grid;
-  min-width: 200px;
-  gap: 2px;
 }
 
+/* The dots stay pressed while their menu is open. */
+.sidebar-icon:has(+ .more-pop:popover-open) {
+  background: var(--pressed);
+  color: var(--ink);
+}
+
+/* Between two rules that run from edge to edge. */
 .more-appearance {
   display: grid;
-  justify-items: start;
   gap: 8px;
-  margin: 4px 0;
-  padding: 8px 10px;
+  margin: 6px -6px;
+  padding: 10px 16px 14px;
   border-block: 1px solid var(--line-soft);
+}
+
+[data-style='neubrutal'] .more-appearance {
+  border-color: var(--ink);
+}
+
+.more-appearance > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.more-appearance > fieldset {
+  display: flex;
+}
+
+.more-appearance button {
+  flex: 1;
+  min-height: 26px;
 }
 
 /* Who is signed in, or the way to sign in, and the menu beside it. */
@@ -440,8 +464,24 @@
   padding-left: 0;
 }
 
-.sidebar.folded .nav-failing {
-  margin-left: -6px;
+/* Folded: the count sits on its icon's corner, cut out from what is behind it.
+   A drawer keeps its labels, folded or not. */
+@media (width > 900px) {
+  .sidebar.folded .nav-link:has(.nav-failing) {
+    position: relative;
+  }
+
+  .sidebar.folded .nav-failing {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 2px);
+    min-width: 15px;
+    margin: 0;
+    padding: 0 4px;
+    box-shadow: 0 0 0 2px var(--surface);
+    font-size: 10px;
+    line-height: 15px;
+  }
 }
 
 .sidebar.folded .nav-link:not(.more-pop .nav-link) {
