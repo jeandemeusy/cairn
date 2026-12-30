@@ -1,15 +1,12 @@
 /**
- * Stored fragments end to end, against real PostgreSQL databases: the gnosis-vpn
- * bundle on a generated Blokli index (fixtures/blokli-demo.sql), its fragments
- * stored in the application database and its queries read from there.
+ * Stored fragments end to end, against real PostgreSQL databases: a made-up
+ * bundle and its data (made-up-shop.ts), its fragments stored in the
+ * application database and its queries read from there.
  * Skipped without TEST_ADMIN_DATABASE_URL.
  */
 
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { Client } from 'pg';
 
@@ -17,31 +14,15 @@ import {
   adminUrl,
   context,
   cookieFrom,
-  createDemoDatabases,
+  createTestDatabases,
   request,
 } from './support';
+import { createShop, LAST_BLOCK, SALES, shopBundle } from './made-up-shop';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'correct horse battery staple';
-const STORED = [
-  'key-bindings',
-  'vpn-nodes',
-  'registry-entries',
-  'exit-addresses',
-  'channel-events',
-  'win-probability',
-  'ticket-price',
-];
-// OutgoingChannelClosureInitiated(bytes32,bytes32)
-const CLOSURE_INITIATED =
-  '0061e8037197b4d91cf8add2a0736613459081f236d1c8ab58549ebbc330b4e3';
-// The queries whose cost was channel-events, read over stored fragments only.
-const DEPENDENTS = [
-  'vpn-traffic',
-  'recent-redemptions',
-  'exit-channel-redemptions',
-  'exit-nodes',
-];
+const STORED = ['items', 'sales'];
+// Read over stored fragments only.
+const DEPENDENTS = ['sales-by-customer', 'latest-sales', 'customer-options'];
 
 type Json = Record<string, unknown>;
 
@@ -49,7 +30,7 @@ describe(
   'stored fragments',
   { skip: !adminUrl && 'TEST_ADMIN_DATABASE_URL not set' },
   () => {
-    let databases: Awaited<ReturnType<typeof createDemoDatabases>>;
+    let databases: Awaited<ReturnType<typeof createTestDatabases>>;
     let cookie = '';
     let lib: {
       app: typeof import('../lib/db/app');
@@ -70,6 +51,7 @@ describe(
       query: typeof import('../app/api/v1/queries/[slug]/route');
     };
     let fragmentsUrl = '';
+    let sourceUrl = '';
     const network = () => lib.networks.networks()[0];
 
     const post = (
@@ -143,7 +125,7 @@ describe(
 
     const onSource = async <T>(work: (client: Client) => Promise<T>) => {
       const client = new Client({
-        connectionString: databases.adminUrl('jura'),
+        connectionString: sourceUrl,
       });
       await client.connect();
       try {
@@ -177,14 +159,13 @@ describe(
     };
 
     before(async () => {
-      databases = await createDemoDatabases('cairn_sf', [
-        { id: 'jura', seed: 'jura', clients: 60, head: 46_000_000 },
-      ]);
+      databases = await createTestDatabases('cairn_sf');
+      sourceUrl = await createShop(databases.readOnly.jura);
       fragmentsUrl = databases.fragmentsUrl;
       process.env.APP_DATABASE_URL = databases.appUrl;
       process.env.APP_FRAGMENTS_DATABASE_URL = fragmentsUrl;
       process.env.DATA_SOURCES = JSON.stringify([
-        { id: 'jura', label: 'Jura', databaseUrl: databases.networks[0].url },
+        { id: 'jura', label: 'Jura', databaseUrl: databases.readOnly.jura },
       ]);
       const password = await import('../lib/auth/password');
       process.env.CAIRN_EDITOR_PASSWORD_HASH =
@@ -215,12 +196,7 @@ describe(
           undefined,
         ),
       );
-      const bundle = JSON.parse(
-        await readFile(
-          path.join(root, 'examples', 'bundles', 'gnosis-vpn.json'),
-          'utf8',
-        ),
-      ) as Json;
+      const bundle = shopBundle();
       const shown = await post(routes.preview, '/api/v1/bundles/preview', {
         bundle,
       });
@@ -285,22 +261,17 @@ describe(
           assert.equal(stored.attempt_status, 'succeeded', slug);
           assert.equal(Number(stored.row_count), run.rowCount, slug);
         }
-        assert.ok(
-          Number((await result('channel-events')).row_count) > 100,
-          'the demo network has channel events',
-        );
-        assert.ok(
-          (await result('channel-events')).watermark,
-          'channel-events keeps the block it has read to',
-        );
-        assert.equal((await result('key-bindings')).watermark, null);
+        const sales = await result('sales');
+        assert.equal(Number(sales.row_count), SALES);
+        assert.equal(Number(sales.watermark), LAST_BLOCK, 'the block it has read to');
+        assert.equal((await result('items')).watermark, null);
       });
 
       it('lets the fragments role read the stored tables and nothing else', async () => {
         const client = new Client({ connectionString: fragmentsUrl });
         await client.connect();
         try {
-          const table = (await result('channel-events')).table_name;
+          const table = (await result('sales')).table_name;
           const { rows } = await client.query(
             `SELECT count(*)::int AS n FROM fragments.${table}`,
           );
@@ -382,13 +353,12 @@ describe(
           );
           assert.equal(prepared.runOn.id, 'fragments', slug);
           assert.ok(prepared.compiled.stored.length > 0, slug);
-          assert.doesNotMatch(prepared.compiled.text, /\bFROM log\b/, slug);
-          assert.doesNotMatch(prepared.compiled.text, /chain_info/, slug);
+          assert.doesNotMatch(prepared.compiled.text, /\bFROM (sale|item)\b/, slug);
         }
       });
 
       it('keeps a query that also reads the data source on the data source', async () => {
-        const query = await lib.store.getQuery('curvy-exit-earnings');
+        const query = await lib.store.getQuery('stock');
         const prepared = await lib.execute.prepare(
           query!.current!,
           {},
@@ -409,20 +379,20 @@ describe(
       });
 
       it('makes the queries over a fragment stale when it is refreshed', async () => {
-        const query = await lib.store.getQuery('recent-redemptions');
+        const query = await lib.store.getQuery('latest-sales');
         const before = (
           await lib.execute.prepare(query!.current!, {}, network())
         ).inputsHash;
-        await refresh('channel-events');
+        await refresh('sales');
         const after = (
           await lib.execute.prepare(query!.current!, {}, network())
         ).inputsHash;
         assert.notEqual(before, after);
         // And an unrelated one's fingerprint is what it was.
-        const other = await lib.store.getQuery('curvy-exit-earnings');
+        const other = await lib.store.getQuery('stock');
         const once = (await lib.execute.prepare(other!.current!, {}, network()))
           .inputsHash;
-        await refresh('channel-events');
+        await refresh('sales');
         const twice = (
           await lib.execute.prepare(other!.current!, {}, network())
         ).inputsHash;
@@ -431,58 +401,28 @@ describe(
     });
 
     describe('refreshing from a block', () => {
-      const channelEvents = 'SELECT * FROM {{> channel-events}} AS e';
+      const sales = 'SELECT * FROM {{> sales}} AS s';
 
       it('reads only from a margin below the highest stored block, and matches a full read', async () => {
-        const watermark = Number((await result('channel-events')).watermark);
-        // The demo data is generated relative to the clock, so how far the
-        // newest event of the most common kind sits below the highest block
-        // changes with the hour, and can be more than the margin. Put one at
-        // the highest block, and read it into the stored rows, so there is
-        // always a stored row inside the margin to remove.
-        await onSource((client) =>
-          client.query(
-            `INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
-             SELECT $1, tx_index, 1000000, address, topics, data FROM log
-             WHERE substring(topics from 1 for 4) = (
-                     SELECT substring(topics from 1 for 4) FROM log
-                     WHERE substring(topics from 33 for 1) IS NOT NULL
-                     GROUP BY 1 ORDER BY count(*) DESC LIMIT 1)
-             ORDER BY block_number DESC LIMIT 1`,
-            [watermark],
-          ),
-        );
-        await refresh('channel-events');
-        const first = await result('channel-events');
-        assert.equal(Number(first.watermark), watermark);
+        const first = await result('sales');
+        const watermark = Number(first.watermark);
         await onSource(async (client) => {
-          // A row inside the margin that a reorganization removed, a row far
-          // below it that was removed too, and newer events.
+          // A sale inside the margin that a reorganization removed, and new ones.
           const removed = await client.query(
-            `UPDATE log SET removed = TRUE WHERE id = (
-               SELECT id FROM log WHERE block_number >= $1
-                 AND substring(topics from 1 for 4) = (
-                   SELECT substring(topics from 1 for 4) FROM log
-                   WHERE substring(topics from 33 for 1) IS NOT NULL
-                   GROUP BY 1 ORDER BY count(*) DESC LIMIT 1)
-               ORDER BY block_number DESC LIMIT 1)`,
+            'UPDATE sale SET removed = TRUE WHERE block_number = $1',
             [watermark - 500],
           );
-          assert.equal(
-            removed.rowCount,
-            1,
-            'a row inside the margin was removed',
-          );
+          assert.equal(removed.rowCount, 1);
           await client.query(
-            `INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
-             SELECT block_number + 100000, tx_index, log_index, address, topics, data
-             FROM log WHERE removed = FALSE AND block_number >= $1`,
+            `INSERT INTO sale (block_number, sold_at, customer, item, quantity)
+             SELECT block_number + 100000, sold_at, customer, item, quantity
+             FROM sale WHERE NOT removed AND block_number >= $1`,
             [watermark - 2_000],
           );
         });
-        const run = await refresh('channel-events');
+        const run = await refresh('sales');
         assert.equal(run.incremental, true);
-        const after = await result('channel-events');
+        const after = await result('sales');
         assert.equal(
           after.table_name,
           first.table_name,
@@ -490,39 +430,27 @@ describe(
         );
         assert.ok(Number(after.watermark) > watermark);
         assert.deepEqual(
-          await rowsOf(channelEvents),
-          await rowsOf(channelEvents, { inline: true }),
+          await rowsOf(sales),
+          await rowsOf(sales, { inline: true }),
         );
       });
 
       it('does not repair a row below the margin until the next full rebuild', async () => {
-        const stored = await result('channel-events');
-        const old = await onSource(async (client) => {
-          const { rows } = await client.query<{
-            id: number;
-            block_number: string;
-          }>(
-            `UPDATE log SET removed = TRUE WHERE id = (
-               SELECT id FROM log WHERE block_number < $1 AND removed = FALSE
-                 AND substring(topics from 1 for 32) IN (
-                   SELECT substring(topics from 1 for 32) FROM log
-                   GROUP BY 1 ORDER BY count(*) DESC LIMIT 1)
-               ORDER BY block_number LIMIT 1)
-             RETURNING id, block_number`,
-            [Number(stored.watermark) - 10_000],
-          );
-          return rows[0];
-        });
-        assert.ok(old, 'found an old row to remove');
-        const before = await rowsOf(channelEvents);
-        await refresh('channel-events');
+        const stored = await result('sales');
+        await onSource((client) =>
+          client.query(
+            'UPDATE sale SET removed = TRUE WHERE block_number = 1000100',
+          ),
+        );
+        const before = await rowsOf(sales);
+        await refresh('sales');
         assert.deepEqual(
-          await rowsOf(channelEvents),
+          await rowsOf(sales),
           before,
           'the incremental refresh left it',
         );
         assert.notDeepEqual(
-          await rowsOf(channelEvents, { inline: true }),
+          await rowsOf(sales, { inline: true }),
           before,
           'a full read no longer has it',
         );
@@ -533,34 +461,34 @@ describe(
             `UPDATE query_results SET built_at = now() - interval '2 days'
              WHERE id = (SELECT r.id FROM query_results r
                          JOIN queries q ON q.current_version_id = r.query_version_id
-                         WHERE q.slug = 'channel-events')`,
+                         WHERE q.slug = 'sales')`,
           ),
         );
-        const run = await refresh('channel-events');
+        const run = await refresh('sales');
         assert.equal(run.incremental, false);
         assert.notEqual(
-          (await result('channel-events')).table_name,
+          (await result('sales')).table_name,
           stored.table_name,
         );
         assert.deepEqual(
-          await rowsOf(channelEvents),
-          await rowsOf(channelEvents, { inline: true }),
+          await rowsOf(sales),
+          await rowsOf(sales, { inline: true }),
         );
       });
 
       it('rebuilds in full when the SQL changes', async () => {
-        const query = await lib.store.getQuery('channel-events');
+        const query = await lib.store.getQuery('sales');
         const saved = await (
           await import('../app/api/v1/queries/[slug]/versions/route')
         ).POST(
-          request('POST', '/api/v1/queries/channel-events/versions', {
+          request('POST', '/api/v1/queries/sales/versions', {
             cookie,
             body: { sql: `${query!.current!.sql}\n-- touched`, parameters: [] },
           }),
-          context({ slug: 'channel-events' }),
+          context({ slug: 'sales' }),
         );
         assert.equal(saved.status, 201, await saved.clone().text());
-        const run = await refresh('channel-events');
+        const run = await refresh('sales');
         assert.equal(
           run.incremental,
           false,
@@ -569,117 +497,30 @@ describe(
       });
     });
 
-    describe('closings started again', () => {
-      it('keeps the first closing of a channel only, and every figure', async () => {
-        const inline = { inline: true };
-        const figures = () =>
-          Promise.all(
-            [
-              'SELECT * FROM {{> vpn-redemptions}} AS r',
-              'SELECT * FROM {{> exit-channel-flows}} AS f',
-            ].map((sql) => rowsOf(sql, inline)),
-          );
-        const before = await figures();
-        const [channel] = (
-          await rowsOf(
-            `SELECT encode(channel_id, 'hex') FROM (
-               SELECT DISTINCT ON (channel_id) channel_id, status
-                 FROM {{> channel-events}} AS e
-                ORDER BY channel_id, block_number DESC, tx_index DESC, log_index DESC
-             ) AS latest WHERE status = 1`,
-            inline,
-          )
-        ).map((row) => (JSON.parse(row) as string[])[0]);
-        assert.ok(channel, 'an open channel');
-        // Three closings in a row, each with the state the channel was left in.
-        await onSource((client) =>
-          client.query(
-            `INSERT INTO log (block_number, tx_index, log_index, address, topics, data)
-             SELECT block_number, tx_index, 2000000 + n, address,
-                    decode($1 || $2, 'hex'), set_byte(data, 6, 2)
-               FROM (SELECT * FROM log
-                      WHERE substring(topics from 33 for 32) = decode($2, 'hex')
-                        AND NOT removed AND octet_length(data) = 32
-                      ORDER BY block_number DESC, tx_index DESC, log_index DESC LIMIT 1) AS last,
-                    generate_series(1, 3) AS n`,
-            [CLOSURE_INITIATED, channel],
-          ),
-        );
-        try {
-          assert.deepEqual(
-            await rowsOf(
-              `SELECT log_index FROM {{> channel-events}} AS e
-                WHERE event = 'closure-initiated' AND log_index > 2000000`,
-              inline,
-            ),
-            ['["2000001"]'],
-          );
-          assert.deepEqual(await figures(), before);
-        } finally {
-          await onSource((client) =>
-            client.query('DELETE FROM log WHERE log_index > 2000000'),
-          );
-        }
-      });
-    });
-
-    describe('VPN volume', () => {
-      it('takes the same amounts from the VPN redemptions as from the channel flows', async () => {
-        const amounts = await rowsOf(
-          `SELECT time, {{> hex(payer)}} AS source, {{> hex(relay)}} AS destination, amount
-             FROM {{> vpn-redemptions}} AS r WHERE direction = 'upstream' AND amount IS NOT NULL`,
-        );
-        // Tests above add redemption events that redeem nothing.
-        const flows = await rowsOf(
-          `SELECT f.* FROM {{> exit-channel-flows}} AS f
-             JOIN {{> vpn-clients}} AS c ON {{> hex(c.client)}} = f.source
-            WHERE f.amount > 0`,
-        );
-        assert.ok(amounts.length > 0);
-        assert.deepEqual(amounts, flows);
-      });
-
-      it('shows a client that issues tickets at its own winning probability', async () => {
-        // The demo's fortieth client issues at 1; the others at the oracle's.
-        const rows = (
-          await rowsOf(
-            `SELECT COUNT(DISTINCT payer)::int AS clients,
-                    ROUND(win_probability::numeric, 6) = ROUND(network_win_probability::numeric, 6) AS network
-               FROM {{> vpn-volume}} AS v
-              WHERE direction = 'upstream' AND network_win_probability BETWEEN 0.01 AND 0.99
-              GROUP BY 2`,
-          )
-        ).map((row) => JSON.parse(row) as unknown[]);
-        const own = rows.find((row) => row[1] === false);
-        assert.equal(own?.[0], 1);
-        assert.ok(Number(rows.find((row) => row[1] === true)?.[0]) > 1);
-      });
-    });
-
     describe('when something goes wrong', () => {
       it('keeps serving the last stored rows when a refresh fails, and says why', async () => {
-        const before = await result('channel-events');
+        const before = await result('sales');
         const dependents = await rowsOf(
-          'SELECT * FROM {{> channel-events}} AS e',
+          'SELECT * FROM {{> sales}} AS s',
         );
         await onSource((client) =>
-          client.query('REVOKE SELECT ON log FROM cairn_sf_ro'),
+          client.query('REVOKE SELECT ON sale FROM cairn_sf_ro'),
         );
         try {
-          await assert.rejects(refresh('channel-events'));
+          await assert.rejects(refresh('sales'));
         } finally {
           await onSource((client) =>
-            client.query('GRANT SELECT ON log TO cairn_sf_ro'),
+            client.query('GRANT SELECT ON sale TO cairn_sf_ro'),
           );
         }
-        const after = await result('channel-events');
+        const after = await result('sales');
         assert.equal(after.attempt_status, 'failed');
         assert.match(after.attempt_error ?? '', /permission denied/);
         assert.equal(after.table_name, before.table_name);
         assert.equal(after.row_count, before.row_count);
         assert.equal(after.inputs_hash, before.inputs_hash);
         assert.deepEqual(
-          await rowsOf('SELECT * FROM {{> channel-events}} AS e'),
+          await rowsOf('SELECT * FROM {{> sales}} AS s'),
           dependents,
         );
         const leftover = await onApp((client) =>
@@ -697,8 +538,8 @@ describe(
       });
 
       it('runs a query on the data source when its stored table is missing', async () => {
-        const query = await lib.store.getQuery('recent-redemptions');
-        const table = (await result('channel-events')).table_name;
+        const query = await lib.store.getQuery('latest-sales');
+        const table = (await result('sales')).table_name;
         await onApp((client) =>
           client.query(`ALTER TABLE fragments.${table} RENAME TO lost`),
         );
@@ -718,12 +559,12 @@ describe(
       });
 
       it('rebuilds a table that was dropped by hand', async () => {
-        const table = (await result('channel-events')).table_name;
+        const table = (await result('sales')).table_name;
         await onApp((client) =>
           client.query(`ALTER TABLE fragments.${table} RENAME TO lost`),
         );
         try {
-          const run = await refresh('channel-events');
+          const run = await refresh('sales');
           assert.equal(run.incremental, false);
         } finally {
           await onApp((client) =>
@@ -731,15 +572,15 @@ describe(
           );
         }
         assert.deepEqual(
-          await rowsOf('SELECT * FROM {{> channel-events}} AS e'),
-          await rowsOf('SELECT * FROM {{> channel-events}} AS e', {
+          await rowsOf('SELECT * FROM {{> sales}} AS s'),
+          await rowsOf('SELECT * FROM {{> sales}} AS s', {
             inline: true,
           }),
         );
       });
 
       it('stays on the data source without APP_FRAGMENTS_DATABASE_URL', async () => {
-        const query = await lib.store.getQuery('vpn-traffic');
+        const query = await lib.store.getQuery('sales-by-customer');
         delete process.env.APP_FRAGMENTS_DATABASE_URL;
         try {
           const prepared = await lib.execute.prepare(
@@ -850,12 +691,12 @@ describe(
       });
 
       it('reruns the queries over a fragment when it is refreshed', async () => {
-        const before = await result('recent-redemptions');
-        await refresh('channel-events');
+        const before = await result('latest-sales');
+        await refresh('sales');
         await lib.scheduler.runSchedulerOnce();
-        const after = await result('recent-redemptions');
+        const after = await result('latest-sales');
         assert.ok(after.finished_at! > before.finished_at!);
-        const other = await result('relay-options');
+        const other = await result('customer-options');
         assert.ok(other, 'the others ran in the first pass');
       });
     });
@@ -937,8 +778,8 @@ describe(
         const shown = await (
           await import('../app/api/v1/queries/[slug]/route')
         ).GET(
-          request('GET', '/api/v1/queries/channel-events', { cookie }),
-          context({ slug: 'channel-events' }),
+          request('GET', '/api/v1/queries/sales', { cookie }),
+          context({ slug: 'sales' }),
         );
         const { stored } = (await shown.json()) as {
           stored: Array<{
@@ -957,8 +798,8 @@ describe(
         const anonymous = await (
           await import('../app/api/v1/queries/[slug]/route')
         ).GET(
-          request('GET', '/api/v1/queries/channel-events'),
-          context({ slug: 'channel-events' }),
+          request('GET', '/api/v1/queries/sales'),
+          context({ slug: 'sales' }),
         );
         assert.equal(anonymous.status, 404, 'a private fragment is not shown');
       });
@@ -1001,7 +842,7 @@ describe(
               refresh: string | null;
             }>;
           };
-          const entry = stored.find((item) => item.slug === 'channel-events');
+          const entry = stored.find((item) => item.slug === 'sales');
           assert.ok(entry, 'the stored fragment is listed');
           return entry;
         };
@@ -1016,10 +857,10 @@ describe(
             ),
           );
 
-        const channelEvents = 'SELECT * FROM {{> channel-events}} AS e';
-        const incremental = await refresh('channel-events');
+        const sales = 'SELECT * FROM {{> sales}} AS s';
+        const incremental = await refresh('sales');
         assert.equal(incremental.incremental, true);
-        const before = await result('channel-events');
+        const before = await result('sales');
         const entry = await listed();
         assert.equal(entry.kind, 'fragment');
         assert.equal(entry.refresh, 'incremental');
@@ -1030,7 +871,7 @@ describe(
 
         const done = await rebuild({ id: entry.id });
         assert.equal(done.status, 200, await done.clone().text());
-        const after = await result('channel-events');
+        const after = await result('sales');
         assert.notEqual(
           after.table_name,
           before.table_name,
@@ -1041,8 +882,8 @@ describe(
         assert.equal(Number(after.row_count), Number(before.row_count));
         assert.equal((await listed()).refresh, 'full');
         assert.deepEqual(
-          await rowsOf(channelEvents),
-          await rowsOf(channelEvents, { inline: true }),
+          await rowsOf(sales),
+          await rowsOf(sales, { inline: true }),
         );
       });
     });
