@@ -277,6 +277,19 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
           </Link>
           <button
             type="button"
+            className="sidebar-icon sidebar-fold"
+            aria-label={folded ? 'Expand the sidebar' : 'Fold the sidebar'}
+            title={folded ? 'Expand the sidebar' : 'Fold the sidebar'}
+            onClick={() => setFolded(!folded)}
+          >
+            {folded ? (
+              <PanelLeftOpen size={16} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={16} aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
             className="sidebar-icon sidebar-close"
             aria-label="Close navigation"
             onClick={dismiss}
@@ -446,20 +459,6 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
               />
             </div>
           )}
-          <button
-            type="button"
-            className="nav-link sidebar-fold"
-            aria-pressed={folded}
-            title={folded ? 'Expand the sidebar' : 'Fold the sidebar'}
-            onClick={() => setFolded(!folded)}
-          >
-            {folded ? (
-              <PanelLeftOpen size={16} aria-hidden="true" />
-            ) : (
-              <PanelLeftClose size={16} aria-hidden="true" />
-            )}
-            <span>{folded ? 'Expand' : 'Fold'}</span>
-          </button>
           <VersionLine initial={version} signedIn={Boolean(member)} />
         </div>
       </aside>
