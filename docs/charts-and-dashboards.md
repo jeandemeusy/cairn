@@ -154,6 +154,12 @@ ALTER ROLE cairn_charts SET statement_timeout = '15s';
 Give it nothing else: no membership in any role, no grant on any table. It
 must not be the app's own role. `npm run dev:db` creates it.
 
+A **number** chart draws its unit smaller beside the figure: the `%` of the
+percent format, the `KB`, `MB` or `GB` of the gigabytes one, and the chart's own
+**Unit** text (`options.unit`, up to 24 characters, such as `wxHOPR`). A custom
+unit follows the format's one, so a percent with the unit `APY` reads
+`12.3% APY`. A missing value and a date have no unit.
+
 A **dashboard** is a grid of charts and headings, in order, each 1 to 12 columns
 wide. **Edit** turns the page into its own editor:
 
@@ -187,6 +193,10 @@ row-level filters and calculations. This reads the stored result, not the live
 source. Grouped calculations, custom SQL and other cases that cannot be
 traced reliably are identified as such; the complete stored query result can
 be opened where permissions allow.
+
+The line beside the variables says how old the oldest result is, and how many
+tiles failed or are stale. **N failed** is a button: it goes to the first failed
+tile in the order the page shows them, then to the next on each press.
 
 Dashboards are private, unlisted or public, like queries. Every chart's title
 (and *Open the query* in its menu) opens the query it is drawn from, on that

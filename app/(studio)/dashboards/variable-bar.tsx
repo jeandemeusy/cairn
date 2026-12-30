@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { api, type DashboardVariable, type Network } from '../api';
 import { VariableSwitch } from './variable-switch';
+import type { FreshnessSummary } from './freshness-summary';
 
 function shortValue(value: string): string {
   return /^0x[0-9a-f]{16,}$/i.test(value)
@@ -135,6 +136,7 @@ export function VariableBar({
   vars,
   networks,
   freshnessSummary,
+  onNextFailed,
   freshnessAction,
   actions,
   onChange,
@@ -143,7 +145,9 @@ export function VariableBar({
   variables: DashboardVariable[];
   vars: Record<string, string | undefined>;
   networks: Network[];
-  freshnessSummary?: string;
+  freshnessSummary?: FreshnessSummary;
+  /** Goes to the next failed tile; "N failed" is its button. */
+  onNextFailed: () => void;
   /** Sits after the freshness text: a way to refresh what it describes. */
   freshnessAction?: ReactNode;
   actions?: ReactNode;
@@ -281,7 +285,21 @@ export function VariableBar({
           className="dashboard-freshness"
           title="Oldest available result across visible dashboard data"
         >
-          {freshnessSummary}
+          {freshnessSummary.oldest}
+          {freshnessSummary.failed.length > 0 && (
+            <>
+              {freshnessSummary.oldest && ' · '}
+              <button
+                type="button"
+                className="dashboard-failed"
+                title="Go to the next failed tile"
+                onClick={onNextFailed}
+              >
+                {freshnessSummary.failed.length} failed
+              </button>
+            </>
+          )}
+          {freshnessSummary.stale > 0 && ` · ${freshnessSummary.stale} stale`}
         </span>
       )}
       {freshnessSummary && freshnessAction}

@@ -77,7 +77,7 @@ describe('time formats', () => {
         columns,
         rows,
       ),
-      { figure: 'Dec 8, 2026, 14:57', note: 'Jan 2026' },
+      { figure: 'Dec 8, 2026, 14:57', unit: '', note: 'Jan 2026' },
     );
     assert.equal(
       numberFigure({ y: ['last'] }, {}, columns, rows).note,

@@ -5,6 +5,7 @@ import { lazy, Suspense, useState, type ComponentType } from 'react';
 import './viz.css';
 import { ChartBoundary } from './chart-boundary';
 import { Grid } from './kinds/grid';
+import { Figure } from './figure';
 import { numberFigure } from './kinds/number';
 import { Share } from './kinds/share';
 import { Missing, type Column, type VisualizationProps } from './kinds/shared';
@@ -76,7 +77,7 @@ export function VisualizationBody(props: VisualizationProps) {
     return <Missing message="No data stored yet." height={height} />;
   switch (type) {
     case 'number': {
-      const { figure, note } = numberFigure(
+      const { figure, unit, note } = numberFigure(
         props.encoding,
         props.options,
         columns,
@@ -87,7 +88,9 @@ export function VisualizationBody(props: VisualizationProps) {
           className="viz-number"
           style={{ minHeight: Math.min(height, 140) }}
         >
-          <strong>{figure}</strong>
+          <strong>
+            <Figure figure={figure} unit={unit} />
+          </strong>
           {note && <p>{note}</p>}
         </div>
       );

@@ -17,6 +17,7 @@ import {
   numberFigure,
   type Column,
 } from './visualization';
+import { Figure } from './figure';
 
 /**
  * A visualization in the dashboard's own tile: the same header, enlarge and
@@ -326,7 +327,7 @@ export function WidgetTile({
       : freshnessOf(payload);
 
   if (spec.type === 'number') {
-    const { figure, note: derived } = numberFigure(
+    const { figure, unit, note: derived } = numberFigure(
       spec.encoding,
       spec.options,
       columns,
@@ -340,9 +341,12 @@ export function WidgetTile({
           className={`metric is-waiting ${className}`}
           title={title}
           figure={figure}
+          figureUnit={unit}
           figureView={
             <span className="tile-hidden-figure">
-              <span aria-hidden="true">{figure}</span>
+              <span aria-hidden="true">
+                <Figure figure={figure} unit={unit} />
+              </span>
               <span className="tile-hidden-tag">{waiting}</span>
             </span>
           }
@@ -360,6 +364,7 @@ export function WidgetTile({
         title={title}
         status={status}
         figure={payload.state === 'loading' ? '…' : figure}
+        figureUnit={payload.state === 'loading' ? undefined : unit}
         note={text ? <p title={text}>{text}</p> : undefined}
         noteText={text}
         rows={csv}
