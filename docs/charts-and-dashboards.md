@@ -183,6 +183,16 @@ has no colour until **Good news** says which way is good. Where there is no
 percentage to give — a range of all time, a previous value of 0, stored rows that
 do not reach back over the previous period — the tile says so instead.
 
+A long dashboard can be read in **tabs** instead of as one page (**Edit →
+Settings → Sections**). Each heading then starts a tab, and the tiles above the
+first heading get one of their own, *Overview* unless renamed. Tabs share the
+dashboard's filters; the open one is in the address (`#nodes`) and only its
+tiles are drawn, though the data of all of them is read at once. A tab with a
+failed tile has a red dot. The editor keeps showing the whole dashboard as one
+page, so a tile is moved to another tab by dragging it under its heading. A
+heading cannot be used inside a tab: use a text tile there. In the API and in
+bundles this is `firstTab`, the first tab's name; `null` or absent means one page.
+
 A **dashboard** is a grid of charts and headings, in order, each 1 to 12 columns
 wide. **Edit** turns the page into its own editor:
 

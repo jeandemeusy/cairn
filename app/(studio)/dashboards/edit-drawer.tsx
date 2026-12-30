@@ -1,6 +1,8 @@
 'use client';
 
-import { Globe, Lock, X } from 'lucide-react';
+import { Globe, Lock, PanelTop, Rows3, X } from 'lucide-react';
+
+import { FIRST_TAB } from '@/lib/viz/dashboard-tabs';
 
 import type { Network } from '../api';
 import type { EditSettings } from './edit-history';
@@ -97,6 +99,39 @@ export function EditDrawer({
                   checked={settings.visibility === value}
                   onChange={() =>
                     onSettings({ ...settings, visibility: value })
+                  }
+                />
+                <Icon size={15} aria-hidden="true" />
+                <span>
+                  {title}
+                  <small>{hint}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="visibility-choice">
+            <legend>Sections</legend>
+            {(
+              [
+                [false, Rows3, 'One page', 'Headings between the tiles'],
+                [
+                  true,
+                  PanelTop,
+                  'Tabs',
+                  'Each heading starts a tab; they share the filters',
+                ],
+              ] as const
+            ).map(([tabs, Icon, title, hint]) => (
+              <label key={title}>
+                <input
+                  type="radio"
+                  name="sections"
+                  checked={(settings.firstTab !== null) === tabs}
+                  onChange={() =>
+                    onSettings({
+                      ...settings,
+                      firstTab: tabs ? FIRST_TAB : null,
+                    })
                   }
                 />
                 <Icon size={15} aria-hidden="true" />

@@ -17,11 +17,16 @@ import {
 
 export type NavSection = { id: string; title: string };
 
+type NavDashboard = {
+  slug: string;
+  sections: NavSection[];
+  /** The open tab, when the sections are tabs. */
+  openTab?: string;
+};
+
 type NavState = {
-  dashboard: { slug: string; sections: NavSection[] } | null;
-  setDashboard: (
-    value: { slug: string; sections: NavSection[] } | null,
-  ) => void;
+  dashboard: NavDashboard | null;
+  setDashboard: (value: NavDashboard | null) => void;
   /** Bumped when dashboards are created, archived or installed. */
   dashboardsRevision: number;
   dashboardsChanged: () => void;
@@ -69,13 +74,50 @@ export function sectionIds(titles: string[]): string[] {
 }
 
 /** Publishes a dashboard's sections to the sidebar while it is on screen. */
-export function useDashboardSections(slug: string, sections: NavSection[]) {
+export function useDashboardSections(
+  slug: string,
+  sections: NavSection[],
+  openTab?: string,
+) {
   const { setDashboard } = useNav();
   const key = JSON.stringify(sections);
   useEffect(() => {
-    setDashboard({ slug, sections: JSON.parse(key) as NavSection[] });
+    setDashboard({
+      slug,
+      sections: JSON.parse(key) as NavSection[],
+      openTab,
+    });
     return () => setDashboard(null);
-  }, [slug, key, setDashboard]);
+  }, [slug, key, openTab, setDashboard]);
+}
+
+// The address's `#section`. Links and Back announce a change of it; replacing
+// it from a script does not, so that one is announced here.
+const hashListeners = new Set<() => void>();
+
+function subscribeToHash(listener: () => void) {
+  hashListeners.add(listener);
+  window.addEventListener('hashchange', listener);
+  window.addEventListener('popstate', listener);
+  return () => {
+    hashListeners.delete(listener);
+    window.removeEventListener('hashchange', listener);
+    window.removeEventListener('popstate', listener);
+  };
+}
+
+/** The section the address names, without its `#`. */
+export function useHash(): string {
+  return useSyncExternalStore(
+    subscribeToHash,
+    () => window.location.hash.slice(1),
+    () => '',
+  );
+}
+
+export function replaceHash(id: string) {
+  window.history.replaceState(window.history.state, '', `#${id}`);
+  for (const listener of hashListeners) listener();
 }
 
 // The folded state, read from local storage the way the visual style is:

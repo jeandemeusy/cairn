@@ -86,6 +86,8 @@ export type BundleDashboard = {
   description: string;
   visibility: 'private' | 'unlisted' | 'public';
   variables: unknown[];
+  /** Read in tabs, one per heading: the name of the one above the first. */
+  firstTab?: string;
   widgets: BundleWidget[];
 };
 
@@ -321,6 +323,14 @@ export function parseBundle(input: unknown): Bundle {
                 return variable;
               },
             ),
+      ...(dashboard.firstTab === undefined || dashboard.firstTab === null
+        ? {}
+        : {
+            firstTab: text(dashboard, 'firstTab', where, {
+              required: true,
+              max: 80,
+            }).trim(),
+          }),
       widgets: list(dashboard.widgets, `${where}.widgets`, 100).map(
         (item, index) => {
           const at2 = `${where}.widgets[${index}]`;
