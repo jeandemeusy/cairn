@@ -74,7 +74,9 @@
 }
 
 .sidebar.folded {
-  width: 58px;
+  /* Twice the way to the middle of an icon, and the border: folding then leaves
+     every icon where it is. */
+  width: 53px;
 }
 
 .sidebar-head {
@@ -82,6 +84,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+
+  /* As tall folded, when its button takes no room. */
+  min-height: 48px;
 
   /* The logo stands over the icons of the links. */
   padding: 10px 8px 8px 16px;
@@ -397,16 +402,16 @@
   flex: 1;
 }
 
+/* The menu goes above, so that who is signed in stays in place. */
 .sidebar.folded .sidebar-account {
-  flex-direction: column;
+  flex-direction: column-reverse;
 }
 
 /* Folded: icons only, with their names as tooltips. */
 .sidebar.folded .sidebar-brand span,
 .sidebar.folded .nav-link > span:not(.more-pop span),
 .sidebar.folded .nav-children,
-.sidebar.folded .sidebar-who-text,
-.sidebar.folded .sidebar-version {
+.sidebar.folded .sidebar-who-text {
   display: none;
 }
 
@@ -438,7 +443,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 6px 8px 6px 4px;
 }
 
 .sidebar-who-avatar {
@@ -510,6 +515,13 @@
 /* Folded: the count sits on its icon's corner, cut out from what is behind it.
    A drawer keeps its labels, folded or not. */
 @media (width > 900px) {
+  /* Unseen, but still under who is signed in. */
+  .sidebar.folded .sidebar-version {
+    overflow: hidden;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+
   .sidebar.folded .nav-link:has(.nav-failing) {
     position: relative;
   }
@@ -630,6 +642,19 @@
   .sidebar.folded .nav-children,
   .sidebar.folded .sidebar-version {
     display: block;
+  }
+
+  .sidebar.folded .sidebar-account {
+    flex-direction: row;
+  }
+
+  .sidebar.folded .sidebar-who {
+    justify-content: flex-start;
+    padding: 6px 8px 6px 4px;
+  }
+
+  .sidebar.folded .sidebar-who-text {
+    display: grid;
   }
 
   .sidebar.folded .nav-link {
