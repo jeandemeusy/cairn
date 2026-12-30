@@ -14,7 +14,7 @@ import {
   type Comparison,
 } from '../lib/viz/comparison';
 import { parseConfig, type Options } from '../lib/viz/config';
-import type { Step } from '../lib/viz/transform';
+import { parseSteps, type Step } from '../lib/viz/transform';
 import {
   adminUrl,
   context,
@@ -69,6 +69,8 @@ describe('the previous period of a chart', () => {
     for (const sql of [
       'SELECT 1 FROM {{result}} WHERE at > {{range.start}}',
       'SELECT 1 FROM {{result}} WHERE at > now() - interval \'1 day\'',
+      'SELECT 1 FROM {{result}} WHERE at > {{period.start}}',
+      "SELECT 1 FROM {{result}} WHERE at > 'today'::timestamptz",
     ])
       assert.match(missing(planned('7d', [RANGE], sql)), /in SQL/);
     assert.ok('steps' in planned('7d', [RANGE], 'SELECT 1 FROM {{result}}'));
@@ -181,6 +183,10 @@ describe('the line under a number tile', () => {
   });
 });
 
+it('never lets a saved step pass the previous window off as the current one', () => {
+  assert.deepEqual(parseSteps([{ ...RANGE, previous: true }]), [RANGE]);
+});
+
 describe('the compare option', () => {
   const parse = (compare: unknown) =>
     parseConfig({ steps: [], options: { compare } }).options.compare;
@@ -211,7 +217,13 @@ describe(
     let preview: (
       steps: unknown[],
       range: string,
-      more?: { type?: string; sql?: string; options?: unknown; y?: string },
+      more?: {
+        type?: string;
+        sql?: string;
+        options?: unknown;
+        y?: string;
+        network?: string;
+      },
     ) => Promise<Data>;
 
     before(async () => {
@@ -221,6 +233,7 @@ describe(
       process.env.APP_CHARTS_DATABASE_URL = databases.chartsUrl;
       process.env.DATA_SOURCES = JSON.stringify([
         { id: 'jura', label: 'Jura', databaseUrl: databases.readOnly.jura },
+        { id: 'dev', label: 'Dev', databaseUrl: databases.readOnly.dev },
       ]);
       const { hashPassword } = await import('../lib/auth/password');
       process.env.CAIRN_EDITOR_PASSWORD_HASH = await hashPassword(PASSWORD);
@@ -241,14 +254,14 @@ describe(
         ),
       );
       // One row a day for 21 days, the newest an hour old: amounts 1, 2, 3…
-      // going back, and a balance of 100, 99, 98…
+      // going back, and a balance of 100, 99, 98… Only 9 days on dev.
       const created = await queries.POST(
         request('POST', '/api/v1/queries', {
           cookie,
           body: {
             slug: 'daily',
             title: 'Daily',
-            sql: `SELECT now() - make_interval(days => d, hours => 1) AS at, current_date - d AS day, 1000 - d AS block, d + 1 AS amount, 100 - d AS balance FROM generate_series(0, 20) AS d`,
+            sql: `SELECT now() - make_interval(days => d, hours => 1) AS at, current_date - d AS day, 1000 - d AS block, d + 1 AS amount, 100 - d AS balance FROM generate_series(0, CASE WHEN current_database() LIKE '%dev%' THEN 8 ELSE 20 END) AS d`,
           },
         }),
         undefined,
@@ -257,7 +270,7 @@ describe(
       const run = await runs.POST(
         request('POST', '/api/v1/queries/daily/run', {
           cookie,
-          body: { network: 'jura' },
+          body: { network: 'all' },
         }),
         context({ slug: 'daily' }),
       );
@@ -269,7 +282,7 @@ describe(
             body: {
               query: 'daily',
               type: more.type ?? 'number',
-              network: 'jura',
+              network: more.network ?? 'jura',
               vars: { range },
               config: {
                 steps,
@@ -332,6 +345,29 @@ describe(
       const blocks = await preview([{ op: 'range', column: 'block' }, sum], '5');
       assert.equal(Number(blocks.rows[0][0]), 15);
       assert.equal(Number(blocks.comparison?.previous), 40);
+      // The simple form's range counts back from now, which blocks do not have.
+      const fromNow = await preview(
+        [{ op: 'range', column: 'block', anchor: 'now' }, sum],
+        '5',
+      );
+      assert.equal(Number(fromNow.comparison?.previous), 40);
+    });
+
+    it('compares several data sources only when each goes back far enough', async () => {
+      const steps = [{ op: 'range', column: 'at', anchor: 'now' }, sum];
+      const week = await preview(steps, '7d', { network: 'all' });
+      assert.equal(Number(week.rows[0][0]), 56);
+      assert.match(String(week.comparison?.missing), /Not enough history/);
+      const days = await preview(steps, '3d', { network: 'all' });
+      assert.equal(Number(days.comparison?.previous), 2 * (4 + 5 + 6));
+    });
+
+    it('does not compare whole days by the hour', async () => {
+      const data = await preview(
+        [{ op: 'range', column: 'day', anchor: 'now' }, sum],
+        '12h',
+      );
+      assert.match(String(data.comparison?.missing), /by the hour/);
     });
 
     it('follows a filter without taking it for missing data', async () => {

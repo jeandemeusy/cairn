@@ -1,5 +1,5 @@
 import type { VisualizationConfig } from './config';
-import { sqlVariables } from './placeholders';
+import { sqlRanges, sqlVariables } from './placeholders';
 import { DAY, parseRange, RELATIVE_UNITS, utcDay, type RelativeUnit } from './range';
 import { asText } from './text';
 import type { Step } from './transform';
@@ -41,7 +41,7 @@ const WORDS: Record<RelativeUnit, string> = {
 
 /** SQL that reads the clock itself, which no range step can move back. */
 const OWN_CLOCK =
-  /\b(now\s*\(|current_date\b|current_timestamp\b|localtimestamp\b|clock_timestamp\s*\(|statement_timestamp\s*\(|transaction_timestamp\s*\()/i;
+  /'(now|today|yesterday|tomorrow)'|\b(now\s*\(|current_date\b|current_timestamp\b|localtime(stamp)?\b|clock_timestamp\s*\(|statement_timestamp\s*\(|transaction_timestamp\s*\()/i;
 
 function counted(count: number, word: string): string {
   return count === 1 ? word : `${count.toLocaleString('en')} ${word}s`;
@@ -64,6 +64,7 @@ export function previousPlan(
   if (
     config.sql &&
     (OWN_CLOCK.test(config.sql) ||
+      sqlRanges(config.sql).length > 0 ||
       (range.window === undefined &&
         sqlVariables(config.sql).includes(range.var ?? 'range')))
   )

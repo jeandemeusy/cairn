@@ -268,6 +268,12 @@ export function parseSteps(input: unknown): Step[] {
     ) {
       throw badRequest(`steps[${index}]: unknown window function`);
     }
+    if (raw.op === 'range' && 'previous' in raw) {
+      // Only a comparison moves a window back; saved, it would pass the
+      // previous period off as the current one.
+      const { previous: _, ...step } = raw;
+      return step as unknown as Step;
+    }
     // Structure is checked here; columns and names when the SQL is built,
     // where the columns in scope are known.
     return raw as unknown as Step;

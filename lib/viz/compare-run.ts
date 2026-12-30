@@ -5,6 +5,10 @@ import type { VisualizationType } from './config';
 import { runVisualization, type VisualizationData } from './run';
 import type { Step } from './transform';
 
+const NO_HISTORY = 'Not enough history to compare';
+/** The column the first or last value of the range's column is read under. */
+const EDGE = 'compared_edge';
+
 type Run = Parameters<typeof runVisualization>[0];
 
 /**
@@ -50,13 +54,14 @@ async function compare(run: Run): Promise<Comparison> {
     steps: Step[],
     fn: 'min' | 'max',
     column: string,
+    groupBy: string[] = [],
   ): Promise<VisualizationData> =>
     rows([
       ...steps,
       {
         op: 'aggregate',
-        groupBy: [],
-        measures: [{ fn, columns: [column], as: 'compared_edge' }],
+        groupBy,
+        measures: [{ fn, columns: [column], as: EDGE }],
       },
     ]);
 
@@ -69,24 +74,33 @@ async function compare(run: Run): Promise<Comparison> {
       ('measures' in step &&
         step.measures.some((measure) => measure.as === range.column)),
   );
-  const start = await extremes(made ? before : [], 'min', range.column);
+  // Each data source on its own: one that goes back far enough says nothing of
+  // another that does not, and whose rows only the current window would have.
+  const many = run.targets.length > 1;
+  if (made && many) return { period, missing: NO_HISTORY };
+  const start = await extremes(
+    made ? before : [],
+    'min',
+    range.column,
+    many ? ['network'] : [],
+  );
+  const edge = start.columns.findIndex((column) => column.name === EDGE);
+  const type = start.columns[edge]?.type;
+  const dates = type === 'date';
+  if (dates && window.endsWith('h') && Number.parseInt(window, 10) % 24)
+    return { period, missing: 'Days cannot be compared by the hour' };
+  // The clock is only for times: a number counts back from its newest value.
+  const clock = dates || type === 'timestamptz' || type === 'timestamp';
   const anchor =
-    range.anchorColumn || range.anchor !== 'now'
+    range.anchorColumn || range.anchor !== 'now' || !clock
       ? (await extremes(before, 'max', range.anchorColumn ?? range.column))
           .rows[0]?.[0]
       : new Date().toISOString();
   if (
-    !coversPrevious(
-      window,
-      start.rows[0]?.[0],
-      anchor,
-      start.columns[0]?.type === 'date',
-    )
+    !start.rows.length ||
+    !start.rows.every((row) => coversPrevious(window, row[edge], anchor, dates))
   )
-    return {
-      period,
-      missing: 'Not enough history to compare',
-    };
+    return { period, missing: NO_HISTORY };
 
   const previous = await runVisualization({
     ...run,
