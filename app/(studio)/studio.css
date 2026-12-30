@@ -7996,6 +7996,11 @@ button.review-row:hover {
   padding-block: 0;
 }
 
+.run-times-total strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .run-times-card {
   display: grid;
   gap: 10px;

@@ -277,16 +277,17 @@ describe(
       // Both were asked for, none was on a schedule.
       assert.ok(Math.abs(mine.totalMs - 2 * (mine.medianMs ?? 0)) <= 1);
       assert.equal(mine.scheduledMs, 0);
-      // A failed run counts for the time it was given, not one that ends
-      // before it starts.
+      // A failed run counts for the time it was given, but not one that ends
+      // before it starts, nor one closed long after it was interrupted.
       const runs = await app.appDb();
       const history = await runs.query<{ id: string }>(
-        `INSERT INTO query_run_history (query_version_id, network, started_at, finished_at, status, trigger)
-         SELECT h.query_version_id, h.network, now() - ago, now() - ago + took, 'failed', 'schedule'
+        `INSERT INTO query_run_history (query_version_id, network, started_at, finished_at, status, trigger, error)
+         SELECT h.query_version_id, h.network, now() - ago, now() - ago + took, 'failed', 'schedule', error
          FROM (SELECT DISTINCT query_version_id, network FROM query_run_history h
                JOIN query_versions v ON v.id = h.query_version_id JOIN queries q ON q.id = v.query_id
                WHERE q.slug = 'run-history') AS h,
-              (VALUES (interval '1 hour', interval '3 seconds'), ('2 hours', '-1 hour')) AS t (ago, took)
+              (VALUES (interval '1 hour', interval '3 seconds', 'timeout'), ('2 hours', '-1 hour', 'timeout'),
+                      ('3 hours', '20 minutes', 'Run was interrupted before completion')) AS t (ago, took, error)
          RETURNING id`,
       );
       const { runTimes } = await import('../lib/query/run-times');
