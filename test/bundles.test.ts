@@ -1,14 +1,11 @@
 /**
- * Bundles end to end: import the example bundle, import it again, export a
+ * Bundles end to end: import a made-up bundle, import it again, export a
  * dashboard and read it back, and refuse to overwrite what came from
  * elsewhere. Against real PostgreSQL; skipped without TEST_ADMIN_DATABASE_URL.
  */
 
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import {
   adminUrl,
@@ -17,16 +14,13 @@ import {
   createTestDatabases,
   request,
 } from './support';
+import { createShop, customer, shopBundle } from './made-up-shop';
 import { fragmentsNamed, listsNamed } from '../lib/bundles/format';
-import { finalizeConfig, type VisualizationConfig, type VisualizationType } from '../lib/viz/config';
-import { expandEventTopics } from '../lib/query/event-topic';
-import { Client } from 'pg';
 
 it('recognizes lists read as labeled entries for bundle dependencies', () => {
   assert.deepEqual(listsNamed("SELECT {{list:exits:names}} -- {{list:ignored:names}}\n WHERE 'x' = ANY({{list:regions:values}})"), ['exits', 'regions']);
 });
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'correct horse battery staple';
 
 type Json = Record<string, unknown>;
@@ -59,7 +53,6 @@ describe(
   { skip: !adminUrl && 'TEST_ADMIN_DATABASE_URL not set' },
   () => {
     let cookie = '';
-    let writableUrl = '';
     let example: Json;
     let routes: {
       login: typeof import('../app/api/v1/auth/login/route');
@@ -108,7 +101,6 @@ describe(
     before(async () => {
       const databases = await createTestDatabases('cairn_b');
       const password = await import('../lib/auth/password');
-      writableUrl = databases.writable;
       process.env.APP_DATABASE_URL = databases.appUrl;
       process.env.APP_CHARTS_DATABASE_URL = databases.chartsUrl;
       process.env.DATA_SOURCES = JSON.stringify([
@@ -140,12 +132,8 @@ describe(
           undefined,
         ),
       );
-      example = JSON.parse(
-        await readFile(
-          path.join(root, 'examples', 'bundles', 'gnosis-vpn.json'),
-          'utf8',
-        ),
-      ) as Json;
+      example = shopBundle();
+      await createShop(databases.readOnly.jura);
     });
 
     after(async () => {
@@ -210,7 +198,7 @@ describe(
         await lib.app.appDb()
       ).query<{ n: number }>(
         `SELECT count(*)::int AS n FROM visualizations
-         WHERE bundle = 'gnosis-vpn' AND archived_at IS NULL`,
+         WHERE bundle = 'shop' AND archived_at IS NULL`,
       );
       assert.equal(rows[0].n, (example.charts as unknown[]).length);
       const listed = await body<{
@@ -228,7 +216,7 @@ describe(
         ]),
         [
           [
-            'gnosis-vpn',
+            'shop',
             (example.dashboards as Array<{ slug: string }>)
               .map((dashboard) => dashboard.slug)
               .sort(),
@@ -237,7 +225,7 @@ describe(
       );
     });
 
-    it('plans the example bundle as all unchanged against itself', async () => {
+    it('plans the bundle as all unchanged against itself', async () => {
       const { plan } = await body<{ plan: Plan }>(
         await post(routes.preview, '/api/v1/bundles/preview', {
           bundle: example,
@@ -254,8 +242,8 @@ describe(
       const db = await lib.app.appDb();
       const { rows } = await db.query<{ visibility: string; n: number }>(
         `SELECT visibility, count(*)::int AS n FROM (
-           SELECT visibility FROM queries WHERE bundle = 'gnosis-vpn'
-           UNION ALL SELECT visibility FROM dashboards WHERE bundle = 'gnosis-vpn'
+           SELECT visibility FROM queries WHERE bundle = 'shop'
+           UNION ALL SELECT visibility FROM dashboards WHERE bundle = 'shop'
          ) AS imported GROUP BY visibility`,
       );
       assert.deepEqual(
@@ -265,12 +253,12 @@ describe(
 
       // Published here, then imported again: the update keeps it public.
       await db.query(
-        "UPDATE dashboards SET visibility = 'public' WHERE slug = 'gnosis-vpn'",
+        "UPDATE dashboards SET visibility = 'public' WHERE slug = 'shop'",
       );
       const again = await install({ bundle: example });
       assert.equal(again.status, 200);
       const kept = await db.query<{ visibility: string }>(
-        "SELECT visibility FROM dashboards WHERE slug = 'gnosis-vpn'",
+        "SELECT visibility FROM dashboards WHERE slug = 'shop'",
       );
       assert.equal(kept.rows[0].visibility, 'public');
     });
@@ -329,7 +317,7 @@ describe(
     it('asks before bringing back what was archived here', async () => {
       const db = await lib.app.appDb();
       const { rows } = await db.query<{ slug: string }>(
-        "SELECT slug FROM queries WHERE bundle = 'gnosis-vpn' AND kind = 'query' LIMIT 1",
+        "SELECT slug FROM queries WHERE bundle = 'shop' AND kind = 'query' LIMIT 1",
       );
       const slug = rows[0].slug;
       await db.query('UPDATE queries SET archived_at = now() WHERE slug = $1', [
@@ -369,7 +357,7 @@ describe(
       const result = await db.query<{ slug: string }>(
         `SELECT q.slug FROM visualizations v JOIN queries q ON q.id = v.query_id
          WHERE v.seed_key = $1 AND v.archived_at IS NULL`,
-        [chart.key.includes('/') ? chart.key : `gnosis-vpn/${chart.key}`],
+        [chart.key.includes('/') ? chart.key : `shop/${chart.key}`],
       );
       assert.equal(result.rows[0]?.slug, chart.query);
       const restore = await install({ bundle: example });
@@ -406,7 +394,7 @@ describe(
       assert.deepEqual((await stored()).rows[0].networks, original);
     });
 
-    it('runs every query of the example bundle on a Blokli-shaped source', async () => {
+    it('runs every query it imported', async () => {
       const queries = (
         example.queries as Array<{ slug: string; kind: string }>
       ).filter((query) => query.kind === 'query');
@@ -434,133 +422,7 @@ describe(
       }
     });
 
-    it('estimates relayed data from redemptions and their tickets’ winning probabilities', async () => {
-      const app = await lib.app.appDb();
-      const { rows: results } = await app.query<{ table_name: string }>(
-        `SELECT r.table_name
-           FROM query_results r
-           JOIN query_versions v ON v.id = r.query_version_id
-           JOIN queries q ON q.id = v.query_id
-          WHERE q.slug = 'vpn-traffic' AND r.network = 'jura'`,
-      );
-      assert.equal(results.length, 1);
-      const { rows } = await app.query<{
-        gigabytes: number;
-        expected: number;
-        lowest_probability: number;
-        highest_probability: number;
-      }>(
-        `SELECT SUM(gigabytes)::float8 AS gigabytes,
-                SUM(CASE WHEN win_probability > 0 THEN (CASE direction WHEN 'downstream' THEN 1068 ELSE 170 END)::float8 / 1073741824 / win_probability ELSE 0 END)::float8 AS expected,
-                MIN(win_probability)::float8 AS lowest_probability,
-                MAX(win_probability)::float8 AS highest_probability
-           FROM results.${results[0].table_name}`,
-      );
-      assert.ok(rows[0].gigabytes > 0);
-      assert.ok(Math.abs(rows[0].gigabytes - rows[0].expected) < 1e-15);
-      assert.ok(rows[0].lowest_probability > 0);
-      assert.equal(
-        rows[0].lowest_probability,
-        rows[0].highest_probability,
-      );
-    });
-
-    it('shows the winning probability of a client’s latest ticket', async () => {
-      const app = await lib.app.appDb();
-      const { rows: results } = await app.query<{ table_name: string }>(
-        `SELECT r.table_name
-           FROM query_results r
-           JOIN query_versions v ON v.id = r.query_version_id
-           JOIN queries q ON q.id = v.query_id
-          WHERE q.slug = 'vpn-traffic' AND r.network = 'jura'`,
-      );
-      const { rows: latest } = await app.query<{ payer: string }>(
-        `SELECT payer FROM results.${results[0].table_name}
-          WHERE direction = 'upstream' ORDER BY time DESC LIMIT 1`,
-      );
-      const tile = (example.charts as Array<{ key: string; type: string; config: Json }>).find(
-        (chart) => chart.key === 'gnosis-vpn-client/win-probability',
-      );
-      assert.ok(tile);
-      const response = await post(routes.chart, '/api/v1/visualizations/preview', {
-        query: 'vpn-traffic',
-        type: tile.type,
-        config: tile.config,
-        network: 'jura',
-        vars: { client: latest[0].payer },
-      });
-      assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
-      const drawn = await body<{ columns: Array<{ name: string }>; rows: unknown[][] }>(response);
-      assert.deepEqual(drawn.columns.map((column) => column.name), ['time', 'win_probability', 'network']);
-      assert.deepEqual(drawn.rows.map((entry) => entry.slice(1).map(Number)), [[1, 1]]);
-    });
-
-    it('saves every chart in the simple form or as SQL, never as bare steps', () => {
-      const charts = example.charts as Array<{ key: string; type: VisualizationType; config: VisualizationConfig }>;
-      for (const { key, type, config } of charts) {
-        assert.notEqual(Boolean(config.builder), Boolean(config.sql), key);
-        if (!config.builder) continue;
-        // What the form compiles to is what the chart draws.
-        const { steps, encoding } = finalizeConfig(type, { ...config, steps: [], encoding: {} });
-        assert.deepEqual({ steps, encoding }, { steps: config.steps, encoding: config.encoding }, key);
-      }
-    });
-
-    it('offers 1, 7 and 30 days on every dashboard, 7 by default', () => {
-      const dashboards = example.dashboards as Array<{
-        slug: string;
-        variables: Array<{ type: string; options?: string[]; default?: string }>;
-      }>;
-      for (const { slug, variables } of dashboards) {
-        const range = variables.find((entry) => entry.type === 'range');
-        assert.deepEqual([range?.options, range?.default], [['1d', '7d', '30d'], '7d'], slug);
-      }
-    });
-
-    it('keeps every chart that reads the range within two dates', async () => {
-      const charts = example.charts as Array<{ key: string; query: string; type: string; config: Json }>;
-      const app = await lib.app.appDb();
-      const { rows: results } = await app.query<{ table_name: string }>(
-        `SELECT r.table_name
-           FROM query_results r
-           JOIN query_versions v ON v.id = r.query_version_id
-           JOIN queries q ON q.id = v.query_id
-          WHERE q.slug = 'exit-roi-flows' AND r.network = 'jura'`,
-      );
-      const { rows: flows } = await app.query<{ node: string }>(
-        `SELECT node FROM results.${results[0].table_name}
-          WHERE amount > 0 AND node IS NOT NULL ORDER BY time LIMIT 1`,
-      );
-      const draw = async (key: string, range: string) => {
-        const chart = charts.find((entry) => entry.key === key);
-        assert.ok(chart, key);
-        const response = await post(routes.chart, '/api/v1/visualizations/preview', {
-          query: chart.query,
-          type: chart.type,
-          config: chart.config,
-          network: 'jura',
-          vars: { range, exit: flows[0]?.node ?? '0x00' },
-        });
-        assert.equal(response.status, 200, `${key}: ${JSON.stringify(await response.clone().json())}`);
-        return (await body<{ rows: unknown[][] }>(response)).rows;
-      };
-      assert.ok(flows.length > 0);
-      assert.ok((await draw('curvy-exits/income-expenses', 'all')).length > 0);
-      // Nothing happened on these two days, so nothing may show.
-      const before = '2015-01-01..2015-01-02';
-      for (const key of ['income-expenses', 'safe-cumulative', 'safe-payouts'])
-        assert.deepEqual(await draw(`curvy-exits/${key}`, before), [], key);
-      for (const key of ['exit-share', 'roi', 'safe-received'])
-        assert.deepEqual(await draw(`curvy-exits/${key}`, before), [[null]], key);
-      for (const row of await draw('gnosis-vpn/exits-top-earners', before))
-        assert.deepEqual(row.slice(2).map((value) => value && Number(value)), [0, 0, null], 'earners');
-      // Hand-written range conditions are easy to get wrong for two dates.
-      for (const { key, config } of charts)
-        if (/\{\{range\}\}/.test(String(config.sql ?? '')))
-          assert.match(String(config.sql), /\{\{range\.first_day\}\}/, key);
-    });
-
-    it('draws its charts over time by hour at 1 day, by day beyond', async () => {
+    it('keeps its charts within two dates, by hour for a day and by day beyond', async () => {
       const charts = example.charts as Array<{ key: string; query: string; type: string; config: Json }>;
       const draw = async (key: string, range: string) => {
         const chart = charts.find((entry) => entry.key === key);
@@ -570,409 +432,42 @@ describe(
           type: chart.type,
           config: chart.config,
           network: 'jura',
-          vars: { range, client: '0x00', relay: '0x00', exit: '0x00' },
+          vars: { range, customer: customer(1) },
         });
         assert.equal(response.status, 200, `${key}: ${JSON.stringify(await response.clone().json())}`);
         return body<{ columns: Array<{ name: string; type: string }>; rows: unknown[][] }>(response);
       };
-      for (const key of [
-        'gnosis-vpn/volume',
-        'gnosis-vpn/daily-users',
-        'gnosis-vpn/exits-withdrawn-per-day',
-        'gnosis-vpn-client/daily',
-        'gnosis-vpn-relay/daily',
-      ]) {
-        assert.deepEqual((await draw(key, '1d')).columns[0], { name: 'period', type: 'timestamptz' }, key);
-        assert.deepEqual((await draw(key, '30d')).columns[0], { name: 'period', type: 'date' }, key);
-      }
-      for (const key of ['curvy-exits/income-expenses', 'curvy-pool/daily', 'curvy-pool/notes'])
-        for (const range of ['1d', '30d'])
-          assert.equal((await draw(key, range)).columns[0].name, 'period', key);
+      // Nothing was sold on these two days, so nothing may show.
+      const before = '2015-01-01..2015-01-02';
+      assert.deepEqual((await draw('over-time', before)).rows, []);
+      assert.equal((await draw('spent', before)).rows[0][0], null);
+      assert.ok(Number((await draw('spent', '2026-03-02..2026-03-05')).rows[0][0]) > 0);
 
-      // The newest day with traffic: its hours add up to its one daily bar.
-      const weekly = (await draw('gnosis-vpn/volume', 'all')).rows;
-      const week = String(weekly[weekly.length - 1][0]).slice(0, 10);
-      const sunday = new Date(Date.parse(week) + 6 * 86_400_000).toISOString().slice(0, 10);
-      const daily = (await draw('gnosis-vpn/volume', `${week}..${sunday}`)).rows;
-      assert.ok(daily.length > 0);
-      const day = String(daily[daily.length - 1][0]).slice(0, 10);
-      const hourly = (await draw('gnosis-vpn/volume', `${day}..${day}`)).rows;
-      assert.ok(hourly.length > 0);
-      for (const [period] of hourly)
-        assert.match(new Date(String(period)).toISOString(), new RegExp(`^${day}T\\d\\d:00:00\\.000Z$`));
-      const total = (rows: unknown[][]) => rows.reduce((sum, row) => sum + Number(row[2]), 0);
-      const expected = total(daily.filter((row) => String(row[0]).startsWith(day)));
-      assert.ok(Math.abs(total(hourly) - expected) <= expected * 1e-9);
-    });
-
-    it('detects the exits from the service registry, with no list', async () => {
-      // The fixture registers accounts 4 and 5 as gvpn:exit (5 updates its
-      // metadata afterwards), a client that deregisters again, and account 7
-      // with metadata that is not JSON. The list "exits" is empty.
-      const app = await lib.app.appDb();
-      const { rows } = await app.query<{ table_name: string }>(
-        `SELECT r.table_name
-           FROM query_results r
-           JOIN query_versions v ON v.id = r.query_version_id
-           JOIN queries q ON q.id = v.query_id
-          WHERE q.slug = 'exit-nodes' AND r.network = 'jura'`,
-      );
-      assert.equal(rows.length, 1);
-      const { rows: exits } = await app.query<{
-        exit: string;
-        name: string | null;
-        found_in: string;
-        vpn_server: string | null;
-        wireguard_server: string | null;
-        redemptions: string;
-      }>(
-        `SELECT exit, name, found_in, vpn_server, wireguard_server, redemptions
-           FROM results.${rows[0].table_name} ORDER BY exit`,
-      );
-      const pad = (id: number) => `0x${id.toString(16).padStart(40, '0')}`;
-      assert.deepEqual(
-        exits.map((row) => [row.exit, row.name, row.found_in]),
-        [
-          [pad(4), 'GVPN-OLD-4', 'registry'],
-          [pad(5), 'GVPN-KR-5', 'registry'],
-          // A former exit stays listed, so the traffic it paid still counts.
-          [pad(6), 'GVPN-GONE', 'registry'],
-          [pad(7), null, 'registry'],
-        ],
-      );
-      assert.equal(exits[1].vpn_server, '172.30.0.5:8000');
-      assert.equal(exits[1].wireguard_server, '172.30.0.5:51820');
-      assert.equal(exits[3].vpn_server, null);
-      // The registered relays-paying exits make downstream traffic with no list.
-      assert.ok(exits.slice(0, 2).every((row) => Number(row.redemptions) > 0));
-    });
-
-    it('names the exits from the service registry and keeps one that deregistered', async () => {
-      const app = await lib.app.appDb();
-      const pad = (id: number) => `0x${id.toString(16).padStart(40, '0')}`;
-      const response = await routes.run.POST(
-        request('POST', '/api/v1/queries/exit-nodes/run', { cookie, body: { network: 'jura' } }),
-        context({ slug: 'exit-nodes' }),
-      );
-      const answer = await body<{ runs: Array<{ status: string; error?: string }> }>(response);
-      assert.equal(answer.runs[0].status, 'succeeded', JSON.stringify(answer));
-      const { rows: result } = await app.query<{ table_name: string }>(
-        `SELECT r.table_name FROM query_results r
-         JOIN query_versions v ON v.id = r.query_version_id
-         JOIN queries q ON q.id = v.query_id
-         WHERE q.slug = 'exit-nodes' AND r.network = 'jura'`,
-      );
-      const { rows } = await app.query<{ exit: string; name: string | null; found_in: string }>(
-        `SELECT exit, name, found_in FROM results.${result[0].table_name} ORDER BY exit`,
-      );
-      assert.deepEqual(rows.map((row) => [row.exit, row.name, row.found_in]), [
-        [pad(4), 'GVPN-OLD-4', 'registry'],
-        [pad(5), 'GVPN-KR-5', 'registry'],
-        [pad(6), 'GVPN-GONE', 'registry'],
-        [pad(7), null, 'registry'],
-      ]);
-    });
-
-    it('finds the payouts to a node’s Safe while the node was registered to it', async () => {
-      // Safe 0x5f is shared by nodes a1, a2 and a3. a2 leaves it at block
-      // 41000200. The Safe is paid at 41000150 (all three registered) and at
-      // 41000250 (a2 gone). a4 has a Safe that was never paid.
-      const addr = (id: number) => `'\\x${id.toString(16).padStart(40, '0')}'::bytea`;
-      const word = (id: number) => `'\\x${id.toString(16).padStart(64, '0')}'::bytea`;
-      const topic = (signature: string) => `event_topic('${signature}')`;
-      const registry = (event: string, safe: number, node: number, block: number) =>
-        `(${block}, 0, 0, ${addr(0x11a69a)}, ${topic(event)} || ${word(safe)} || ${word(node)}, '\\x'::bytea)`;
-      const withdraw = (to: number, amount: bigint, block: number) =>
-        `(${block}, 0, 1, ${addr(0x699791)}, ${topic('Withdraw(address,address,uint256)')} || ${word(0xd4fd)} || ${word(to)}, '\\x${amount.toString(16).padStart(64, '0')}'::bytea)`;
-      const reg = 'RegisteredNodeSafe(address,address)';
-      const dereg = 'DergisteredNodeSafe(address,address)';
-      // The fixture's writer role cannot use the log sequence, so seed as admin.
-      const seed = new URL(adminUrl as string);
-      seed.pathname = new URL(writableUrl).pathname;
-      const client = new Client({ connectionString: seed.toString() });
-      await client.connect();
-      try {
-        await client.query(
-          expandEventTopics(`INSERT INTO log (block_number, tx_index, log_index, address, topics, data) VALUES
-            ${[
-              registry(reg, 0x5f, 0xa1, 41000100),
-              registry(reg, 0x5f, 0xa2, 41000100),
-              registry(reg, 0x5f, 0xa3, 41000100),
-              registry(reg, 0x60, 0xa4, 41000100),
-              registry(dereg, 0x5f, 0xa2, 41000200),
-              withdraw(0x5f, 1600000000000000000n, 41000150),
-              withdraw(0x5f, 2000000000000000000n, 41000250),
-            ].join(',\n')}`),
-        );
-      } finally {
-        await client.end();
-      }
-      const app = await lib.app.appDb();
-      const read = async (slug: string, columns: string, where = 'TRUE') => {
-        const response = await routes.run.POST(
-          request('POST', `/api/v1/queries/${slug}/run`, { cookie, body: { network: 'jura' } }),
-          context({ slug }),
-        );
-        const answer = await body<{ runs: Array<{ status: string }> }>(response);
-        assert.equal(answer.runs[0].status, 'succeeded', JSON.stringify(answer));
-        const { rows } = await app.query<Record<string, string | number>>(
-          `SELECT ${columns} FROM results.${(
-            await app.query<{ table_name: string }>(
-              `SELECT r.table_name FROM query_results r
-                 JOIN query_versions v ON v.id = r.query_version_id
-                 JOIN queries q ON q.id = v.query_id
-                WHERE q.slug = $1 AND r.network = 'jura'`,
-              [slug],
-            )
-          ).rows[0].table_name} WHERE ${where} ORDER BY 1, 2, 3`,
-        );
-        return rows;
-      };
-      const pad = (id: number) => `0x${id.toString(16).padStart(40, '0')}`;
-
-      // A node sees its Safe's payouts made while it was registered: a2, removed
-      // before the second one, has only the first. a4's Safe was never paid.
-      const byNode = await read('curvy-node-safe-payouts', 'node, safe, amount::float8 AS amount, shared_by', 'node IS NOT NULL');
-      assert.deepEqual(
-        byNode.map((row) => [row.node, row.safe, row.amount, row.shared_by]),
-        [
-          [pad(0xa1), pad(0x5f), 1.6, 2],
-          [pad(0xa1), pad(0x5f), 2, 2],
-          [pad(0xa2), pad(0x5f), 1.6, 2],
-          [pad(0xa3), pad(0x5f), 1.6, 2],
-          [pad(0xa3), pad(0x5f), 2, 2],
-        ],
-      );
-      assert.ok(byNode.every((row) => row.node !== pad(0xa4)));
-
-      // A Safe lists each payout once, with the nodes registered now: two.
-      const bySafe = await read('curvy-node-safe-payouts', 'safe, amount::float8 AS amount, shared_by', 'node IS NULL');
-      assert.deepEqual(
-        bySafe.map((row) => [row.safe, row.shared_by]),
-        [[pad(0x5f), 2], [pad(0x5f), 2]],
-      );
-      const nodes = await read('safe-nodes', 'safe, node, shared_by');
-      assert.deepEqual(
-        nodes.map((row) => [row.safe, row.node, row.shared_by]),
-        [
-          [pad(0x5f), pad(0xa1), 2],
-          [pad(0x5f), pad(0xa3), 2],
-          [pad(0x60), pad(0xa4), 1],
-        ],
-      );
-    });
-
-    it('reads the Curvy pool: deposits by path, note batches without padding, and settings', async () => {
-      // A router deposit (Deposit and RouterShield in transaction 0xa1) of a
-      // token other than wxHOPR, a direct deposit of wxHOPR (0xa2), a batch of
-      // created notes padded with a zero slot, a commitment and a nullifier
-      // batch, a fee change and a token.
-      const hex = (n: bigint | number) => n.toString(16).padStart(64, '0');
-      const addr = (id: number) => `'\\x${id.toString(16).padStart(40, '0')}'::bytea`;
-      const word = (id: number) => `'\\x${hex(id)}'::bytea`;
-      const words = (...values: Array<bigint | number>) => `'\\x${values.map(hex).join('')}'::bytea`;
-      const topic = (signature: string) => `event_topic('${signature}')`;
-      const tx = (id: number) => `'\\x${hex(id)}'::bytea`;
-      const wxhopr = `'\\x${'0'.repeat(24)}d4fdec44db9d44b8f2b6d529620f9c0c7066a2c1'::bytea`;
-      const ether = 10n ** 18n;
-      // PendingNotes(noteIds, ephemeralKeys, viewTags, tokens, amounts,
-      // isPlaintext): six offsets, then each array as a length and its items.
-      const arrays: bigint[][] = [
-        [2n, 5n, 0n], // noteIds: one note and a padding slot
-        [64n, 160n, 2n, 1n, 2n, 2n, 3n, 4n], // ephemeralKeys: two arrays
-        [2n, 7n, 0n], // viewTags
-        [2n, 1n, 0n], // tokens
-        [2n, 10n * ether, 0n], // amounts
-        [2n, 1n, 0n], // isPlaintext
-      ];
-      const offsets: bigint[] = [];
-      let at = 6n * 32n;
-      for (const array of arrays) {
-        offsets.push(at);
-        at += BigInt(array.length) * 32n;
-      }
-      const pending = words(...offsets, ...arrays.flat());
-      const transferred = words(...offsets, ...arrays.slice(0, -1).flat(), 2, 0, 0);
-      const row = (block: number, logIndex: number, hash: string, address: string, topics: string, data: string) =>
-        `(${block}, 0, ${logIndex}, ${hash}, ${address}, ${topics}, ${data})`;
-      const app = await lib.app.appDb();
-      const read = async (slug: string, columns: string, where = 'TRUE') => {
-        const response = await routes.run.POST(
-          request('POST', `/api/v1/queries/${slug}/run`, { cookie, body: { network: 'jura' } }),
-          context({ slug }),
-        );
-        const answer = await body<{ runs: Array<{ status: string }> }>(response);
-        assert.equal(answer.runs[0].status, 'succeeded', JSON.stringify(answer));
-        const table = (
-          await app.query<{ table_name: string }>(
-            `SELECT r.table_name FROM query_results r
-               JOIN query_versions v ON v.id = r.query_version_id
-               JOIN queries q ON q.id = v.query_id
-              WHERE q.slug = $1 AND r.network = 'jura'`,
-            [slug],
-          )
-        ).rows[0].table_name;
-        const { rows } = await app.query<Record<string, string | number | null>>(
-          `SELECT ${columns} FROM results.${table} WHERE ${where} ORDER BY 1, 2`,
-        );
-        return rows;
-      };
-      // The router deposit's sender (0xdd) is the Safe of one VPN client; a
-      // second one (0xee, in transaction 0xa8) is a Safe two clients share.
-      const [vpnClient, sharing, sharingToo] = (await read('client-deployments', 'client, time')).map((entry) => String(entry.client));
-      const clientWord = (address: string) => `'\\x${'0'.repeat(24)}${address.slice(2)}'::bytea`;
-      const registered = (block: number, safe: number, node: string) =>
-        row(block, 1, tx(block), addr(0x195a), `${topic('RegisteredNodeSafe(address,address)')} || ${word(safe)} || ${clientWord(node)}`, `'\\x'::bytea`);
-      const seed = new URL(adminUrl as string);
-      seed.pathname = new URL(writableUrl).pathname;
-      const client = new Client({ connectionString: seed.toString() });
-      await client.connect();
-      try {
-        await client.query(
-          expandEventTopics(`INSERT INTO log (block_number, tx_index, log_index, transaction_hash, address, topics, data) VALUES
-            ${[
-              row(42000100, 1, tx(0xa1), addr(0x699791), `${topic('Deposit(address,address,uint256)')} || ${word(0xd4fd)} || ${word(0x3f2b)}`, words(10n * ether)),
-              row(42000100, 2, tx(0xa1), addr(0x863a65), `${topic('RouterShield(address,address,uint256,uint256)')} || ${word(0xdd)} || ${word(0x3f2b)} || ${word(1)}`, words(10n * ether)),
-              row(42000110, 1, tx(0xa2), addr(0x699791), `${topic('Deposit(address,address,uint256)')} || ${wxhopr} || ${word(0x3f2b)}`, words(3n * ether)),
-              row(42000100, 3, tx(0xa1), addr(0x3f2b), topic('PendingNotes(uint256[],uint256[][2],uint16[],uint256[],uint256[],bool[])'), pending),
-              row(42000120, 1, tx(0xa3), addr(0x3f2b), `${topic('CommittedNotes(uint256,uint256[])')} || ${word(1)}`, words(32, 3, 5, 9, 0)),
-              row(42000130, 1, tx(0xa4), addr(0x3f2b), `${topic('CommittedNullifiers(uint256,uint256[])')} || ${word(1)}`, words(32, 2, 11, 0)),
-              row(42000090, 1, tx(0xa5), addr(0x699791), topic('TokenRegistration(address,uint256)'), `${wxhopr} || ${word(1)}`),
-              row(42000091, 1, tx(0xa6), addr(0x699791), topic('FeeChange((uint96,uint96))'), words(5, 10)),
-              // A transfer creates private notes and spends one; 0xa1 is a deposit
-              // and 0xa4, which only spends, a withdrawal.
-              row(42000135, 1, tx(0xa9), addr(0x3f2b), topic('PendingNotes(uint256[],uint256[][2],uint16[],uint256[],uint256[],bool[])'), transferred),
-              row(42000135, 2, tx(0xa9), addr(0x3f2b), `${topic('CommittedNullifiers(uint256,uint256[])')} || ${word(2)}`, words(32, 2, 12, 0)),
-              registered(42000080, 0xdd, vpnClient),
-              registered(42000081, 0xee, sharing),
-              registered(42000082, 0xee, sharingToo),
-              row(42000140, 1, tx(0xa8), addr(0x699791), `${topic('Deposit(address,address,uint256)')} || ${wxhopr} || ${word(0x3f2b)}`, words(4n * ether)),
-              row(42000140, 2, tx(0xa8), addr(0x863a65), `${topic('RouterShield(address,address,uint256,uint256)')} || ${word(0xee)} || ${word(0x3f2b)} || ${word(1)}`, words(4n * ether)),
-            ].join(',\n')}`),
-        );
-        // Those three transactions happened on one day.
-        await client.query(
-          `INSERT INTO block (number, hash, timestamp)
-           SELECT n, decode(repeat('00', 32), 'hex'), TIMESTAMPTZ '2026-01-01 12:00Z'
-           FROM unnest(ARRAY[42000100, 42000130, 42000135]) AS n
-           ON CONFLICT (number) DO UPDATE SET timestamp = EXCLUDED.timestamp`,
-        );
-      } finally {
-        await client.end();
-      }
-
-      // The router deposit names its sender; the direct one cannot.
-      // A Safe with one client leads to it; a shared one to none, since the
-      // chain does not say which of its clients paid, and says how many share it.
-      const deposits = await read('curvy-pool-flows', 'path, label, token, amount::float8 AS amount, signed::float8 AS signed, node', `kind = 'deposit'`);
-      assert.deepEqual(
-        deposits.map((entry) => [entry.path, entry.label, entry.token, entry.amount, entry.signed, entry.node]),
-        [
-          ['direct', 'direct deposit', 'wxHOPR', 3, 3, null],
-          ['router', '0x0000…00dd', '0x000000000000000000000000000000000000d4fd', 10, 10, vpnClient],
-          ['router', '0x0000…00ee (2 clients)', 'wxHOPR', 4, 4, null],
-        ],
-      );
-      // On the client dashboards the shared Safe's deposit counts for each of
-      // its clients, saying how many there are.
-      const paid = await read('curvy-client-deposits', 'client, account, amount::float8 AS amount, shared_by');
-      assert.deepEqual(
-        paid.map((entry) => [entry.client, entry.account, entry.amount, entry.shared_by]),
-        [
-          [vpnClient, `0x${'0'.repeat(38)}dd`, 10, 1],
-          [sharing, `0x${'0'.repeat(38)}ee`, 4, 2],
-          [sharingToo, `0x${'0'.repeat(38)}ee`, 4, 2],
-        ].sort((a, b) => String(a[0]).localeCompare(String(b[0])) || String(a[1]).localeCompare(String(b[1]))),
-      );
-      // A withdrawal counts against what the pool holds.
-      const withdrawals = await read('curvy-pool-flows', 'kind, amount::float8 AS amount, signed::float8 AS signed', `kind = 'withdrawal'`);
-      assert.ok(withdrawals.length > 0);
-      assert.ok(withdrawals.every((entry) => Number(entry.signed) === -Number(entry.amount)));
-
-      // Padding slots are not notes; the plaintext flag follows its note.
-      const notes = await read('curvy-pool-notes', 'kind, plaintext::int AS plaintext, notes::int AS notes');
-      assert.deepEqual(
-        notes.map((entry) => [entry.kind, entry.notes, entry.plaintext]),
-        [
-          ['committed', 2, null],
-          ['created', 1, 0],
-          ['created', 1, 1],
-          ['spent', 1, null],
-          ['spent', 1, null],
-        ],
-      );
-
-      // The pool's tile counts transactions, telling them apart by those notes.
-      const tile = (example.charts as Array<{ key: string; type: string; config: Json }>).find(
-        (chart) => chart.key === 'curvy-pool/notes',
-      );
-      assert.ok(tile);
-      const drawn = await body<{ columns: Array<{ name: string }>; rows: unknown[][] }>(
-        await post(routes.chart, '/api/v1/visualizations/preview', {
-          query: 'curvy-pool-notes',
-          type: tile.type,
-          config: tile.config,
-          network: 'jura',
-          vars: { range: 'all' },
-        }),
-      );
-      assert.deepEqual(drawn.columns.map((column) => column.name), ['period', 'deposits', 'transfers', 'withdrawals']);
-      assert.deepEqual(drawn.rows.map((entry) => entry.slice(1).map(Number)), [[1, 1, 1]]);
-
-      // What the pool holds is totalled over every flow, then cut to the window.
-      const flows = (example.charts as Array<{ key: string; type: string; config: Json }>).find(
-        (chart) => chart.key === 'curvy-pool/daily',
-      );
-      assert.ok(flows);
-      const over = async (range: string) => {
-        const response = await post(routes.chart, '/api/v1/visualizations/preview', {
-          query: 'curvy-pool-flows',
-          type: flows.type,
-          config: flows.config,
-          network: 'jura',
-          vars: { range },
-        });
-        assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
-        const result = await body<{ columns: Array<{ name: string }>; rows: unknown[][] }>(response);
-        assert.deepEqual(
-          result.columns.map((column) => column.name),
-          ['period', 'deposited', 'withdrawn', 'held'],
-        );
-        return result.rows;
-      };
-      const all = await over('all');
-      const total = Number(all[all.length - 1][3]);
-      assert.notEqual(total, 0);
-      const sum = (rows: unknown[][]) =>
-        rows.reduce((acc, row) => acc + Number(row[1] ?? 0) + Number(row[2] ?? 0), 0);
-      assert.ok(Math.abs(sum(all) - total) < 1e-9);
-      // No flow in the last day: every hour shows what the pool holds, not zero.
-      const quiet = await over('1d');
-      assert.ok(quiet.length >= 24);
-      assert.deepEqual([...new Set(quiet.map((row) => Number(row[3])))], [total]);
-      assert.equal(sum(quiet), 0);
-      // Before the first flow there is nothing to draw.
-      assert.deepEqual(await over('2015-01-01..2015-01-02'), []);
-
-      const changes = await read('curvy-pool-changes', 'change, detail');
-      assert.deepEqual(
-        changes.map((entry) => [entry.change, entry.detail]),
-        [
-          ['fees', 'deposit 5, withdrawal 10'],
-          ['token registered', '0xd4fdec44db9d44b8f2b6d529620f9c0c7066a2c1 as token 1'],
-        ],
+      const day = await draw('over-time', '2026-03-04..2026-03-04');
+      assert.deepEqual(day.columns[0], { name: 'period', type: 'timestamptz' });
+      const days = await draw('over-time', '2026-03-03..2026-03-06');
+      assert.deepEqual(days.columns[0], { name: 'period', type: 'date' });
+      assert.equal(days.rows.length, 4);
+      // The hours of a day add up to its bar.
+      assert.ok(day.rows.length > 1);
+      for (const [period] of day.rows)
+        assert.match(new Date(String(period)).toISOString(), /^2026-03-04T\d\d:00:00\.000Z$/);
+      const total = (rows: unknown[][]) => rows.reduce((sum, row) => sum + Number(row[1]), 0);
+      assert.equal(
+        total(day.rows),
+        total(days.rows.filter((row) => String(row[0]).startsWith('2026-03-04'))),
       );
     });
 
     it('exports a dashboard with what it links to, fragments first', async () => {
       const response = await routes.exported.GET(
-        request('GET', '/api/v1/dashboards/gnosis-vpn/bundle', { cookie }),
-        context({ slug: 'gnosis-vpn' }),
+        request('GET', '/api/v1/dashboards/shop/bundle', { cookie }),
+        context({ slug: 'shop' }),
       );
       assert.equal(response.status, 200);
       assert.match(
         response.headers.get('content-disposition') ?? '',
-        /gnosis-vpn\.cairn\.json/,
+        /shop\.cairn\.json/,
       );
       const exported = await body<{
         queries: Array<{ slug: string; kind: string; sql: string }>;
@@ -981,7 +476,7 @@ describe(
       }>(response);
       assert.deepEqual(
         exported.dashboards.map((dashboard) => dashboard.slug),
-        ['gnosis-vpn', 'curvy-exits', 'gnosis-vpn-client', 'gnosis-vpn-relay', 'curvy-pool'],
+        ['shop', 'shop-customer', 'shop-stock'],
       );
       assert.equal(exported.charts.length, (example.charts as unknown[]).length);
       // Headings and notes survive the export, dashboard by dashboard.
@@ -1019,8 +514,8 @@ describe(
       assert.ok(plan.items.every((item) => item.action === 'unchanged'));
 
       const reader = await routes.exported.GET(
-        request('GET', '/api/v1/dashboards/gnosis-vpn/bundle'),
-        context({ slug: 'gnosis-vpn' }),
+        request('GET', '/api/v1/dashboards/shop/bundle'),
+        context({ slug: 'shop' }),
       );
       assert.equal(reader.status, 401);
     });
@@ -1185,8 +680,8 @@ describe(
         (
           await body<{ queries: Array<{ slug: string }> }>(
             await routes.exported.GET(
-              request('GET', '/api/v1/dashboards/gnosis-vpn/bundle', { cookie }),
-              context({ slug: 'gnosis-vpn' }),
+              request('GET', '/api/v1/dashboards/shop/bundle', { cookie }),
+              context({ slug: 'shop' }),
             ),
           )
         ).queries.map((query) => query.slug);
@@ -1338,14 +833,14 @@ describe(
         dashboards: Array<{ widgets: Array<{ chart?: string }> }>;
       };
       newer.queries = newer.queries.filter(
-        (query) => query.slug !== 'recent-redemptions',
+        (query) => query.slug !== 'latest-sales',
       );
       newer.charts = newer.charts.filter(
-        (chart) => chart.key !== 'gnosis-vpn/feed',
+        (chart) => chart.key !== 'latest',
       );
       for (const dashboard of newer.dashboards)
         dashboard.widgets = dashboard.widgets.filter(
-          (widget) => widget.chart !== 'gnosis-vpn/feed',
+          (widget) => widget.chart !== 'latest',
         );
       const { plan } = await body<{ plan: Plan }>(
         await post(routes.preview, '/api/v1/bundles/preview', {
@@ -1357,7 +852,7 @@ describe(
           .filter((item) => item.action === 'archive')
           .map((item) => `${item.kind} ${item.name}`)
           .sort(),
-        ['chart gnosis-vpn/feed', 'query recent-redemptions'],
+        ['chart shop/latest', 'query latest-sales'],
       );
       const archivedCount = async () =>
         Number(
@@ -1365,7 +860,7 @@ describe(
             await (
               await lib.app.appDb()
             ).query(
-              `SELECT count(*) AS n FROM queries WHERE slug = 'recent-redemptions' AND archived_at IS NOT NULL`,
+              `SELECT count(*) AS n FROM queries WHERE slug = 'latest-sales' AND archived_at IS NOT NULL`,
             )
           ).rows[0].n,
         );
@@ -1383,7 +878,7 @@ describe(
       const { rows } = await (
         await lib.app.appDb()
       ).query<{ archived: boolean }>(
-        `SELECT archived_at IS NOT NULL AS archived FROM queries WHERE slug = 'recent-redemptions'`,
+        `SELECT archived_at IS NOT NULL AS archived FROM queries WHERE slug = 'latest-sales'`,
       );
       assert.equal(rows[0].archived, true);
     });
@@ -1391,30 +886,30 @@ describe(
     it('removes a bundle, keeping what something else still uses', async () => {
       // A query of one's own that inlines one of the bundle's fragments.
       const mine = await post(routes.queries, '/api/v1/queries', {
-        slug: 'counts-keys',
-        title: 'Counts keys',
-        sql: 'SELECT COUNT(*) AS n FROM {{> key-bindings}} AS k',
+        slug: 'counts-items',
+        title: 'Counts items',
+        sql: 'SELECT COUNT(*) AS n FROM {{> items}} AS i',
       });
       assert.equal(mine.status, 201);
-      const where = context({ name: 'gnosis-vpn' });
+      const where = context({ name: 'shop' });
       const { plan } = await body<{ plan: Retirement }>(
         await routes.bundle.GET(
-          request('GET', '/api/v1/bundles/gnosis-vpn', { cookie }),
+          request('GET', '/api/v1/bundles/shop', { cookie }),
           where,
         ),
       );
       assert.deepEqual(
         plan.keep.map((item) => [item.name, item.reason]),
-        [['key-bindings', 'read by the query counts-keys']],
+        [['items', 'read by the query counts-items']],
       );
       assert.ok(
         plan.archive.some(
-          (item) => item.kind === 'dashboard' && item.name === 'gnosis-vpn',
+          (item) => item.kind === 'dashboard' && item.name === 'shop',
         ),
       );
       const remove = () =>
         routes.bundle.DELETE(
-          request('DELETE', '/api/v1/bundles/gnosis-vpn', { cookie }),
+          request('DELETE', '/api/v1/bundles/shop', { cookie }),
           where,
         );
       // A failure after the archiving, inside its transaction, undoes it.
@@ -1423,7 +918,7 @@ describe(
         const still = await (
           await lib.app.appDb()
         ).query(
-          `SELECT 1 FROM dashboards WHERE bundle = 'gnosis-vpn' AND archived_at IS NULL`,
+          `SELECT 1 FROM dashboards WHERE bundle = 'shop' AND archived_at IS NULL`,
         );
         assert.ok(still.rowCount);
       });
@@ -1432,7 +927,7 @@ describe(
       const logged = await (
         await lib.app.appDb()
       ).query(
-        `SELECT detail FROM audit_log WHERE action = 'bundle.remove' AND target = 'gnosis-vpn'`,
+        `SELECT detail FROM audit_log WHERE action = 'bundle.remove' AND target = 'shop'`,
       );
       assert.equal(logged.rowCount, 1);
       assert.equal(logged.rows[0].detail.kept, 1);
@@ -1449,7 +944,7 @@ describe(
           undefined,
         ),
       );
-      const left = listed.bundles.find((entry) => entry.name === 'gnosis-vpn');
+      const left = listed.bundles.find((entry) => entry.name === 'shop');
       assert.deepEqual(
         left && [left.dashboards.length, left.charts, left.queries],
         [0, 0, 1],
