@@ -3406,6 +3406,7 @@ button.chip {
   padding: 18px 20px;
   border: 1px dashed var(--line-strong);
   border-radius: var(--tile-radius);
+  background: var(--surface);
   color: var(--muted);
   font-size: 13px;
 }
