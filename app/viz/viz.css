@@ -344,6 +344,11 @@
   padding-left: 60px;
 }
 
+/* Several parts need more length to tell apart. */
+.viz-table td.bar-column:has(.viz-split) {
+  padding-left: 112px;
+}
+
 .viz-cell-bar {
   position: absolute;
   top: 25%;
@@ -371,7 +376,7 @@
   position: absolute;
   top: 50%;
   left: 10px;
-  width: 44px;
+  width: 96px;
   height: 24px;
   padding: 0;
   border: 0;
@@ -386,7 +391,7 @@
   bottom: 6px;
   left: 0;
   display: flex;
-  width: max(2px, calc(44px * var(--bar)));
+  width: max(2px, calc(96px * var(--bar)));
 }
 
 .viz-split i {
