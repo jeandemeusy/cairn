@@ -142,7 +142,7 @@ export function RunTimes() {
       {error && <p className="studio-error">{error}</p>}
       {!queries && !error && <p className="studio-muted">Loading…</p>}
       {total > 0 && (
-        <p>
+        <p className="studio-muted run-times-total">
           <strong>{tookInAll(total)} of database time</strong> in the{' '}
           {WINDOW_LABEL[window].toLowerCase()},{' '}
           {Math.round((scheduled / total) * 100)}% of it for schedules.
