@@ -140,6 +140,25 @@ describe('chart options', () => {
     );
   });
 
+  it('keeps the sign colour and bar of a table column, only when on', () => {
+    const { options } = parseConfig({
+      options: {
+        tableColumns: {
+          gain: { signColor: true, bar: true },
+          loss: { signColor: false, bar: false },
+        },
+      },
+    });
+    assert.deepEqual(options.tableColumns, {
+      gain: { signColor: true, bar: true },
+    });
+    // Bundles store the parsed config and parse it again on import.
+    assert.deepEqual(
+      parseConfig(JSON.parse(JSON.stringify({ options }))).options,
+      options,
+    );
+  });
+
   it('rejects malformed table link configuration', () => {
     assert.throws(() => parseConfig({ options: { tableColumns: { id: { link: 42 } } } }), /link/);
   });

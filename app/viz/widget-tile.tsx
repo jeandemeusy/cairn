@@ -139,6 +139,7 @@ function Chart({
   spec,
   columns,
   rows,
+  allRows,
   height = 260,
   title,
   rangeEnd,
@@ -148,6 +149,7 @@ function Chart({
   spec: ChartSpec;
   columns: Column[];
   rows: unknown[][];
+  allRows?: unknown[][];
   height?: number;
   title?: string;
   rangeEnd?: string;
@@ -161,6 +163,7 @@ function Chart({
       options={spec.options}
       columns={columns}
       rows={rows}
+      allRows={allRows}
       height={height}
       title={title}
       rangeEnd={rangeEnd}
@@ -389,6 +392,7 @@ export function WidgetTile({
         spec={spec}
         columns={columns}
         rows={shownRows}
+        allRows={rows}
         height={height}
         title={title}
         rangeEnd={rangeEndDay(
