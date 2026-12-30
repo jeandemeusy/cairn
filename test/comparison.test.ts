@@ -5,7 +5,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { after, before, describe, it, mock } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 
 import { comparisonLine } from '../app/viz/kinds/comparison';
 import {
@@ -227,7 +227,6 @@ describe(
     ) => Promise<Data>;
 
     before(async () => {
-      mock.module('server-only', { exports: {} });
       const databases = await createTestDatabases();
       process.env.APP_DATABASE_URL = databases.appUrl;
       process.env.APP_CHARTS_DATABASE_URL = databases.chartsUrl;
