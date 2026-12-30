@@ -110,13 +110,20 @@ result tables they read, so a refresh shows straight away.
 
 Chart types: number, line, area, bar (stacked or not, split by a column),
 share, pie (or a donut with the total in its middle; past ten slices the rest
-fold into one), heatmap (hour × weekday fills every slot), cohort grid, and table. They
+fold into one), heatmap (hour × weekday fills every slot), cohort grid, Sankey, and table. They
 draw with the dashboard's own tiles and palettes, in both visual styles. A
 tile names the chart and, muted beside it, the query it comes from; a number
 sizes itself to the tile; and its footer says how fresh the stored result is
 (green, amber when its query changed since, red when the last run failed),
 with a **⋯** menu to open the query, download (the image, or the data), or
 enlarge it.
+
+A **Sankey** shows how much goes from each name to each other name: a *from*, a
+*to* and a value column. A name that both receives and sends stands in the middle,
+so `client → relay` and `relay → exit` read as one path. When names send to each
+other (channels open both ways, say), senders are on the left and receivers on the
+right. The smallest names of a full column are drawn together as *n others*, and
+values of zero or less are left out.
 
 Changing a variable switches its control at once and changes the address
 without reloading the page. Each chart that reads the variable says

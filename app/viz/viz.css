@@ -1207,3 +1207,23 @@
 [data-style='neubrutal'] .viz-table.has-horizontal-overflow td:first-child {
   background: var(--paper);
 }
+
+/* A Sankey is drawn to its tile's width: it never scrolls. */
+.viz-sankey {
+  position: relative;
+  overflow: hidden;
+}
+
+.viz-sankey svg {
+  display: block;
+}
+
+.viz-sankey-tip {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.viz-sankey-tip .viz-tip-label {
+  overflow-wrap: anywhere;
+}

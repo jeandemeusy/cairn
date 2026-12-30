@@ -9,6 +9,7 @@ import { Change } from './change';
 import { Figure } from './figure';
 import { comparisonLine } from './kinds/comparison';
 import { numberFigure } from './kinds/number';
+import { Sankey } from './kinds/sankey';
 import { Share } from './kinds/share';
 import { Missing, type Column, type VisualizationProps } from './kinds/shared';
 import { Table } from './kinds/table';
@@ -122,6 +123,8 @@ export function VisualizationBody(props: VisualizationProps) {
       return <Grid {...props} cohort={false} />;
     case 'cohort':
       return <Grid {...props} cohort />;
+    case 'sankey':
+      return <Sankey {...props} />;
     case 'table':
       return <Table {...props} />;
     default:

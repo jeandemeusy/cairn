@@ -376,7 +376,8 @@ export default function GuidePage() {
             </ul>
             <p>
               Chart types: number, line, area, bar, share (horizontal bars), pie
-              or donut, heatmap, cohort grid and table. A{' '}
+              or donut, heatmap, cohort grid, Sankey (what goes from where to
+              where) and table. A{' '}
               <em>Columns and a line</em> starting point draws a count as
               columns with a second measure as a line on its own axis; any
               series can be switched between columns, line and area the same
