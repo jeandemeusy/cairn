@@ -4,7 +4,7 @@
   "name": "hopr-nodes",
   "title": "HOPR nodes and channels",
   "description": "The HOPR network, one node or one payment channel on chain: openings, funding, redemptions, closings, churn and lifespans, read from the Channels contract’s events.",
-  "exportedAt": "2026-12-30T09:24:11.871Z",
+  "exportedAt": "2026-12-30T11:02:19.900Z",
   "lists": [],
   "queries": [
     {
@@ -192,7 +192,6 @@
         "steps": [],
         "options": {
           "format": "number",
-          "caption": "opened so far",
           "formats": {
             "ever": "number"
           }
@@ -200,8 +199,7 @@
         "encoding": {
           "y": [
             "channels"
-          ],
-          "note": "ever"
+          ]
         }
       }
     },
@@ -216,7 +214,6 @@
         "steps": [],
         "options": {
           "format": "number",
-          "caption": "ever had a channel",
           "formats": {
             "ever": "number"
           }
@@ -224,23 +221,22 @@
         "encoding": {
           "y": [
             "nodes"
-          ],
-          "note": "ever"
+          ]
         }
       }
     },
     {
       "key": "hopr-network/held",
       "query": "hopr-channels",
-      "title": "wxHOPR in channels",
+      "title": "Total channel balance",
       "description": "",
       "type": "number",
       "config": {
-        "sql": "SELECT COALESCE(SUM(balance), 0) AS held, AVG(balance) FILTER (WHERE status = 'open') AS average\nFROM {{result}}",
+        "sql": "SELECT COALESCE(SUM(balance), 0) AS held\nFROM {{result}}",
         "steps": [],
         "options": {
+          "unit": "wxHOPR",
           "format": "decimal",
-          "caption": "per open channel, on average",
           "formats": {
             "average": "decimal"
           }
@@ -248,8 +244,7 @@
         "encoding": {
           "y": [
             "held"
-          ],
-          "note": "average"
+          ]
         }
       }
     },
@@ -260,11 +255,10 @@
       "description": "",
       "type": "number",
       "config": {
-        "sql": "SELECT COUNT(*) AS closing, COALESCE(SUM(balance), 0) AS balance\nFROM {{result}}\nWHERE status = 'closing'",
+        "sql": "SELECT COUNT(*) AS closing\nFROM {{result}}\nWHERE status = 'closing'",
         "steps": [],
         "options": {
           "format": "number",
-          "caption": "wxHOPR left in them",
           "formats": {
             "balance": "decimal"
           }
@@ -272,8 +266,7 @@
         "encoding": {
           "y": [
             "closing"
-          ],
-          "note": "balance"
+          ]
         }
       }
     },
@@ -1249,13 +1242,14 @@
     {
       "key": "hopr-channel/standing",
       "query": "hopr-channels",
-      "title": "Open for, days",
+      "title": "Open for",
       "description": "",
       "type": "number",
       "config": {
         "sql": "SELECT\n  (EXTRACT(epoch FROM COALESCE(closed_at, now()) - opened_at) / 86400)::float8 AS days,\n  CASE WHEN closed_at IS NULL THEN 'still standing' ELSE 'until it closed' END AS state\nFROM {{result}}\nWHERE channel = lower(trim({{channel}}))",
         "steps": [],
         "options": {
+          "unit": "days",
           "format": "decimal"
         },
         "encoding": {
