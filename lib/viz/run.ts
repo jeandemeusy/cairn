@@ -35,6 +35,7 @@ import {
 import { segments } from '../query/scan';
 import type { QueryRecord } from '../query/store';
 import { chartCacheKey, isFresh } from './cache-ttl';
+import type { Comparison } from './comparison';
 import type { VisualizationConfig } from './config';
 import { PLACEHOLDER, rangePartSql, type RangePart } from './placeholders';
 import { MAX_ROWS, buildSql, type Column } from './transform';
@@ -65,6 +66,8 @@ export type VisualizationData = {
   networks: NetworkStatus[];
   /** Nothing stored yet on any requested network. */
   pending: boolean;
+  /** A number tile compared with its previous period: what it was then. */
+  comparison?: Comparison;
 };
 
 const cache = new Map<string, { at: number; data: VisualizationData }>();

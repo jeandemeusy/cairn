@@ -1,4 +1,5 @@
 import type { Column } from './columns';
+import type { Comparison } from '@/lib/viz/comparison';
 import type { Encoding, Options, VisualizationType } from '@/lib/viz/config';
 
 export { index, type Column } from './columns';
@@ -17,6 +18,8 @@ export type VisualizationProps = {
   /** The first and last hour (epoch milliseconds) of a window grouped by hour. */
   hoursFrom?: number;
   hoursTo?: number;
+  /** Number: what the server found for its previous period. */
+  comparison?: Comparison;
   /** The chart's title, for its description and its table's caption. */
   title?: string;
   /** Clicked row, for click-through; undefined when the chart is not linked. */

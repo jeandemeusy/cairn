@@ -57,6 +57,20 @@
   );
 }
 
+/* How a figure moved. The sign and the words carry it; the colour only adds
+   whether that is good news. */
+.figure-change {
+  font-variant-numeric: tabular-nums;
+}
+
+.figure-change.good {
+  color: var(--ok-ink);
+}
+
+.figure-change.bad {
+  color: var(--danger-ink);
+}
+
 .viz-number p {
   margin: 0;
   color: var(--muted);

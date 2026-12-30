@@ -64,6 +64,17 @@ export type Encoding = {
   note?: string;
 };
 
+/** What a number tile's figure is compared with (see comparison.ts). */
+export type Compare = {
+  /** The same chart over the window before, or a column of the same row. */
+  with: 'previous' | 'column';
+  column?: string;
+  /** What the column holds, after "vs": `yesterday`; "previous value" when unset. */
+  label?: string;
+  /** Which way is good news, for the colour; neither when unset. */
+  better?: 'up' | 'down';
+};
+
 export type Options = {
   format?: Format;
   /** Stacks bar and area series rather than drawing them side by side. */
@@ -72,6 +83,8 @@ export type Options = {
   caption?: string;
   /** Number tile: text after the figure, such as `wxHOPR`. */
   unit?: string;
+  /** Number: how the figure moved, written under it. */
+  compare?: Compare;
   /** Table: the columns to show, in order; all when empty. */
   columns?: string[];
   /** Table rows per page. */
@@ -378,6 +391,8 @@ export function parseConfig(input: unknown): VisualizationConfig {
     .slice(0, 24)
     .trim();
   if (unit) options.unit = unit;
+  if (optionsIn.compare !== undefined && optionsIn.compare !== null)
+    options.compare = parseCompare(optionsIn.compare);
   const columns = strings(optionsIn.columns, 'options.columns');
   if (columns?.length) options.columns = columns;
   if (optionsIn.pageSize !== undefined) {
@@ -485,6 +500,28 @@ export function parseConfig(input: unknown): VisualizationConfig {
     ...(sql ? { sql } : {}),
     ...(builder ? { builder } : {}),
   };
+}
+
+function parseCompare(input: unknown): Compare {
+  if (typeof input !== 'object' || input === null || Array.isArray(input))
+    throw badRequest('options.compare must be an object');
+  const raw = input as Record<string, unknown>;
+  if (raw.with !== 'previous' && raw.with !== 'column')
+    throw badRequest('options.compare.with must be previous or column');
+  const compare: Compare = { with: raw.with };
+  if (raw.with === 'column') {
+    const column = string(raw.column, 'options.compare.column');
+    if (!column) throw badRequest('options.compare.column is required');
+    compare.column = column;
+    const label = string(raw.label, 'options.compare.label')?.trim();
+    if (label) compare.label = label.slice(0, 40);
+  }
+  if (raw.better !== undefined && raw.better !== null && raw.better !== '') {
+    if (raw.better !== 'up' && raw.better !== 'down')
+      throw badRequest('options.compare.better must be up or down');
+    compare.better = raw.better;
+  }
+  return compare;
 }
 
 /**
