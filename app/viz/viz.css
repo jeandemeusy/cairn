@@ -223,36 +223,34 @@
   color: var(--danger-ink);
 }
 
-/* A bar behind the number. The cell is its own stacking context, so the bar
-   sits over the cell's background and under its text. A pinned first column is
-   sticky already, by a more specific rule. */
-.viz-table td.has-bar {
+/* A bar beside the number, in room of its own on the cell's left, so that
+   neither crosses the other. A pinned first column is sticky already, by a more
+   specific rule. */
+.viz-table td.bar-column {
   position: relative;
-  z-index: 0;
+  padding-left: 60px;
 }
 
 .viz-cell-bar {
   position: absolute;
-  z-index: -1;
-  top: 3px;
-  right: 4px;
-  bottom: 3px;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  top: 25%;
+  bottom: 25%;
+  left: 10px;
+  width: max(2px, calc(44px * var(--bar)));
+  background: color-mix(in srgb, var(--ink) 38%, transparent);
   pointer-events: none;
 }
 
 .viz-cell-bar.negative {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  background: color-mix(in srgb, var(--danger) 60%, transparent);
 }
 
-/* The card is tinted, so a positive bar is white with a hard edge. */
 [data-style='neubrutal'] .viz-cell-bar {
-  border: 1px solid var(--ink);
-  background: var(--surface);
+  background: var(--ink);
 }
 
 [data-style='neubrutal'] .viz-cell-bar.negative {
-  background: color-mix(in srgb, var(--danger) 16%, var(--surface));
+  background: var(--danger);
 }
 
 /* Fixed-width columns clip cleanly instead of spilling into the next cell. */

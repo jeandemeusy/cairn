@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
 
 import { tableLink } from '@/lib/viz/links';
@@ -246,7 +246,7 @@ export function Table({
                           time ? 'time' : '',
                         ].join(' ') +
                         (sign ? (sign > 0 ? ' positive' : ' negative') : '') +
-                        (fraction ? ' has-bar' : '')
+                        (scale === undefined ? '' : ' bar-column')
                       }
                       style={size}
                       title={text !== full || display?.width ? full : undefined}
@@ -259,7 +259,7 @@ export function Table({
                       {fraction > 0 && (
                         <span
                           className={`viz-cell-bar${signOf(value) === -1 ? ' negative' : ''}`}
-                          style={{ width: `calc((100% - 8px) * ${fraction})` }}
+                          style={{ '--bar': fraction } as CSSProperties}
                           aria-hidden="true"
                         />
                       )}
