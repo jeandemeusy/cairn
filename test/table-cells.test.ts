@@ -39,3 +39,10 @@ it('keeps very large values within the cell', () => {
     0.5,
   );
 });
+
+it('leaves an infinite value out of the scale of the others', () => {
+  const scale = barScale([['Infinity'], ['-Infinity'], ['10'], ['5']], 0);
+  assert.equal(scale, 10);
+  assert.equal(barFraction('5', scale), 0.5);
+  assert.equal(barFraction('Infinity', scale), 1);
+});

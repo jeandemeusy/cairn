@@ -25,10 +25,16 @@ export function signOf(value: unknown): 1 | -1 | 0 | null {
   return asText(value).trim().startsWith('-') ? -1 : 1;
 }
 
-/** The largest absolute value of a column over all the rows given. */
+/**
+ * The largest absolute value of a column over all the rows given. An infinite
+ * one is left out: it fills its own cell, and would flatten every other bar.
+ */
 export function barScale(rows: unknown[][], column: number): number {
   return rows.reduce<number>(
-    (largest, row) => Math.max(largest, magnitude(row[column]) ?? 0),
+    (largest, row) =>
+      /^[+-]?inf/i.test(asText(row[column]).trim())
+        ? largest
+        : Math.max(largest, magnitude(row[column]) ?? 0),
     0,
   );
 }

@@ -31,6 +31,7 @@ export function Table({
   options,
   columns,
   rows,
+  allRows,
   height,
   onSelect,
 }: VisualizationProps) {
@@ -71,14 +72,14 @@ export function Table({
     [rows, columns, sort],
   );
   const numeric = (at: number) => isNumericType(columns[at].type);
-  // Over every loaded row, so that paging and sorting keep the scale.
+  // Over every loaded row, so that paging, sorting and searching keep the scale.
   const scales = new Map(
     shown
       .filter((entry) => {
         const display = options.tableColumns?.[entry.name];
         return display?.bar && !display.text && numeric(entry.at);
       })
-      .map((entry) => [entry.at, barScale(rows, entry.at)]),
+      .map((entry) => [entry.at, barScale(allRows ?? rows, entry.at)]),
   );
   useEffect(() => {
     const node = tableRef.current;
