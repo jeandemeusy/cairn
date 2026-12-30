@@ -41,6 +41,11 @@ export type Kept = {
   /** Chart keys as stored (`seed_key`). */
   charts?: string[];
   dashboards?: string[];
+  /**
+   * Leaves the bundle's dashboards that the file lacks, and so what they show:
+   * a file can lack one because it was exported from another.
+   */
+  otherDashboards?: boolean;
 };
 
 type QueryRow = {
@@ -94,10 +99,11 @@ export async function planRetirement(
   const keepDashboards = new Set(kept.dashboards ?? []);
 
   // The candidates: the bundle's, less what its newer file still has.
+  const missing = dashboards.rows.filter(
+    (row) => row.bundle === bundle && !keepDashboards.has(row.slug),
+  );
   const goingDashboards = new Set(
-    dashboards.rows
-      .filter((row) => row.bundle === bundle && !keepDashboards.has(row.slug))
-      .map((row) => row.slug),
+    kept.otherDashboards ? [] : missing.map((row) => row.slug),
   );
   const goingCharts = new Set(
     charts.rows
@@ -179,9 +185,14 @@ export async function planRetirement(
         ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) ||
         a.title.localeCompare(b.title),
     );
-  for (const row of dashboards.rows) {
-    if (goingDashboards.has(row.slug))
-      archive.push({ kind: 'dashboard', name: row.slug, title: row.title });
+  for (const row of missing) {
+    const item: RetireItem = {
+      kind: 'dashboard',
+      name: row.slug,
+      title: row.title,
+    };
+    if (goingDashboards.has(row.slug)) archive.push(item);
+    else keep.push({ ...item, reason: 'not in this file' });
   }
   for (const row of charts.rows) {
     if (row.bundle !== bundle || keepCharts.has(row.key ?? row.id)) continue;

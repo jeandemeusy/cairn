@@ -47,9 +47,11 @@ import { storeImage } from '../viz/images';
  * updates what it created: a new query version when the SQL changed, the
  * chart configs, the layout. An item with the same slug that came from
  * elsewhere is a conflict: the import refuses until it is told to replace
- * those, and the plan says which they are. What an earlier file of the bundle
- * created and this one no longer has is archived (retire.ts), unless something
- * outside still uses it.
+ * those, and the plan says which they are. A query or chart an earlier file of
+ * the bundle created and this one no longer has is archived (retire.ts), unless
+ * something outside still uses it. A dashboard stays, with what it shows, until
+ * the import is told to archive those: a file may lack one only because it was
+ * exported from another.
  *
  * A bundle is someone else's SQL, so an import is reviewed before it runs:
  *  - the plan shows every query's SQL (as a diff against what it would
@@ -114,6 +116,12 @@ export type Plan = {
    * Counted in `conflicts`.
    */
   sourceChanged?: { before: string; after: string };
+  /**
+   * Set when this Cairn has dashboards of the bundle that the file lacks. They
+   * are kept, as `items` says; these are the `archive` and `keep` items to read
+   * instead when the import is told to archive them.
+   */
+  otherDashboards?: { count: number; items: PlanItem[] };
 };
 
 /** Where a request's bundle comes from: its URL, or `inline` when sent as is. */
@@ -188,6 +196,25 @@ function classify(
         }
       : {}),
   };
+}
+
+/** What is retired, and what is kept instead, as items of a plan. */
+function retirementItems({ archive, keep }: Retirement): PlanItem[] {
+  return [
+    ...archive.map(({ kind, name, title }): PlanItem => ({
+      kind,
+      name,
+      title,
+      action: 'archive',
+    })),
+    ...keep.map(({ kind, name, title, reason }): PlanItem => ({
+      kind,
+      name,
+      title,
+      action: 'keep',
+      ...(reason ? { reason } : {}),
+    })),
+  ];
 }
 
 /** What importing the bundle would do, item by item; changes nothing. */
@@ -327,22 +354,21 @@ export async function planInstall(
     });
   }
   // What an earlier file of this bundle created and this one dropped.
-  const dropped = await planRetirement(bundle.name, keptBy(bundle));
-  for (const item of dropped.archive)
-    items.push({
-      kind: item.kind,
-      name: item.name,
-      title: item.title,
-      action: 'archive',
-    });
-  for (const item of dropped.keep)
-    items.push({
-      kind: item.kind,
-      name: item.name,
-      title: item.title,
-      action: 'keep',
-      ...(item.reason ? { reason: item.reason } : {}),
-    });
+  const kept = keptBy(bundle);
+  items.push(
+    ...retirementItems(
+      await planRetirement(bundle.name, { ...kept, otherDashboards: true }),
+    ),
+  );
+  const count = items.filter(
+    (item) => item.kind === 'dashboard' && item.action === 'keep',
+  ).length;
+  const otherDashboards = count
+    ? {
+        count,
+        items: retirementItems(await planRetirement(bundle.name, kept)),
+      }
+    : undefined;
   return {
     name: bundle.name,
     title: bundle.title,
@@ -354,6 +380,7 @@ export async function planInstall(
       ).length + (sourceChanged ? 1 : 0),
     digest: bundleDigest(bundle),
     ...(sourceChanged ? { sourceChanged } : {}),
+    ...(otherDashboards ? { otherDashboards } : {}),
   };
 }
 
@@ -374,6 +401,8 @@ export type InstallOptions = {
    * only those the plan flags as local edits.
    */
   keep?: string[];
+  /** Archive the bundle's dashboards here that the file does not have. */
+  archiveDashboards?: boolean;
 };
 
 /**
@@ -678,10 +707,18 @@ async function install(
   }
 
   await db.query(
-    `INSERT INTO bundle_sources (name, source, digest) VALUES ($1, $2, $3)
+    `INSERT INTO bundle_sources (name, source, digest, title, description)
+     VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (name) DO UPDATE
-       SET source = $2, digest = $3, updated_at = now()`,
-    [bundle.name, options.source ?? INLINE_SOURCE, plan.digest],
+       SET source = $2, digest = $3, title = $4, description = $5,
+           updated_at = now()`,
+    [
+      bundle.name,
+      options.source ?? INLINE_SOURCE,
+      plan.digest,
+      bundle.title,
+      bundle.description,
+    ],
   );
 
   // The last transaction of the import: what it retires and its audit entry
@@ -689,7 +726,7 @@ async function install(
   // who did it and how much, never the SQL.
   const retired = await retire(
     bundle.name,
-    keptBy(bundle),
+    { ...keptBy(bundle), otherDashboards: !options.archiveDashboards },
     async (client, done) => {
       await recordAudit(client, actorFor(principal), 'bundle.install', bundle.name, {
         created: report.created.length,

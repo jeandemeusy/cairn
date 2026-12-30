@@ -34,20 +34,63 @@ function linkedDashboards(widget: Dashboard['widgets'][number]): string[] {
 }
 
 /**
+ * The installed bundle a dashboard came from, and that bundle's dashboards. Its
+ * name is what an import recognises it by. The title and description are null
+ * for one installed before they were recorded.
+ */
+async function bundleOf(slug: string): Promise<
+  | {
+      name: string;
+      title: string | null;
+      description: string | null;
+      dashboards: string[];
+    }
+  | undefined
+> {
+  const { rows } = await (
+    await appDb()
+  ).query<{
+    name: string;
+    title: string | null;
+    description: string | null;
+    dashboards: string[];
+  }>(
+    `SELECT s.name, s.title, s.description,
+            array_agg(d.slug ORDER BY d.slug) AS dashboards
+     FROM bundle_sources s
+     JOIN dashboards d ON d.bundle = s.name AND d.archived_at IS NULL
+     WHERE s.name = (SELECT bundle FROM dashboards WHERE slug = $1)
+     GROUP BY s.name`,
+    [slug],
+  );
+  return rows[0];
+}
+
+/**
  * A dashboard as a bundle: the dashboard, every dashboard its charts link to,
  * by a row link or a table column link (a drill-down is useless without its
- * target), the charts on them, the queries behind the charts and, recursively,
+ * target), the others of the bundle it was imported from, whose name the export
+ * keeps, the charts on them, the queries behind the charts and, recursively,
  * the fragments those queries inline — fragments first, so an import can create them in order.
  */
 export async function exportDashboard(slug: string): Promise<Bundle> {
   const main = await getDashboard(slug);
   if (!main || main.archivedAt) throw notFound(`No dashboard "${slug}"`);
 
-  // The dashboard and those its widgets link to, transitively.
+  // The dashboard and those its widgets link to, transitively, then the rest
+  // of its bundle and what those link to.
+  const from = await bundleOf(slug);
+  const rest = [...(from?.dashboards ?? [])];
   const dashboards: Dashboard[] = [];
   const pending = [main];
   const seen = new Set<string>();
-  while (pending.length) {
+  while (pending.length || rest.length) {
+    if (!pending.length) {
+      const next = rest.shift()!;
+      const other = seen.has(next) ? null : await getDashboard(next);
+      if (other) pending.push(other);
+      continue;
+    }
     const dashboard = pending.shift()!;
     if (seen.has(dashboard.slug)) continue;
     seen.add(dashboard.slug);
@@ -203,9 +246,9 @@ export async function exportDashboard(slug: string): Promise<Bundle> {
   return {
     format: BUNDLE_FORMAT,
     version: BUNDLE_VERSION,
-    name: main.slug,
-    title: main.title,
-    description: main.description,
+    name: from?.name ?? main.slug,
+    title: from?.title ?? main.title,
+    description: from?.description ?? main.description,
     exportedAt: new Date().toISOString(),
     lists: listRows,
     queries: order.map((name) => queries.get(name)!),

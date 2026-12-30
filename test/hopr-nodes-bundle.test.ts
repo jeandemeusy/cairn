@@ -443,7 +443,7 @@ describe('hopr nodes bundle', () => {
           );
         // X 2.5, Y 8.5, W 1 and D's busy one 800 are open; D's other and E's are closing.
         assert.deepEqual(await one('channels-open'), { channels: 4, ever: 7 });
-        assert.deepEqual(await one('closing'), { closing: 2, balance: 2 });
+        assert.deepEqual(await one('closing'), { closing: 2 });
         assert.deepEqual(await one('nodes-connected'), { nodes: 5, ever: 5 });
         assert.equal((await one('held')).held, 814);
         for (const range of ['7d', '30d', 'all'])
