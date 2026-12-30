@@ -63,9 +63,14 @@ export function MoreMenu({
           <span>Guide</span>
         </Link>
         <div className="more-appearance">
-          <span aria-hidden="true">Appearance</span>
-          <StyleSwitch />
-          <ThemeSwitch />
+          <div>
+            <span aria-hidden="true">Style</span>
+            <StyleSwitch />
+          </div>
+          <div>
+            <span aria-hidden="true">Theme</span>
+            <ThemeSwitch />
+          </div>
         </div>
         {onSignOut && (
           <button type="button" className="nav-link" onClick={onSignOut}>
