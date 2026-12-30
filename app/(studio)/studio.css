@@ -492,6 +492,32 @@
   padding-left: 0;
 }
 
+/* Folded: the logo gives its place to the way to unfold while the pointer is on
+   the bar, or the keyboard on the button. Without a pointer that hovers, both
+   show, one under the other. */
+@media (width > 900px) and (hover: hover) {
+  .sidebar.folded .sidebar-head {
+    position: relative;
+  }
+
+  .sidebar.folded .sidebar-fold {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    opacity: 0;
+  }
+
+  .sidebar.folded:hover .sidebar-fold,
+  .sidebar.folded .sidebar-fold:focus-visible {
+    opacity: 1;
+  }
+
+  .sidebar.folded:hover .sidebar-brand,
+  .sidebar.folded .sidebar-head:has(.sidebar-fold:focus-visible) .sidebar-brand {
+    opacity: 0;
+  }
+}
+
 /* Folded: the count sits on its icon's corner, cut out from what is behind it.
    A drawer keeps its labels, folded or not. */
 @media (width > 900px) {
