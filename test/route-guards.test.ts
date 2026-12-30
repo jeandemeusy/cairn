@@ -47,13 +47,14 @@ const PUBLIC = new Set([
 
 /**
  * Reads that answer by audience: an anonymous caller gets what is public and
- * a not-found for the rest.
+ * a not-found for the rest. Counting a dashboard's opening goes by the same rule.
  */
 const BY_AUDIENCE = new Set([
   'GET v1/dashboard-folders',
   'GET v1/dashboards',
   'GET v1/dashboards/[slug]',
   'GET v1/dashboards/[slug]/data',
+  'POST v1/dashboards/[slug]/opens',
   'GET v1/dashboards/[slug]/options',
   'GET v1/dashboards/[slug]/provenance',
   'GET v1/dashboards/[slug]/status',
