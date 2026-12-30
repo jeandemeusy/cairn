@@ -3,7 +3,7 @@
  * Drawn without a tile so it sits on any of the styles; the favicon
  * (`public/favicon.svg`) puts the same disc on a dark tile.
  */
-export function Logo({ size = 28 }: { size?: number }) {
+export function Logo({ size = 20 }: { size?: number }) {
   return (
     <svg
       width={size}
