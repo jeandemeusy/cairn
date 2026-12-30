@@ -4,7 +4,7 @@
   "name": "gnosis-vpn",
   "title": "Gnosis VPN",
   "description": "Who uses Gnosis VPN, how much traffic it carries and where, read from the HOPR network’s on-chain ticket redemptions.",
-  "exportedAt": "2026-12-30T09:24:18.409Z",
+  "exportedAt": "2026-12-30T10:47:14.981Z",
   "lists": [],
   "queries": [
     {
@@ -615,6 +615,10 @@
         },
         "options": {
           "format": "gigabytes",
+          "compare": {
+            "with": "previous",
+            "better": "up"
+          },
           "formats": {
             "gigabytes": "gigabytes"
           }
@@ -662,7 +666,12 @@
             }
           ]
         },
-        "options": {},
+        "options": {
+          "compare": {
+            "with": "previous",
+            "better": "up"
+          }
+        },
         "encoding": {
           "y": [
             "clients"
@@ -1231,6 +1240,9 @@
             "withdrawn": "decimal"
           },
           "tableColumns": {
+            "roi": {
+              "signColor": true
+            },
             "exit": {
               "link": "/dashboards/curvy-exits?exit={{node}}",
               "text": true,
