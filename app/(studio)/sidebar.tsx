@@ -4,14 +4,12 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
-  BookOpen,
   Database,
   Folder,
   House,
   KeyRound,
   LayoutDashboard,
   LogIn,
-  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -23,7 +21,6 @@ import {
 
 import { Logo } from '../logo';
 import { api } from './api';
-import { Appearance } from './appearance';
 import { updatesText, useBundleUpdateCount } from './bundle-updates';
 import { useFailingBadge } from './failing';
 import { SearchButton } from './search';
@@ -31,13 +28,14 @@ import { setFolded, useFolded, useNav } from './nav';
 import { initialsOf } from './initials';
 import { useSession } from './session';
 import { settingsPagesFor } from './settings/settings-pages';
+import { MoreMenu } from './more-menu';
 import { VersionLine } from './version-line';
 import type { AppVersion } from '@/lib/version';
 
 /**
  * The studio's navigation: home, every dashboard (with the sections of the
  * one on screen), queries, the ways in for other tools and what is managed; at
- * the foot, the guide, the appearance and who is signed in. Folds to icons on wide screens; a drawer on narrow ones.
+ * the foot, who is signed in and a menu for the rest. Folds to icons on wide screens; a drawer on narrow ones.
  */
 
 type DashboardLink = {
@@ -409,50 +407,41 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
         </nav>
 
         <div className="sidebar-foot">
-          <nav aria-label="Help">
-            <NavLink
-              href="/guide"
-              icon={BookOpen}
-              label="Guide"
-              active={within('/guide')}
-              onNavigate={close}
-            />
-          </nav>
-          <Appearance />
-          {member === undefined ? null : member ? (
-            <>
-              <div
-                className="sidebar-who"
-                title={`Signed in as ${member.email ?? member.username} (${member.role})`}
-              >
-                <span className="sidebar-who-avatar" aria-hidden="true">
-                  {initialsOf(member.email ?? member.username)}
-                </span>
-                <span className="sidebar-who-text">
-                  <strong>{member.email ?? 'Super admin'}</strong>
-                  <small>{member.role}</small>
-                </span>
-              </div>
-              <button
-                type="button"
-                className="nav-link"
-                title="Sign out"
-                onClick={() => void signOut().then(() => router.refresh())}
-              >
-                <LogOut size={16} aria-hidden="true" />
-                <span>Sign out</span>
-              </button>
-            </>
-          ) : (
-            <Link
-              className="nav-link"
-              title="Sign in"
-              href={`/login?next=${encodeURIComponent(pathname)}`}
-              onClick={close}
-            >
-              <LogIn size={16} aria-hidden="true" />
-              <span>Sign in</span>
-            </Link>
+          {member !== undefined && (
+            <div className="sidebar-account">
+              {member ? (
+                <div
+                  className="sidebar-who"
+                  title={`Signed in as ${member.email ?? member.username} (${member.role})`}
+                >
+                  <span className="sidebar-who-avatar" aria-hidden="true">
+                    {initialsOf(member.email ?? member.username)}
+                  </span>
+                  <span className="sidebar-who-text">
+                    <strong>{member.email ?? 'Super admin'}</strong>
+                    <small>{member.role}</small>
+                  </span>
+                </div>
+              ) : (
+                <Link
+                  className="nav-link"
+                  title="Sign in"
+                  href={`/login?next=${encodeURIComponent(pathname)}`}
+                  onClick={close}
+                >
+                  <LogIn size={16} aria-hidden="true" />
+                  <span>Sign in</span>
+                </Link>
+              )}
+              <MoreMenu
+                onNavigate={close}
+                onSignOut={
+                  member
+                    ? () => void signOut().then(() => router.refresh())
+                    : undefined
+                }
+              />
+            </div>
           )}
           <button
             type="button"
