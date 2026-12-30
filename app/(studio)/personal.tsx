@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
 
+import { newVisit } from './new-visit';
+
 export type PersonalItem = { kind: 'dashboard' | 'query'; slug: string };
 const key = (name: string) => `cairn.${name}`;
 function readItems(name: string): PersonalItem[] {
@@ -71,6 +73,19 @@ export function Favorite({ item }: { item: PersonalItem }) {
     </button>
   );
 }
+/** Counts a dashboard's opening, for editors to see which are read. */
+export function CountOpen({ slug }: { slug: string }) {
+  useEffect(() => {
+    if (!newVisit(slug, localStorage)) return;
+    // A count that is missed is no trouble to the reader.
+    void fetch(`/api/v1/dashboards/${encodeURIComponent(slug)}/opens`, {
+      method: 'POST',
+      credentials: 'same-origin',
+    }).catch(() => undefined);
+  }, [slug]);
+  return null;
+}
+
 export function Visit({ item }: { item: PersonalItem }) {
   const { kind, slug } = item;
   useEffect(() => {

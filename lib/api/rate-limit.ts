@@ -110,6 +110,16 @@ export function limitLinkAccept(request: Request): void {
 }
 
 /**
+ * Counts one opening of a dashboard from the caller's address: 10 a minute,
+ * enough for people behind one address, too few to make up a figure quickly.
+ */
+export function limitOpens(request: Request, dashboardId: string): void {
+  const address = clientIp(request);
+  const key = address === 'unknown' ? address : addressBucket(address);
+  limitKey(`open:${dashboardId}:${key}`, 10);
+}
+
+/**
  * Counts one password change by an account: 10 a minute. A correct current
  * password is no failed login, yet each change hashes twice.
  */

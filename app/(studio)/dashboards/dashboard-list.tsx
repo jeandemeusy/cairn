@@ -15,6 +15,8 @@ import { ago } from '../time';
 
 type Summary = Omit<DashboardRecord, 'widgets'> & {
   charts: number;
+  /** Openings in the last 30 days; editors only. */
+  opens?: number;
   folderId: string | null;
 };
 type FolderRecord = { id: string; name: string };
@@ -211,7 +213,16 @@ export function DashboardList({
             </span>
           ) : undefined
         }
-        meta={`${dashboard.charts} chart${dashboard.charts === 1 ? '' : 's'} · updated ${ago(dashboard.updatedAt)}`}
+        meta={
+          <>
+            {`${dashboard.charts} chart${dashboard.charts === 1 ? '' : 's'} · updated ${ago(dashboard.updatedAt)}`}
+            {dashboard.opens !== undefined && (
+              <span title="Opened in the last 30 days, by anyone">
+                {` · ${dashboard.opens.toLocaleString()} view${dashboard.opens === 1 ? '' : 's'}`}
+              </span>
+            )}
+          </>
+        }
         actions={
           user && folders.length > 0 ? (
             <FolderMenu
