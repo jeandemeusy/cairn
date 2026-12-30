@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { variablesOf } from '@/lib/viz/config';
+import { useSeveralVariables } from '../../viz/several';
 import { type WidgetPayload } from '../../viz/widget-tile';
 import {
   api,
@@ -83,6 +84,7 @@ export function useWidgetData(
   skip: boolean,
   sources?: string,
 ): WidgetPayload {
+  const several = useSeveralVariables();
   const [payload, setPayload] = useState<WidgetPayload>({ state: 'loading' });
   const search = useMemo(() => {
     const params = new URLSearchParams({ network });
@@ -90,8 +92,9 @@ export function useWidgetData(
       for (const source of sources.split(',')) params.append('source', source);
     for (const [key, value] of Object.entries(vars))
       if (value) params.set(`v.${key}`, value);
+    for (const name of several) params.append('several', name);
     return params.toString();
-  }, [network, vars, sources]);
+  }, [network, vars, sources, several]);
   useEffect(() => {
     if (skip || !id) return;
     let live = true;

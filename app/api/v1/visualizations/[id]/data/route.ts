@@ -17,7 +17,8 @@ type Context = { params: Promise<{ id: string }> };
 
 /**
  * One visualization's data, from its query's stored result. Never runs the
- * query. `?network=jura|all` and `?v.<variable>=<value>`.
+ * query. `?network=jura|all` and `?v.<variable>=<value>`; `several=<variable>`,
+ * repeated, for those whose value is a list with commas.
  */
 export const GET = route(async (request: Request, context: Context) => {
   const { id } = await context.params;
@@ -34,6 +35,7 @@ export const GET = route(async (request: Request, context: Context) => {
     url.searchParams.get('network') ?? 'all',
     varsFromSearch(url),
     sources.length ? sources : undefined,
+    url.searchParams.getAll('several'),
   ).catch((error: unknown) => {
     throw editor ? error : forReader(error);
   });

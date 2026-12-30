@@ -68,6 +68,7 @@ import { ShareButton } from '../share';
 import { SavedViews } from './saved-views';
 import { DataDialog } from './data-dialog';
 import { chartAddress } from '@/lib/commands';
+import { SeveralVariables } from '../../viz/several';
 import { CodeDialog } from '../code-dialog';
 import { useOrigin } from '../copy-field';
 import { EmbedDialog, type EmbedFilter } from './embed-dialog';
@@ -456,6 +457,15 @@ export function DashboardView({
     });
     setEditing(true);
   };
+
+  const variablesNow = settings?.variables ?? dashboard?.variables;
+  const several = useMemo(
+    () =>
+      (variablesNow ?? [])
+        .filter((variable) => variable.multiple)
+        .map((variable) => variable.name),
+    [variablesNow],
+  );
 
   // Opened with ?edit=1: enter the editor once the dashboard has loaded.
   const editorReady = editing && dashboard && user && !draft;
@@ -866,6 +876,7 @@ export function DashboardView({
   const selectedWidget = draft?.find((entry) => entry.id === selected) ?? null;
 
   return (
+    <SeveralVariables value={several}>
     <main
       className={`studio-page dashboard-page${editing ? ' is-editing' : ''}${editing && settings && panel ? ' with-drawer' : ''}`}
     >
@@ -1348,6 +1359,7 @@ export function DashboardView({
             network,
             Object.fromEntries(coding.reads.map((name) => [name, vars[name]])),
             networkVar?.networks,
+            several,
           )}
           isPrivate={coding.isPrivate}
           onClose={() => setCoding(null)}
@@ -1367,5 +1379,6 @@ export function DashboardView({
         />
       )}
     </main>
+    </SeveralVariables>
   );
 }

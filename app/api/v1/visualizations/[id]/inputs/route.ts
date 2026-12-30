@@ -60,6 +60,7 @@ export const GET = route(async (request: Request, context: Context) => {
     query,
     targets,
     vars: varsFromSearch(url),
+    several: url.searchParams.getAll('several'),
     config: {
       ...chart.config,
       steps: [

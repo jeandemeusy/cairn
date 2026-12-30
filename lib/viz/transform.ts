@@ -1,6 +1,7 @@
 import { badRequest } from '../api/errors';
 import { STORAGE_TYPE, type ColumnType } from '../query/columns';
 import { parseRange, RELATIVE_UNITS, type Range } from './range';
+import { splitValues } from './variable-value';
 import { asText } from './text';
 
 /**
@@ -385,7 +386,9 @@ function namesOf(input: unknown, where: string): string[] {
  * Builds the statement for `steps` over `base`.
  *
  * `vars` are the dashboard's variables at render time (range, a selected
- * client, …). They are bound, never interpolated. `sql` keeps every row and
+ * client, …). They are bound, never interpolated. A filter on one of
+ * `several`, which hold values with commas between them, matches any of them,
+ * and `!=` none. `sql` keeps every row and
  * leaves the final sort and the cap to the caller: a statement read as a
  * relation has no use for the sort, one that is drawn takes `orderBy` and
  * stops just past the most a chart shows.
@@ -394,6 +397,7 @@ export function buildSql(
   base: Base,
   steps: Step[],
   vars: Record<string, string | undefined>,
+  several: string[] = [],
 ): Built {
   const values: unknown[] = [];
   const bind = (value: unknown, cast: string) => {
@@ -438,6 +442,10 @@ export function buildSql(
         const column = find(scope, step.column, where);
         const col = quote(column.name);
         const raw = valueOf(step.value, where);
+        const many =
+          step.value !== undefined &&
+          'var' in step.value &&
+          several.includes(step.value.var);
         if (step.operator === 'is_null' || step.operator === 'not_null') {
           add(
             `SELECT * FROM ${current} WHERE ${col} IS ${step.operator === 'is_null' ? '' : 'NOT '}NULL`,
@@ -457,10 +465,10 @@ export function buildSql(
             column.type === 'bytes'
               ? `'0x' || encode(${col}, 'hex')`
               : `${col}::text`;
-          add(
-            `SELECT * FROM ${current} WHERE ${text} ILIKE '%' || ${bind(asText(raw), 'text')} || '%'`,
-            scope,
-          );
+          const holds = many
+            ? `ANY (SELECT '%' || part || '%' FROM unnest(${bind(splitValues(asText(raw)), 'text[]')}) AS part)`
+            : `'%' || ${bind(asText(raw), 'text')} || '%'`;
+          add(`SELECT * FROM ${current} WHERE ${text} ILIKE ${holds}`, scope);
           return;
         }
         const convert = (value: unknown) => {
@@ -474,13 +482,16 @@ export function buildSql(
           return value;
         };
         const cast = STORAGE_TYPE[column.type];
-        if (step.operator === 'in') {
+        if (
+          step.operator === 'in' ||
+          (many && (step.operator === '=' || step.operator === '!='))
+        ) {
           const list = (Array.isArray(raw) ? raw : asText(raw).split(','))
             .map((entry) => (typeof entry === 'string' ? entry.trim() : entry))
             .filter((entry) => entry !== '')
             .map(convert);
           add(
-            `SELECT * FROM ${current} WHERE ${col} = ANY (${bind(list, `${cast}[]`)})`,
+            `SELECT * FROM ${current} WHERE ${col} ${step.operator === '!=' ? '<> ALL' : '= ANY'} (${bind(list, `${cast}[]`)})`,
             scope,
           );
           return;

@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { api, type DashboardVariable, type Network } from '../api';
+import { SeveralInput, SeveralSwitch } from './several-input';
 import { VariableSwitch } from './variable-switch';
 import type { FreshnessSummary } from './freshness-summary';
 
@@ -63,6 +64,16 @@ function QueryInput({
 }) {
   const choices = useChoices(slug, variable, network);
   const listId = `var-options-${variable.name}`;
+  if (variable.multiple)
+    return (
+      <SeveralInput
+        variable={variable}
+        value={value}
+        choices={choices?.options ?? []}
+        short={shortValue}
+        onChange={(next) => onChange(variable.name, next)}
+      />
+    );
   const hidden = variable.showLabel === false ? 'sr-only' : undefined;
   const named = choices?.options.find(
     (option) => option.value === value,
@@ -180,6 +191,15 @@ export function VariableBar({
           (raw === 'all' || !raw)
             ? allowedNetworks[0]?.id
             : raw;
+        if (variable.type === 'select' && variable.multiple)
+          return (
+            <SeveralSwitch
+              key={variable.name}
+              variable={variable}
+              value={value}
+              onChange={(next) => onChange(variable.name, next)}
+            />
+          );
         if (variable.type === 'range' || variable.type === 'select') {
           return (
             <VariableSwitch
@@ -224,7 +244,7 @@ export function VariableBar({
             </fieldset>
           );
         }
-        if (variable.type === 'text' && variable.source)
+        if (variable.type === 'text' && (variable.source || variable.multiple))
           return (
             <QueryInput
               key={variable.name}

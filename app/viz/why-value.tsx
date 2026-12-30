@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { VisualizationConfig } from '@/lib/viz/config';
 import type { Step, ValueRef } from '@/lib/viz/transform';
 import { valueInputs } from '@/lib/viz/value-inputs';
+import { useSeveralVariables } from './several';
 import { asText } from '@/lib/viz/text';
 import { api, ApiError } from '../(studio)/api';
 import type { WidgetPayload } from './widget-tile';
@@ -94,6 +95,7 @@ export function WhyValue({
   sources?: string;
   busy?: 'running' | 'updating';
 }) {
+  const several = useSeveralVariables();
   const [inputs, setInputs] = useState<Inputs | null>(null);
   const [loadedKey, setLoadedKey] = useState('');
   const [loading, setLoading] = useState(false);
@@ -124,6 +126,7 @@ export function WhyValue({
         for (const id of sources.split(',')) params.append('source', id);
       for (const [key, value] of Object.entries(vars))
         if (value !== undefined) params.set(`v.${key}`, value);
+      for (const name of several) params.append('several', name);
       const result = await api<Inputs | { supported: false; reason: string }>(
         `/api/v1/visualizations/${chart.id}/inputs?${params}`,
       );

@@ -245,6 +245,8 @@ export async function runVisualization(options: {
   config: VisualizationConfig;
   targets: NetworkConfig[];
   vars: Record<string, string | undefined>;
+  /** The variables that take several values, with commas between them. */
+  several?: string[];
   /** Cache identity; omit for previews of unsaved configs. */
   cacheKey?: string;
 }): Promise<VisualizationData> {
@@ -285,7 +287,7 @@ export async function runVisualization(options: {
     const key = chartCacheKey({
       config: options.cacheKey ?? config,
       tables: located.tables.map((entry) => entry.table),
-      vars,
+      vars: options.several?.length ? [vars, options.several] : vars,
       multi,
     });
     const hit = cache.get(key);
@@ -326,6 +328,7 @@ export async function runVisualization(options: {
             { sql: stored, columns: relation.columns },
             config.steps,
             vars,
+            options.several,
           )
         : { sql: stored, values: [] };
       const expanded = expandSql(
@@ -346,6 +349,7 @@ export async function runVisualization(options: {
         },
         config.steps,
         vars,
+        options.several,
       );
       ({ values } = built);
       text = `${built.sql}${built.orderBy}`;

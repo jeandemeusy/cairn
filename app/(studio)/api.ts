@@ -254,6 +254,8 @@ export type DashboardVariable = {
    * and a value from the URL or a click still applies.
    */
   hidden?: boolean;
+  /** Text and select: several values at once, with commas between them. */
+  multiple?: boolean;
   lowercase?: boolean;
   /** Text variable: suggest values from a column of a query's stored result. */
   source?: { query: string; value: string; label?: string };

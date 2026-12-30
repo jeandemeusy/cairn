@@ -25,6 +25,11 @@ export type Variable = {
   showLabel?: boolean;
   /** Leave the variable out of the dashboard controls; its value still applies. */
   hidden?: boolean;
+  /**
+   * For `text` and `select`: several values at once, with commas between them.
+   * A chart then keeps the rows that match any.
+   */
+  multiple?: boolean;
   /** Normalize text selections, including URL and drill-down values. */
   lowercase?: boolean;
   /**
