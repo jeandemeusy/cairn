@@ -32,7 +32,20 @@ export type Plan = {
   conflicts: number;
   digest: string;
   sourceChanged?: { before: string; after: string };
+  /** The bundle's dashboards here that the file lacks: kept unless asked. */
+  otherDashboards?: { count: number; items: PlanItem[] };
 };
+
+/** What the import does, with those dashboards archived or left. */
+export function itemsOf(plan: Plan, archiveDashboards: boolean): PlanItem[] {
+  if (!archiveDashboards || !plan.otherDashboards) return plan.items;
+  return [
+    ...plan.items.filter(
+      (item) => item.action !== 'archive' && item.action !== 'keep',
+    ),
+    ...plan.otherDashboards.items,
+  ];
+}
 
 export const itemKey = (item: PlanItem) => `${item.kind}:${item.name}`;
 

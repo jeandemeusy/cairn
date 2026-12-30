@@ -43,6 +43,7 @@ type Plan = {
     sql?: { before: string | null; after: string };
   }>;
   conflicts: number;
+  otherDashboards?: { count: number; items: Plan['items'] };
 };
 type Retirement = {
   archive: Array<{ kind: string; name: string }>;
@@ -91,7 +92,7 @@ describe(
      * plan's digest. Answers with the preview when that already refuses.
      */
     const install = async (payload: Json) => {
-      const { replace, publish, ...source } = payload;
+      const { replace, publish, archiveDashboards, ...source } = payload;
       const shown = await post(routes.preview, '/api/v1/bundles/preview', source);
       if (shown.status !== 200) return shown;
       const { plan } = (await shown.json()) as { plan: { digest: string } };
@@ -100,6 +101,7 @@ describe(
         digest: plan.digest,
         ...(replace === undefined ? {} : { replace }),
         ...(publish === undefined ? {} : { publish }),
+        ...(archiveDashboards === undefined ? {} : { archiveDashboards }),
       });
     };
 
@@ -1021,6 +1023,159 @@ describe(
         context({ slug: 'gnosis-vpn' }),
       );
       assert.equal(reader.status, 401);
+    });
+
+    it('exports all of a bundle, and archives a missing dashboard only when asked', async () => {
+      const dashboard = (slug: string, chart: string, to?: string) => ({
+        slug,
+        title: `The ${slug}`,
+        description: `About ${slug}`,
+        visibility: 'private',
+        variables: [{ name: 'item', type: 'text', label: 'Item', default: '' }],
+        widgets: [
+          {
+            chart,
+            width: 12,
+            height: 200,
+            options: to
+              ? { link: { column: 'one', var: 'item', dashboard: to } }
+              : {},
+          },
+        ],
+      });
+      const query = (slug: string) => ({
+        slug,
+        title: slug,
+        kind: 'query',
+        sql: 'SELECT 1 AS one',
+      });
+      const chart = (key: string, of: string) => ({
+        key,
+        query: of,
+        title: key,
+        type: 'table',
+        config: { steps: [], encoding: {}, options: {} },
+      });
+      const pack = {
+        format: 'cairn-bundle',
+        version: 1,
+        name: 'pack',
+        title: 'Pack',
+        description: 'Two dashboards',
+        lists: [],
+        queries: [query('pack-all'), query('pack-one')],
+        charts: [chart('all', 'pack-all'), chart('one', 'pack-one')],
+        dashboards: [
+          dashboard('pack-front', 'all', 'pack-item'),
+          dashboard('pack-item', 'one'),
+        ],
+      };
+      const first = await install({ bundle: pack });
+      assert.equal(first.status, 200, JSON.stringify(await first.clone().json()));
+      const exportOf = async (slug: string) => {
+        const response = await routes.exported.GET(
+          request('GET', `/api/v1/dashboards/${slug}/bundle`, { cookie }),
+          context({ slug }),
+        );
+        const file = /filename="(.*)"/.exec(
+          response.headers.get('content-disposition') ?? '',
+        )?.[1];
+        const { name, title, description, dashboards } = await body<{
+          name: string;
+          title: string;
+          description: string;
+          dashboards: Array<{ slug: string }>;
+        }>(response);
+        return {
+          name,
+          title,
+          description,
+          file,
+          dashboards: dashboards.map((entry) => entry.slug),
+        };
+      };
+      const heading = {
+        name: 'pack',
+        title: 'Pack',
+        description: 'Two dashboards',
+        file: 'pack.cairn.json',
+      };
+      assert.deepEqual(await exportOf('pack-front'), {
+        ...heading,
+        dashboards: ['pack-front', 'pack-item'],
+      });
+      // Nothing on it links to the other one, which comes along all the same.
+      assert.deepEqual(await exportOf('pack-item'), {
+        ...heading,
+        dashboards: ['pack-item', 'pack-front'],
+      });
+      const db = await lib.app.appDb();
+      // Installed before headings were recorded: the name is known all the same.
+      await db.query(
+        `UPDATE bundle_sources SET title = NULL, description = NULL WHERE name = 'pack'`,
+      );
+      assert.deepEqual(await exportOf('pack-item'), {
+        ...heading,
+        title: 'The pack-item',
+        description: 'About pack-item',
+        dashboards: ['pack-item', 'pack-front'],
+      });
+
+      // A file without the front: it stays, with its chart and its query.
+      const part = {
+        ...pack,
+        queries: [query('pack-one')],
+        charts: [chart('one', 'pack-one')],
+        dashboards: [dashboard('pack-item', 'one')],
+      };
+      const { plan } = await body<{ plan: Plan }>(
+        await post(routes.preview, '/api/v1/bundles/preview', { bundle: part }),
+      );
+      const acts = (items: Plan['items']) =>
+        items
+          .filter((item) => item.action !== 'unchanged')
+          .map((item) => `${item.action} ${item.kind}`)
+          .sort();
+      assert.deepEqual(acts(plan.items), [
+        'keep chart',
+        'keep dashboard',
+        'keep query',
+      ]);
+      assert.equal(plan.otherDashboards?.count, 1);
+      assert.deepEqual(acts(plan.otherDashboards!.items), [
+        'archive chart',
+        'archive dashboard',
+        'archive query',
+      ]);
+      const live = async () =>
+        (
+          await db.query<{ name: string }>(
+            `SELECT slug AS name FROM dashboards WHERE bundle = 'pack' AND archived_at IS NULL
+             UNION ALL
+             SELECT slug FROM queries WHERE bundle = 'pack' AND archived_at IS NULL
+             ORDER BY 1`,
+          )
+        ).rows.map((row) => row.name);
+      const kept = await body<{ report: { archived: string[] } }>(
+        await install({ bundle: part }),
+      );
+      assert.deepEqual(kept.report.archived, []);
+      assert.deepEqual(await live(), [
+        'pack-all',
+        'pack-front',
+        'pack-item',
+        'pack-one',
+      ]);
+      const asked = await body<{ report: { archived: string[] } }>(
+        await install({ bundle: part, archiveDashboards: true }),
+      );
+      assert.equal(asked.report.archived.length, 3);
+      assert.deepEqual(await live(), ['pack-item', 'pack-one']);
+      const removed = await routes.bundle.DELETE(
+        request('DELETE', '/api/v1/bundles/pack', { cookie }),
+        context({ name: 'pack' }),
+      );
+      assert.equal(removed.status, 200);
     });
 
     it('leaves out a built-in fragment whose own copy was archived', async () => {

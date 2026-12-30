@@ -11,6 +11,7 @@ import {
   hunksOf,
   isConflict,
   itemKey,
+  itemsOf,
   numberedDiff,
   summaryOf,
   wordsOf,
@@ -65,7 +66,7 @@ const GROUPS: Array<{
   },
   {
     id: 'keep',
-    title: 'Dropped by the bundle, kept here',
+    title: 'Not in this file, kept here',
     has: (item) => item.action === 'keep',
   },
 ];
@@ -339,10 +340,14 @@ export function BundleReview({
     replace: boolean;
     publish: boolean;
     keep: string[];
+    archiveDashboards: boolean;
   }) => void;
   onCancel: () => void;
 }) {
-  const shown = plan.items.filter((item) => item.action !== 'unchanged');
+  const [archiveDashboards, setArchiveDashboards] = useState(false);
+  const shown = itemsOf(plan, archiveDashboards).filter(
+    (item) => item.action !== 'unchanged',
+  );
   const same = plan.items.filter((item) => item.action === 'unchanged');
   const [replace, setReplace] = useState(false);
   const [publish, setPublish] = useState(false);
@@ -500,6 +505,16 @@ export function BundleReview({
             : 'They are not from this bundle, or were archived here. A replaced query keeps its history.'}
         </Option>
       )}
+      {plan.otherDashboards && (
+        <Option
+          label={`Archive ${plural(plan.otherDashboards.count, 'dashboard')} this file does not have`}
+          checked={archiveDashboards}
+          onChange={setArchiveDashboards}
+        >
+          Otherwise they stay, with their charts and queries. A file can lack one
+          only because it was exported from another dashboard.
+        </Option>
+      )}
       {publishable && (
         <Option
           label="Publish the new items"
@@ -538,7 +553,9 @@ export function BundleReview({
             // The source alone is worth recording: updates are read from it.
             (writes === 0 && !plan.sourceChanged)
           }
-          onClick={() => onImport({ replace, publish, keep: [...keep] })}
+          onClick={() => 
+            onImport({ replace, publish, keep: [...keep], archiveDashboards })
+          }
         >
           {busy ? 'Importing…' : confirm}
         </button>

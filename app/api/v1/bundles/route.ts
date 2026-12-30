@@ -22,14 +22,16 @@ export const GET = route(async (request: Request) => {
  * Imports a bundle, or brings one imported before up to date:
  *
  *   { "bundle": {…} | "url": "https://…", "digest": "…",
- *     "publish": false, "replace": false, "keep": ["query:slug", …] }
+ *     "publish": false, "replace": false, "keep": ["query:slug", …],
+ *     "archiveDashboards": false }
  *
  * `digest` is the one /preview answered with, so what is installed is what
  * was reviewed. What the import creates is private unless `publish`;
  * `replace` overwrites same-named items from elsewhere and brings back
  * archived ones. `keep` lists the items (`kind:name`, as /preview names
  * them) flagged `localEdit` that stay as they are here instead of taking the
- * bundle's version. Its queries are then run by the scheduler; charts read
+ * bundle's version. Dashboards of the bundle that the file does not have stay
+ * unless `archiveDashboards`. Its queries are then run by the scheduler; charts read
  * "pending" until their first results are stored.
  */
 export const POST = route(async (request: Request) => {
@@ -54,6 +56,7 @@ export const POST = route(async (request: Request) => {
     digest: body.digest,
     source: sourceOf(body),
     keep: body.keep as string[] | undefined,
+    archiveDashboards: body.archiveDashboards === true,
   });
   nudgeScheduler();
   return noStore(request, { report });

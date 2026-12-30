@@ -164,6 +164,7 @@ export function BundleSettings() {
     replace: boolean;
     publish: boolean;
     keep: string[];
+    archiveDashboards: boolean;
   }) => {
     if (!plan || !bundle) return;
     setBusy('importing');

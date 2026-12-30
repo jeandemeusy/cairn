@@ -9,7 +9,9 @@ are each Cairn's own). [`lib/bundles/format.ts`](../lib/bundles/format.ts)
 describes the format.
 
 - **Export:** an editor downloads one from a dashboard's **Share** menu
-  (`GET /api/v1/dashboards/:slug/bundle`).
+  (`GET /api/v1/dashboards/:slug/bundle`). A dashboard that came from a bundle
+  exports all of that bundle, under its name, title and description, whichever
+  of its dashboards the export starts from.
 - **Import:** **Manage → Bundles**, from a file or an https URL. The server
   downloads URLs itself (the page's CSP keeps the browser to its own origin), so
   it only fetches https, from public addresses, at most 5 MB in 10 seconds,
@@ -24,8 +26,10 @@ describes the format.
   only when asked (`replace`). So is a bundle name already installed from a
   different URL. The source is the URL without its credentials, query string
   and fragment; it only tells URL sources apart, since every file sent as is
-  counts as `inline`. Lists are created empty. What an
-  earlier file created and the newer one no longer has is archived.
+  counts as `inline`. Lists are created empty. A query
+  or chart an earlier file created and the newer one no longer has is archived.
+  A dashboard is not: it stays, with what it shows, unless the import is asked to
+  archive those the file lacks (`archiveDashboards`).
 - **Updates:** **Manage → Bundles** says when the file at the URL a bundle was
   imported from has changed since, and **Review update** shows what importing it
   would do. Nothing is imported on its own. The files are looked at when the page

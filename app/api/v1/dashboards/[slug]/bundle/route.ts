@@ -17,7 +17,7 @@ export const GET = route(async (request: Request, context: Context) => {
   return new Response(`${JSON.stringify(bundle, null, 2)}\n`, {
     headers: {
       'content-type': 'application/json; charset=utf-8',
-      'content-disposition': `attachment; filename="${slug}.cairn.json"`,
+      'content-disposition': `attachment; filename="${bundle.name}.cairn.json"`,
       'cache-control': 'no-store',
     },
   });

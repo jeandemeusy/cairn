@@ -5,6 +5,7 @@ import {
   fieldsOf,
   hunksOf,
   isConflict,
+  itemsOf,
   numberedDiff,
   summaryOf,
   wordsOf,
@@ -49,6 +50,22 @@ describe('a bundle’s review', () => {
       summaryOf(item({ action: 'keep', reason: 'used by Mine' })),
       { text: 'used by Mine' },
     );
+  });
+
+  it('shows the dashboards a file lacks as kept, or archived when asked', () => {
+    const kept = item({ kind: 'dashboard', action: 'keep' });
+    const archived = item({ kind: 'dashboard', action: 'archive' });
+    const plan = {
+      name: 'b',
+      title: 'B',
+      description: '',
+      items: [item({}), kept],
+      conflicts: 0,
+      digest: 'd',
+      otherDashboards: { count: 1, items: [archived] },
+    };
+    assert.deepEqual(itemsOf(plan, false), [item({}), kept]);
+    assert.deepEqual(itemsOf(plan, true), [item({}), archived]);
   });
 
   it('names fields as the page does, and a chart’s SQL only once', () => {
