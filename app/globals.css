@@ -366,8 +366,11 @@ main {
  */
 .tile-foot {
   display: flex;
+
+  /* A narrow tile takes two lines rather than run out of its side. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   margin-top: auto;
   padding: 14px 0 0;
 }
@@ -416,10 +419,13 @@ main {
 
 .tile-search {
   display: flex;
-  flex: 0 1 auto;
+
+  /* The room the footer has left, down to a few words: up to a pasted address. */
+  flex: 1 1 110px;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  max-width: 430px;
   border: var(--control-border) solid var(--line);
   border-radius: var(--radius-control);
   background: var(--surface-alt);
@@ -444,14 +450,8 @@ main {
   font: inherit;
   font-size: 12px;
   color: var(--ink);
-
-  /* Grows with what is typed, between a comfortable resting width and a cap, so
-     a pasted address is readable without the box swallowing the footer row.
-     `width` is the fallback where field-sizing is unsupported. */
-  width: 220px;
+  width: 100%;
   min-width: 0;
-  max-width: 430px;
-  field-sizing: content;
 }
 
 .tile-search input::placeholder {

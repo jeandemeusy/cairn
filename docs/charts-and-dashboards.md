@@ -210,6 +210,10 @@ The line beside the variables says how old the oldest result is, and how many
 tiles failed or are stale. **N failed** is a button: it goes to the first failed
 tile in the order the page shows them, then to the next on each press.
 
+A tile's note is behind its title, so it takes no room from the data: point at
+the title, or focus or tap the ⓘ beside it. An enlarged tile writes it out, and
+so does the image of a number.
+
 Dashboards are private, unlisted or public, like queries. Every chart's title
 (and *Open the query* in its menu) opens the query it is drawn from, on that
 chart's tab — `/queries/<slug>?tab=charts&chart=<id>` — so any figure can be
