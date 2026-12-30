@@ -4,7 +4,7 @@
   "name": "gnosis-vpn",
   "title": "Gnosis VPN",
   "description": "Who uses Gnosis VPN, how much traffic it carries and where, read from the HOPR network’s on-chain ticket redemptions.",
-  "exportedAt": "2026-12-29T21:15:58.938Z",
+  "exportedAt": "2026-12-30T09:24:18.409Z",
   "lists": [],
   "queries": [
     {
@@ -1046,8 +1046,12 @@
           ]
         },
         "options": {
+          "unit": "wxHOPR",
           "format": "decimal",
-          "caption": "wxHOPR, in the window",
+          "compare": {
+            "with": "previous",
+            "better": "up"
+          },
           "formats": {
             "withdrawn": "decimal"
           }
@@ -1587,8 +1591,12 @@
           ]
         },
         "options": {
+          "unit": "wxHOPR",
           "format": "decimal",
-          "caption": "wxHOPR",
+          "compare": {
+            "with": "previous",
+            "better": "up"
+          },
           "formats": {
             "withdrawn": "decimal"
           }
@@ -1661,8 +1669,12 @@
           ]
         },
         "options": {
+          "unit": "wxHOPR",
           "format": "decimal",
-          "caption": "wxHOPR",
+          "compare": {
+            "with": "previous",
+            "better": "up"
+          },
           "formats": {
             "total": "decimal"
           }
@@ -1737,6 +1749,9 @@
         "options": {
           "format": "decimal",
           "caption": "wxHOPR",
+          "compare": {
+            "with": "previous"
+          },
           "formats": {
             "total": "decimal"
           }
@@ -1866,7 +1881,10 @@
         ],
         "options": {
           "format": "percent",
-          "caption": "(withdrawn + redeemed − spent) / spent"
+          "compare": {
+            "with": "previous",
+            "better": "up"
+          }
         },
         "encoding": {
           "y": [
@@ -2188,8 +2206,9 @@
           }
         ],
         "options": {
+          "unit": "wxHOPR",
           "format": "decimal",
-          "caption": "wxHOPR, in the window, shared by every node on the Safe"
+          "caption": "shared by every node on the Safe"
         },
         "encoding": {
           "y": [
@@ -2603,106 +2622,6 @@
       }
     },
     {
-      "key": "gnosis-vpn-client/redemptions",
-      "query": "vpn-traffic",
-      "title": "Redemptions",
-      "description": "",
-      "type": "number",
-      "config": {
-        "steps": [
-          {
-            "op": "filter",
-            "value": {
-              "literal": "upstream"
-            },
-            "column": "direction",
-            "operator": "="
-          },
-          {
-            "op": "filter",
-            "value": {
-              "var": "client"
-            },
-            "column": "payer",
-            "operator": "="
-          },
-          {
-            "op": "range",
-            "var": "range",
-            "anchor": "now",
-            "column": "time"
-          },
-          {
-            "op": "aggregate",
-            "groupBy": [],
-            "measures": [
-              {
-                "as": "redemptions",
-                "fn": "count"
-              },
-              {
-                "as": "tickets",
-                "fn": "sum",
-                "columns": [
-                  "tickets"
-                ]
-              }
-            ]
-          }
-        ],
-        "builder": {
-          "window": {
-            "column": "time"
-          },
-          "filters": [
-            {
-              "value": {
-                "literal": "upstream"
-              },
-              "column": "direction",
-              "operator": "="
-            },
-            {
-              "value": {
-                "var": "client"
-              },
-              "column": "payer",
-              "operator": "="
-            }
-          ],
-          "measures": [
-            {
-              "as": "redemptions",
-              "fn": "count",
-              "format": "number"
-            },
-            {
-              "as": "tickets",
-              "fn": "sum",
-              "format": "number",
-              "columns": [
-                "tickets"
-              ]
-            }
-          ]
-        },
-        "options": {
-          "format": "number",
-          "caption": "tickets",
-          "formats": {
-            "tickets": "number",
-            "redemptions": "number"
-          }
-        },
-        "encoding": {
-          "y": [
-            "redemptions"
-          ],
-          "note": "tickets"
-        }
-      }
-    },
-    {
       "key": "gnosis-vpn-client/win-probability",
       "query": "vpn-traffic",
       "title": "Winning probability",
@@ -3063,8 +2982,8 @@
           ]
         },
         "options": {
+          "unit": "wxHOPR",
           "format": "decimal",
-          "caption": "wxHOPR from it or its Safe",
           "formats": {
             "value": "decimal"
           }
@@ -3440,13 +3359,6 @@
               {
                 "as": "redemptions",
                 "fn": "count"
-              },
-              {
-                "as": "tickets",
-                "fn": "sum",
-                "columns": [
-                  "tickets"
-                ]
               }
             ]
           }
@@ -3468,19 +3380,11 @@
             {
               "as": "redemptions",
               "fn": "count"
-            },
-            {
-              "as": "tickets",
-              "fn": "sum",
-              "format": "number",
-              "columns": [
-                "tickets"
-              ]
             }
           ]
         },
         "options": {
-          "caption": "tickets",
+          "unit": "tickets",
           "formats": {
             "tickets": "number"
           }
@@ -3488,8 +3392,7 @@
         "encoding": {
           "y": [
             "redemptions"
-          ],
-          "note": "tickets"
+          ]
         }
       }
     },
@@ -4119,8 +4022,12 @@
           ]
         },
         "options": {
+          "unit": "wxHOPR",
           "format": "decimal",
-          "caption": "wxHOPR shielded into the pool",
+          "compare": {
+            "with": "previous",
+            "better": "up"
+          },
           "formats": {
             "value": "decimal"
           }
@@ -4193,8 +4100,12 @@
           ]
         },
         "options": {
+          "unit": "wxHOPR",
           "format": "decimal",
-          "caption": "wxHOPR paid out of the pool",
+          "compare": {
+            "with": "previous",
+            "better": "up"
+          },
           "formats": {
             "value": "decimal"
           }
@@ -4250,8 +4161,9 @@
           ]
         },
         "options": {
+          "unit": "wxHOPR",
           "format": "decimal",
-          "caption": "wxHOPR, deposits − withdrawals",
+          "caption": "deposits − withdrawals",
           "formats": {
             "value": "decimal"
           }
@@ -4298,8 +4210,8 @@
           ]
         },
         "options": {
+          "unit": "wxHOPR",
           "format": "decimal",
-          "caption": "wxHOPR now, all deposits − withdrawals",
           "formats": {
             "value": "decimal"
           }
@@ -5666,7 +5578,7 @@
         {
           "kind": "visualization",
           "chart": "gnosis-vpn-client/volume",
-          "width": 2,
+          "width": 4,
           "height": 155,
           "options": {
             "layout": {
@@ -5674,21 +5586,6 @@
               "rows": 2,
               "unit": "cells",
               "column": 0
-            },
-            "requires": "client"
-          }
-        },
-        {
-          "kind": "visualization",
-          "chart": "gnosis-vpn-client/redemptions",
-          "width": 2,
-          "height": 155,
-          "options": {
-            "layout": {
-              "row": 0,
-              "rows": 2,
-              "unit": "cells",
-              "column": 2
             },
             "requires": "client"
           }
