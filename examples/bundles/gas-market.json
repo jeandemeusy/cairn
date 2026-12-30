@@ -4,7 +4,7 @@
   "name": "gas-market",
   "title": "Gnosis gas market",
   "description": "Base fee, tips and block use on Gnosis, block by block, from blokli-light's fee collector.",
-  "exportedAt": "2026-12-29T21:16:15.793Z",
+  "exportedAt": "2026-12-30T09:25:13.374Z",
   "lists": [],
   "queries": [
     {
@@ -64,8 +64,8 @@
         "sql": "SELECT *\nFROM {{result}}\nORDER BY block DESC NULLS LAST\nLIMIT 1",
         "steps": [],
         "options": {
-          "format": "compact",
-          "caption": "wei per gas"
+          "unit": "wei/gas",
+          "format": "compact"
         },
         "encoding": {
           "y": [
