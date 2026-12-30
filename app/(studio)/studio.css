@@ -450,6 +450,7 @@
 }
 
 .sidebar.folded .sidebar-head {
+  flex-direction: column;
   justify-content: center;
   padding-right: 0;
   padding-left: 0;
@@ -557,7 +558,13 @@
   }
 
   .sidebar-fold {
-    display: none !important;
+    display: none;
+  }
+
+  .sidebar.folded .sidebar-head {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 16px 14px 12px;
   }
 
   .sidebar-scrim {
