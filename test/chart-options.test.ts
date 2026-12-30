@@ -159,6 +159,38 @@ describe('chart options', () => {
     );
   });
 
+  it('keeps the parts of a table bar, once each and only beside a bar', () => {
+    const { options } = parseConfig({
+      options: {
+        tableColumns: {
+          total: { bar: true, parts: ['open', 'closed', 'open', ''] },
+          empty: { bar: true, parts: [] },
+          off: { parts: ['open'] },
+        },
+      },
+    });
+    assert.deepEqual(options.tableColumns, {
+      total: { bar: true, parts: ['open', 'closed'] },
+      empty: { bar: true },
+    });
+    // Bundles store the parsed config and parse it again on import.
+    assert.deepEqual(
+      parseConfig(JSON.parse(JSON.stringify({ options }))).options,
+      options,
+    );
+  });
+
+  it('rejects malformed or too many bar parts', () => {
+    for (const parts of ['open', [1], ['a', 'b', 'c', 'd', 'e', 'f', 'g']])
+      assert.throws(
+        () =>
+          parseConfig({
+            options: { tableColumns: { total: { bar: true, parts } } },
+          }),
+        /tableColumns\.total\.parts/,
+      );
+  });
+
   it('rejects malformed table link configuration', () => {
     assert.throws(() => parseConfig({ options: { tableColumns: { id: { link: 42 } } } }), /link/);
   });

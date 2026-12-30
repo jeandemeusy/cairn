@@ -3,7 +3,12 @@
 import { useState } from 'react';
 import { GripVertical } from 'lucide-react';
 
-import type { Format, Options, TableColumnOptions } from '@/lib/viz/config';
+import {
+  MAX_BAR_PARTS,
+  type Format,
+  type Options,
+  type TableColumnOptions,
+} from '@/lib/viz/config';
 
 import { isNumericType } from '../../viz/table-cells';
 
@@ -110,6 +115,14 @@ export function TableColumns({
                 ? `text${display.monospace ? '-mono' : ''}${display.condensed ? '-short' : ''}`
                 : (options.formats?.[column.name] ?? '');
               const visible = shown.includes(column.name);
+              const others = columns.filter(
+                (entry) =>
+                  entry.name !== column.name && isNumericType(entry.type),
+              );
+              // In the order picked, without those the data no longer has.
+              const parts = (display?.parts ?? []).filter((part) =>
+                others.some((entry) => entry.name === part),
+              );
               return (
                 <tr
                   key={column.name}
@@ -287,10 +300,55 @@ export function TableColumns({
                           onChange={(event) =>
                             setDisplay(column.name, {
                               [key]: event.target.checked,
+                              ...(key === 'bar' && !event.target.checked
+                                ? { parts: undefined }
+                                : {}),
                             })
                           }
                         />
                       )}
+                      {key === 'bar' &&
+                        display?.bar &&
+                        !display.text &&
+                        isNumericType(column.type) &&
+                        others.length > 0 && (
+                          <details className="opt-parts">
+                            <summary
+                              aria-label={`Bar parts for ${column.name}: ${parts.length || 'none'}`}
+                            >
+                              {parts.length ? `${parts.length} parts` : 'split'}
+                            </summary>
+                            <fieldset>
+                              <legend className="sr-only">
+                                Parts of the bar for {column.name}, at most{' '}
+                                {MAX_BAR_PARTS}
+                              </legend>
+                              {others.map((other) => (
+                                <label key={other.name}>
+                                  <input
+                                    type="checkbox"
+                                    checked={parts.includes(other.name)}
+                                    disabled={
+                                      parts.length >= MAX_BAR_PARTS &&
+                                      !parts.includes(other.name)
+                                    }
+                                    onChange={(event) => {
+                                      const next = event.target.checked
+                                        ? [...parts, other.name]
+                                        : parts.filter(
+                                            (part) => part !== other.name,
+                                          );
+                                      setDisplay(column.name, {
+                                        parts: next.length ? next : undefined,
+                                      });
+                                    }}
+                                  />
+                                  {options.labels?.[other.name] ?? other.name}
+                                </label>
+                              ))}
+                            </fieldset>
+                          </details>
+                        )}
                     </td>
                   ))}
                   <td className="opt-link">

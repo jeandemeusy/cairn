@@ -14,8 +14,19 @@ import { tableLink } from '@/lib/viz/links';
 import { asText } from '@/lib/viz/text';
 
 import { formatCell, formatTableText, isTimeType, timeParts } from '../format';
+import { usePalette } from '../../style';
 import { Pager, PagerSlot } from '../pager';
-import { barFraction, barScale, isNumericType, signOf } from '../table-cells';
+import { SplitBar } from '../split-bar';
+import {
+  barFraction,
+  barScale,
+  isNumericType,
+  partColumns,
+  partSize,
+  signOf,
+  splitScale,
+  splitTotal,
+} from '../table-cells';
 import { sortTableRows } from '../table-sort';
 import { index, type VisualizationProps } from './shared';
 
@@ -82,15 +93,52 @@ export function Table({
     [rows, columns, sort],
   );
   const numeric = (at: number) => isNumericType(columns[at].type);
+  const barred = shown.filter((entry) => {
+    const display = options.tableColumns?.[entry.name];
+    return display?.bar && !display.text && numeric(entry.at);
+  });
+  // The columns drawn in segments; the others keep the plain bar.
+  const splits = new Map(
+    barred.flatMap((entry) => {
+      const parts = partColumns(
+        columns,
+        entry.name,
+        options.tableColumns?.[entry.name]?.parts,
+      );
+      return parts.length ? [[entry.at, parts] as const] : [];
+    }),
+  );
   // Over every loaded row, so that paging, sorting and searching keep the scale.
   const scales = new Map(
-    shown
-      .filter((entry) => {
-        const display = options.tableColumns?.[entry.name];
-        return display?.bar && !display.text && numeric(entry.at);
-      })
-      .map((entry) => [entry.at, barScale(allRows ?? rows, entry.at)]),
+    barred.map((entry) => {
+      const parts = splits.get(entry.at);
+      return [
+        entry.at,
+        parts
+          ? splitScale(allRows ?? rows, parts)
+          : barScale(allRows ?? rows, entry.at),
+      ];
+    }),
   );
+  // One colour per part column, the same in every bar that has it.
+  const segments = [...new Set([...splits.values()].flat())];
+  const { categorical } = usePalette();
+  const colorOf = (at: number) =>
+    categorical[segments.indexOf(at) % categorical.length];
+  const header = (name: string) => options.labels?.[name] ?? name;
+  const fullText = (value: unknown, at: number) => {
+    const { name, type } = columns[at];
+    const raw = asText(value);
+    return options.tableColumns?.[name]?.text ||
+      /^0x[0-9a-f]{16,}$/i.test(raw)
+      ? raw
+      : formatCell(
+          value,
+          type,
+          options.formats?.[name] ??
+            (numeric(at) ? (options.format ?? 'number') : undefined),
+        );
+  };
   useEffect(() => {
     const node = tableRef.current;
     if (!node) return;
@@ -102,6 +150,9 @@ export function Table({
       if (!rowHeight) return;
       const header =
         node.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+      const legend =
+        node.querySelector('.viz-table-legend')?.getBoundingClientRect()
+          .height ?? 0;
       const hint =
         node.querySelector('.viz-table-tools')?.getBoundingClientRect()
           .height ?? 0;
@@ -111,7 +162,9 @@ export function Table({
       setCapacity(
         Math.max(
           1,
-          Math.floor((height - header - hint - pager - 4) / rowHeight),
+          Math.floor(
+            (height - header - legend - hint - pager - 4) / rowHeight,
+          ),
         ),
       );
     };
@@ -121,7 +174,7 @@ export function Table({
       observer.observe(node.querySelector('table')!);
     measure();
     return () => observer.disconnect();
-  }, [columns, rows, current, size, height, overflow, inFooter]);
+  }, [columns, rows, current, size, height, overflow, inFooter, segments.length]);
   return (
     <div
       className={`viz-table${overflow ? ' has-horizontal-overflow' : ''}`}
@@ -132,6 +185,16 @@ export function Table({
         <div className="viz-table-tools">
           <span>Scroll horizontally to see all columns →</span>
         </div>
+      )}
+      {segments.length > 0 && (
+        <ul className="viz-table-legend" aria-label="Bar segments">
+          {segments.map((at) => (
+            <li key={at}>
+              <i style={{ background: colorOf(at) }} aria-hidden="true" />
+              {header(columns[at].name)}
+            </li>
+          ))}
+        </ul>
       )}
       <table>
         <thead>
@@ -172,7 +235,7 @@ export function Table({
                       setPage(0);
                     }}
                   >
-                    {options.labels?.[entry.name] ?? entry.name}
+                    {header(entry.name)}
                     {sort?.column === entry.at
                       ? sort.direction === 'asc'
                         ? ' ↑'
@@ -205,7 +268,6 @@ export function Table({
                 {shown.map((entry) => {
                   const value = row[entry.at];
                   const type = columns[entry.at].type;
-                  const format = options.formats?.[entry.name];
                   const display = options.tableColumns?.[entry.name];
                   const raw = asText(value);
                   const link = display?.link
@@ -216,18 +278,7 @@ export function Table({
                         ),
                       )
                     : null;
-                  const full = display?.text
-                    ? raw
-                    : /^0x[0-9a-f]{16,}$/i.test(raw)
-                      ? raw
-                      : formatCell(
-                          value,
-                          type,
-                          format ??
-                            (numeric(entry.at)
-                              ? (options.format ?? 'number')
-                              : undefined),
-                        );
+                  const full = fullText(value, entry.at);
                   const text = formatTableText(full, display);
                   const time = isTimeType(type) && !display?.text;
                   const shownText = time ? <AlignedTime text={text} /> : text;
@@ -241,8 +292,12 @@ export function Table({
                       ? signOf(value)
                       : null;
                   const scale = scales.get(entry.at);
+                  const parts = splits.get(entry.at);
                   const fraction =
-                    scale === undefined ? 0 : barFraction(value, scale);
+                    scale === undefined || parts
+                      ? 0
+                      : barFraction(value, scale);
+                  const total = parts ? splitTotal(row, parts) : 0;
                   return (
                     <td
                       key={entry.name}
@@ -269,6 +324,18 @@ export function Table({
                           className={`viz-cell-bar${signOf(value) === -1 ? ' negative' : ''}`}
                           style={{ '--bar': fraction } as CSSProperties}
                           aria-hidden="true"
+                        />
+                      )}
+                      {parts && (
+                        <SplitBar
+                          column={header(entry.name)}
+                          fraction={total && total / scale!}
+                          parts={parts.map((at) => ({
+                            name: header(columns[at].name),
+                            value: fullText(row[at], at),
+                            share: total && partSize(row[at]) / total,
+                            color: colorOf(at),
+                          }))}
                         />
                       )}
                       {link ? (

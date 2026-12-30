@@ -44,3 +44,43 @@ export function barFraction(value: unknown, scale: number): number {
   const size = magnitude(value);
   return size && scale ? Math.min(1, size / scale) : 0;
 }
+
+/**
+ * Where a bar's parts are among the columns. One that is gone, not numeric or
+ * the column itself is left out.
+ */
+export function partColumns(
+  columns: { name: string; type: string }[],
+  own: string,
+  parts: string[] = [],
+): number[] {
+  return parts.flatMap((name) => {
+    const at = columns.findIndex((column) => column.name === name);
+    return name !== own && at >= 0 && isNumericType(columns[at].type)
+      ? [at]
+      : [];
+  });
+}
+
+/** What a part adds to its bar: nothing unless it is a positive, finite number. */
+export function partSize(value: unknown): number {
+  return signOf(value) === 1 && !/^\+?inf/i.test(asText(value).trim())
+    ? magnitude(value)!
+    : 0;
+}
+
+/** The length of a split bar, in the unit of its parts. */
+export function splitTotal(row: unknown[], parts: number[]): number {
+  return Math.min(
+    Number.MAX_VALUE,
+    parts.reduce((total, at) => total + partSize(row[at]), 0),
+  );
+}
+
+/** The longest split bar over all the rows given. */
+export function splitScale(rows: unknown[][], parts: number[]): number {
+  return rows.reduce<number>(
+    (largest, row) => Math.max(largest, splitTotal(row, parts)),
+    0,
+  );
+}

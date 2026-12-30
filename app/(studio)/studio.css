@@ -2781,6 +2781,27 @@ button.chip {
   opacity: 0.4;
 }
 
+.opt-parts summary {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.opt-parts fieldset {
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+}
+
+.opt-parts label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
 .opt-columns td code {
   font-size: 12px;
   white-space: nowrap;
