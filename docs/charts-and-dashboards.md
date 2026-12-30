@@ -221,6 +221,14 @@ The line beside the variables says how old the oldest result is, and how many
 tiles failed or are stale. **N failed** is a button: it goes to the first failed
 tile in the order the page shows them, then to the next on each press.
 
+Home shows a visitor who has no favorites and nothing recently viewed the first
+chart tiles of the most recently updated dashboard they may read, on its default
+variables (the next ones are tried, up to three, when it has no chart to draw);
+signed out, only a public dashboard is chosen. Editors also see
+**Needs attention** there when queries keep failing or stored results are stale.
+Without any dashboard to read, Home offers editors the ways to a first one, and
+tells others why there is nothing to see.
+
 A tile's note is behind its title, so it takes no room from the data: point at
 the title, or focus or tap the ⓘ beside it. An enlarged tile writes it out, and
 so does the image of a number.

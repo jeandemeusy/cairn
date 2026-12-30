@@ -1,6 +1,10 @@
 import { DashboardList } from './dashboard-list';
 
-/** The dashboards list is the home page now; old links still land there. */
-export default function DashboardsPage() {
-  return <DashboardList />;
+/** Every dashboard; `?new` opens the form for another one. */
+export default async function DashboardsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  return <DashboardList adding={'new' in (await searchParams)} />;
 }

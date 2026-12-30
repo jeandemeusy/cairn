@@ -3461,62 +3461,6 @@ button.chip {
 
 /* Home and Dashboards: cards and bands drawn like the dashboard's own tiles. */
 
-.landing-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--grid-gap);
-  margin-bottom: 36px;
-}
-
-.landing-stat {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px 26px 24px;
-  border: var(--tile-border) solid var(--tile-border-color);
-  border-radius: var(--tile-radius);
-  background: var(--surface);
-  box-shadow: var(--tile-shadow);
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.landing-stat > span {
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.landing-stat > strong {
-  font-family: var(--font-display);
-  font-size: clamp(30px, 3vw, 44px);
-  font-weight: var(--display-weight);
-  letter-spacing: -0.04em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.landing-stat > svg {
-  position: absolute;
-  top: 22px;
-  right: 24px;
-  color: var(--muted-3);
-  transition:
-    color 140ms ease,
-    transform 140ms ease;
-}
-
-a.landing-stat:hover {
-  border-color: var(--ink);
-}
-
-a.landing-stat:hover > svg {
-  color: var(--ink);
-  transform: translateX(2px);
-}
-
 .landing-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -3674,12 +3618,51 @@ a.landing-stat:hover > svg {
   padding: 18px 20px;
   border: 1px dashed var(--line-strong);
   border-radius: var(--tile-radius);
+  background: var(--surface);
   color: var(--muted);
   font-size: 13px;
 }
 
 .landing-empty strong {
   color: var(--ink);
+}
+
+.landing-empty a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* The ways to a first dashboard, each a link as a whole. */
+.get-started {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.get-started a {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  height: 100%;
+  padding: 20px 22px;
+  border: var(--tile-border) solid var(--tile-border-color);
+  border-radius: var(--tile-radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.get-started a:hover {
+  border-color: var(--ink);
+}
+
+.get-started strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink);
+  font-size: 15px;
 }
 
 /* An item card: the dashboard tile's shape, as a link. */
