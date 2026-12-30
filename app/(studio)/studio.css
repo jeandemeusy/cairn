@@ -9285,12 +9285,12 @@ button.review-row:hover {
   font-size: 12px;
 }
 
-.copy-field textarea {
-  resize: none;
+.copy-field pre {
+  height: auto;
+  margin: 0;
   white-space: pre-wrap;
   word-break: break-all;
   line-height: 1.5;
-  field-sizing: content;
 }
 
 .token-hint {

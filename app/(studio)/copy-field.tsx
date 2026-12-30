@@ -3,6 +3,8 @@
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
+import { type CodeLanguage, highlightCode } from './code-highlight';
+
 const never = () => () => undefined;
 
 /** This Cairn's own address; empty until the page runs in a browser. */
@@ -17,14 +19,14 @@ export const useOrigin = (): string =>
 export function CopyField({
   label,
   text,
-  rows,
+  language,
 }: {
   label: string;
   text: string;
-  rows: number;
+  language?: CodeLanguage;
 }) {
   const [state, setState] = useState<'idle' | 'copied' | 'refused'>('idle');
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLPreElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -36,7 +38,8 @@ export function CopyField({
       timer.current = setTimeout(() => setState('idle'), 1500);
     } catch {
       // No clipboard (an insecure origin): select it for Cmd/Ctrl+C instead.
-      field.current?.select();
+      if (field.current)
+        window.getSelection()?.selectAllChildren(field.current);
       setState('refused');
     }
   };
@@ -59,18 +62,19 @@ export function CopyField({
           {state === 'copied' ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <textarea
-        ref={field}
-        className="studio-input mono"
-        readOnly
-        rows={rows}
-        value={text}
-        aria-label={label}
-        onFocus={(event) => event.currentTarget.select()}
-      />
+      <pre ref={field} className="studio-input mono">
+        {highlightCode(text, language).map((token, at) => (
+          <span
+            key={at}
+            className={token.kind === 'plain' ? undefined : `sql-${token.kind}`}
+          >
+            {token.text}
+          </span>
+        ))}
+      </pre>
       {state === 'refused' && (
         <p className="studio-error" role="alert">
-          Copying is not allowed here. Select the text and copy it.
+          Copying is not allowed here. The text is selected: copy it with the keyboard.
         </p>
       )}
     </div>

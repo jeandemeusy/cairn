@@ -72,11 +72,11 @@ function NewToken({
         <p className="token-hint">
           It is not kept and cannot be shown again. Treat it like a password.
         </p>
-        <CopyField label="Token" text={secret} rows={2} />
+        <CopyField label="Token" text={secret} />
         <CopyField
           label="Try it"
           text={curlCommand(`${origin}/api/v1/dashboards`, secret)}
-          rows={3}
+          language="shell"
         />
       </div>
     </dialog>

@@ -57,9 +57,9 @@ export function CodeDialog({
         <CopyField
           label="Command"
           text={curlCommand(address, isPrivate ? TOKEN_PLACEHOLDER : undefined)}
-          rows={3}
+          language="shell"
         />
-        <CopyField label="Address" text={address} rows={2} />
+        <CopyField label="Address" text={address} />
         <p className="token-hint">
           {isPrivate ? (
             <>

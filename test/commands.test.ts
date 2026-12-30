@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { it } from 'node:test';
 
+import { highlightCode } from '../app/(studio)/code-highlight';
 import {
   SETTINGS_GROUPS,
   SETTINGS_PAGES,
@@ -112,4 +113,32 @@ it('shows every settings page once, in its group', () => {
     SETTINGS_PAGES,
   );
   assert.ok(SETTINGS_GROUPS.every((group) => group.pages.length));
+});
+
+it('colours commands and JSON without changing a character', () => {
+  const url = "https://cairn.test/a?v.client=it's";
+  const command = mcpCommand('https://cairn.test', TOKEN_PLACEHOLDER);
+  const config = mcpConfig('https://cairn.test', TOKEN_PLACEHOLDER);
+  for (const [text, language] of [
+    [curlCommand(url), 'shell'],
+    [command, 'shell'],
+    [config, 'json'],
+    ['{"n": -1.5e3, "off": null, "bad', 'json'],
+    [url, undefined],
+  ] as const)
+    assert.equal(
+      highlightCode(text, language)
+        .map((token) => token.text)
+        .join(''),
+      text,
+    );
+  const kinds = (text: string, language: 'shell' | 'json') =>
+    new Map(
+      highlightCode(text, language).map((token) => [token.text, token.kind]),
+    );
+  assert.equal(kinds(command, 'shell').get('claude'), 'keyword');
+  assert.equal(kinds(command, 'shell').get('--transport'), 'function');
+  assert.equal(kinds(command, 'shell').get(TOKEN_PLACEHOLDER), 'placeholder');
+  assert.equal(kinds(config, 'json').get('"url"'), 'function');
+  assert.equal(kinds(config, 'json').get('"http"'), 'string');
 });

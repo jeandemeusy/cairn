@@ -85,12 +85,12 @@ export function Connect({ mcp }: { mcp: boolean }) {
             <CopyField
               label="Claude Code"
               text={mcpCommand(origin, token)}
-              rows={2}
+              language="shell"
             />
             <CopyField
               label="Other clients"
               text={mcpConfig(origin, token)}
-              rows={token ? 11 : 8}
+              language="json"
             />
           </>
         ) : (
@@ -111,7 +111,7 @@ export function Connect({ mcp }: { mcp: boolean }) {
         <CopyField
           label="Command"
           text={curlCommand(`${origin}/api/v1/dashboards`, token)}
-          rows={2}
+          language="shell"
         />
       </section>
     </main>
