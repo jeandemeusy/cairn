@@ -1,4 +1,8 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+
+import { optionalMember } from '@/lib/api/handler';
+import { appVersion } from '@/lib/version';
 
 import { NavProvider } from './nav';
 import { SearchPalette } from './search';
@@ -15,11 +19,16 @@ export const metadata: Metadata = {
  * them and the settings, with the sidebar beside them. Readable by anyone for
  * what is public; editing needs the password.
  */
-export default function StudioLayout({
+export default async function StudioLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // The version goes into the page for a signed-in visitor only. Any failure
+  // to tell who is asking counts as signed out.
+  const member = await optionalMember(
+    new Request('http://localhost', { headers: await headers() }),
+  ).catch(() => null);
   return (
     <SessionProvider>
       <NavProvider>
@@ -27,7 +36,7 @@ export default function StudioLayout({
           <a className="skip-link" href="#studio-content">
             Skip to content
           </a>
-          <Sidebar />
+          <Sidebar version={member ? appVersion() : null} />
           <div className="studio-main">
             <StudioBanner />
             <div id="studio-content" className="studio-content" tabIndex={-1}>

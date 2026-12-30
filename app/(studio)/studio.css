@@ -332,8 +332,32 @@
 .sidebar.folded .nav-link span,
 .sidebar.folded .nav-children,
 .sidebar.folded .appearance,
-.sidebar.folded .sidebar-who-text {
+.sidebar.folded .sidebar-who-text,
+.sidebar.folded .sidebar-version {
   display: none;
+}
+
+/* What is running, under everything else. */
+.sidebar-version {
+  display: block;
+  padding: 6px 10px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sidebar-version a {
+  color: inherit;
+}
+
+/* The server has moved on: stands out, folded to its icon too. */
+.sidebar-reload {
+  margin-top: 6px;
+  background: color-mix(in srgb, var(--accent-2) 14%, var(--surface));
+}
+
+[data-style='neubrutal'] .nav-link.sidebar-reload {
+  background: var(--yellow);
+  color: var(--ink);
 }
 
 .sidebar-who {
@@ -488,7 +512,8 @@
     display: inline;
   }
 
-  .sidebar.folded .nav-children {
+  .sidebar.folded .nav-children,
+  .sidebar.folded .sidebar-version {
     display: block;
   }
 

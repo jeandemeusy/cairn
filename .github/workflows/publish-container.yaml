@@ -161,7 +161,19 @@ jobs:
           pushFilter: '(\.tar\.gz$|-layer$)'
 
       - name: Build the image
-        run: nix build .#container --print-build-logs
+        env:
+          # Recorded in the image for the UI to show: the pushed commit, as in
+          # the sha- tag below. A pull request is checked out as a merge commit,
+          # so the flake is told the pushed one, which takes --impure. Any other
+          # run is on the commit itself and stays pure: on main and tags the
+          # cache's write token is on this machine.
+          CAIRN_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            nix build .#container --impure --print-build-logs
+          else
+            nix build .#container --print-build-logs
+          fi
 
       - name: Sign in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

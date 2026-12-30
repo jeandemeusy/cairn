@@ -7,14 +7,33 @@
   };
 
   outputs =
-    { nixpkgs, flake-utils, ... }:
+    {
+      self,
+      nixpkgs,
+      flake-utils,
+      ...
+    }:
     flake-utils.lib.eachDefaultSystem (
       system:
       let
-        pkgs = import nixpkgs { inherit system; };
+        pkgs = import nixpkgs {
+          inherit system;
+          # Not the machine's own, which --impure would let in.
+          config = { };
+          overlays = [ ];
+        };
         inherit (pkgs) lib;
 
         version = (lib.importJSON ./package.json).version;
+
+        # The commit the image records, for the UI to show. Only the image's
+        # environment carries it, so the app build stays cached across commits.
+        # CAIRN_COMMIT is read with --impure only; a dirty tree has no `rev`.
+        commit =
+          let
+            given = builtins.getEnv "CAIRN_COMMIT";
+          in
+          if given != "" then given else self.rev or "";
 
         # Keep the development dependency tree in the Nix store. The dev shell
         # links this into ./node_modules, making package binaries such as `next`
@@ -145,6 +164,7 @@
               "NODE_ENV=production"
               "HOSTNAME=0.0.0.0"
               "PORT=3000"
+              "CAIRN_COMMIT=${commit}"
               "HOME=/tmp"
               "TMPDIR=/tmp"
               "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
