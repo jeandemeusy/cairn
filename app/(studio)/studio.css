@@ -351,6 +351,13 @@
   border-block: 1px solid var(--line-soft);
 }
 
+/* Nothing under it for whoever is not signed in. */
+.more-appearance:last-child {
+  margin-bottom: 0;
+  padding-bottom: 10px;
+  border-bottom: 0;
+}
+
 [data-style='neubrutal'] .more-appearance {
   border-color: var(--ink);
 }
