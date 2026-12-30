@@ -82,13 +82,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 16px 14px 12px;
+
+  /* The logo stands over the icons of the links. */
+  padding: 10px 8px 8px 16px;
 }
 
 .sidebar-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   color: var(--ink);
   font-family: var(--font-display);
@@ -107,7 +109,7 @@
 .sidebar-brand span {
   font-family: Fraunces, georgia, serif;
   font-weight: 600;
-  font-size: 22px;
+  font-size: 17px;
   line-height: 1;
   letter-spacing: -0.02em;
 }
@@ -620,7 +622,7 @@
   .sidebar.folded .sidebar-head {
     flex-direction: row;
     justify-content: space-between;
-    padding: 16px 14px 12px;
+    padding: 10px 8px 8px 16px;
   }
 
   .sidebar-scrim {
