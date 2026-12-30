@@ -5,7 +5,6 @@ import {
   requireSession,
   route,
 } from '@/lib/api/handler';
-import { limitPasswordChange } from '@/lib/api/rate-limit';
 import { changePassword, passwordSource } from '@/lib/auth/accounts';
 import { sessionCookie } from '@/lib/auth/session';
 
@@ -23,7 +22,6 @@ export const GET = route(async (request: Request) => {
  */
 export const POST = route(async (request: Request) => {
   const owner = await requireSession(request);
-  limitPasswordChange(owner.userId);
   const body = await readBody(request);
   const { currentPassword, newPassword } = body;
   if (typeof currentPassword !== 'string' || !currentPassword) {

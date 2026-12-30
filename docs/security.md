@@ -37,7 +37,7 @@ Anyone signed in with an email can change their own password in Settings,
 Account, under the same length rules. It takes a session, never an API token,
 and the current password; a wrong one counts as a failed login, under the same
 limits, so the form is no second way to guess it. Each check of it is kept with
-the login attempts (below), and an account may try 10 changes a minute. The new
+the login attempts (below), and an account may make 10 requests with the right current password a minute. The new
 password must differ from the current one. The change ends the account's
 other sessions, replaces the current one, revokes its API tokens, removes its
 unused links and is audited as `account.password_change`, all in one

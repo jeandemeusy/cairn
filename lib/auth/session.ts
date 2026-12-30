@@ -139,7 +139,7 @@ export async function syncEnvUsers(): Promise<void> {
     // Held first, so a login with the old password cannot add a session
     // between the sessions being ended and the new hash being stored.
     await client.query(
-      'SELECT 1 FROM users WHERE username = $1 AND managed_by_env FOR UPDATE',
+      'SELECT 1 FROM users WHERE username = $1 AND managed_by_env FOR NO KEY UPDATE',
       [DEFAULT_USERNAME],
     );
     await client.query(

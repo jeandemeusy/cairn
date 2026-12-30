@@ -42,8 +42,8 @@ describe(
       audit: typeof import('../app/api/v1/admin/audit/route');
       queries: typeof import('../app/api/v1/queries/route');
       own: typeof import('../app/api/v1/auth/password/route');
-      limits: typeof import('../lib/api/rate-limit');
       tokens: typeof import('../app/api/v1/auth/tokens/route');
+      token: typeof import('../app/api/v1/auth/tokens/[id]/route');
     };
     let admin = '';
     let ip = 0;
@@ -132,8 +132,8 @@ describe(
         audit: await import('../app/api/v1/admin/audit/route'),
         queries: await import('../app/api/v1/queries/route'),
         own: await import('../app/api/v1/auth/password/route'),
-        limits: await import('../lib/api/rate-limit'),
         tokens: await import('../app/api/v1/auth/tokens/route'),
+        token: await import('../app/api/v1/auth/tokens/[id]/route'),
       };
       admin = cookieFrom(await signIn(undefined, ENV_PASSWORD));
     });
@@ -575,8 +575,6 @@ describe(
           assert.equal((await change(from, 'not the password')).status, 403);
         }
         assert.equal(await failures(ip), 10);
-        // Past the route's own limit, to reach the login's.
-        routes.limits.resetReadLimits();
         const locked = await change(from);
         assert.equal(locked.status, 429);
         assert.ok(locked.headers.get('retry-after'));
@@ -592,13 +590,20 @@ describe(
         assert.equal((await signIn(email, OLD)).status, 200);
       });
 
-      it('allows an account ten requests a minute', async () => {
+      it('limits an account to ten requests with the right password a minute', async () => {
         const member = await join('eager@example.org', 'viewer', OLD);
-        for (let n = 0; n < 10; n += 1) {
-          const response = await change({ cookie: member.cookie }, OLD, 'short');
-          assert.equal(response.status, 400);
+        const from = { cookie: member.cookie };
+        // What someone without the password can send does not use them up.
+        for (let n = 0; n < 11; n += 1) {
+          assert.equal((await change(from, OLD.slice(1), 'short')).status, 400);
         }
-        const limited = await change({ cookie: member.cookie });
+        for (let n = 0; n < 5; n += 1) {
+          assert.equal((await change(from, 'not the password')).status, 403);
+        }
+        for (let n = 0; n < 10; n += 1) {
+          assert.equal((await change(from, OLD, OLD)).status, 400);
+        }
+        const limited = await change(from);
         assert.equal(limited.status, 429);
         assert.ok(limited.headers.get('retry-after'));
       });
@@ -699,6 +704,31 @@ describe(
             assert.equal(Number(rows[0].tokens), 0, label);
           }
         }
+      });
+
+      it('revokes a token while the password changes, without a deadlock', async () => {
+        const member = await join('revoker@example.org', 'viewer', OLD);
+        await makeToken(member.cookie);
+        const { rows } = await (
+          await lib.app.appDb()
+        ).query('SELECT id::text FROM api_tokens WHERE user_id = $1', [
+          member.id,
+        ]);
+        const id = rows[0].id as string;
+        // The revocation holds the token and waits to write its audit entry;
+        // the change then holds the account and waits for the token.
+        const [revoked, changed] = await during(
+          () =>
+            routes.token.DELETE(
+              request('DELETE', `/api/v1/auth/tokens/${id}`, {
+                cookie: member.cookie,
+              }),
+              context({ id }),
+            ),
+          () => change({ cookie: member.cookie }),
+        );
+        assert.equal(revoked.status, 200);
+        assert.equal(changed.status, 200);
       });
 
       it('lets no login slip past a new environment password', async () => {

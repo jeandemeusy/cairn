@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 
 import { HttpError, badRequest, notFound } from '../api/errors';
+import { limitPasswordChange } from '../api/rate-limit';
 import { appDb, transaction } from '../db/app';
 import { revokeTokens } from './api-tokens';
 import { recordAudit, type Actor } from './audit';
@@ -251,7 +252,7 @@ async function anotherAdmin(
   const { rows } = await client.query<{ id: string }>(
     `SELECT id FROM users
      WHERE role = 'admin' AND disabled_at IS NULL AND password_hash IS NOT NULL
-     FOR UPDATE`,
+     FOR NO KEY UPDATE`,
   );
   return rows.some((row) => row.id !== except);
 }
@@ -273,7 +274,7 @@ export async function updateAccount(
   }
   return transaction(async (client) => {
     const { rows } = await client.query<AccountRow>(
-      `SELECT ${COLUMNS} FROM users WHERE id = $1 FOR UPDATE`,
+      `SELECT ${COLUMNS} FROM users WHERE id = $1 FOR NO KEY UPDATE`,
       [id],
     );
     const before = rows[0];
@@ -423,9 +424,10 @@ export async function acceptLink(
       hashOf(token),
     ]);
     if (found[0]) {
-      await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [
-        found[0].user_id,
-      ]);
+      await client.query(
+        'SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE',
+        [found[0].user_id],
+      );
     }
     const { rows } = await client.query<LinkRow>(
       `${LIVE_LINK} FOR UPDATE OF l`,
@@ -525,6 +527,9 @@ export async function changePassword(
     : await verifyNothing(current);
   if (!valid) throw wrong();
   await attemptSucceeded(attempt);
+  // Counted only here, so that whoever holds a session but not the password
+  // cannot use up the owner's changes.
+  limitPasswordChange(account.id);
   // Only now, so that the answer says nothing to whoever does not know it.
   if (password.normalize('NFKC') === current.normalize('NFKC')) {
     throw badRequest('Choose a password different from the current one.');
@@ -532,9 +537,11 @@ export async function changePassword(
 
   const hash = await hashPassword(password);
   return transaction(async (client) => {
-    // The account before its links, the order issueLink locks them in.
+    // The account before its links, the order issueLink locks them in. NO KEY,
+    // so that an audit entry naming the account, as revoking a token writes,
+    // does not wait for this lock while holding a row this needs.
     const { rows: locked } = await client.query<AccountRow>(
-      `SELECT ${COLUMNS} FROM users WHERE id = $1 FOR UPDATE`,
+      `SELECT ${COLUMNS} FROM users WHERE id = $1 FOR NO KEY UPDATE`,
       [account.id],
     );
     const now = locked[0];
