@@ -4,7 +4,7 @@
  * keeps a hash of each, so there is none to show.
  */
 
-export const TOKEN_PLACEHOLDER = 'cairn_t_YOUR_TOKEN';
+export const TOKEN_PLACEHOLDER = 'YOUR_API_TOKEN';
 
 /** One argument of a shell command, quoted so that nothing in it is expanded. */
 export const shellQuote = (value: string): string =>

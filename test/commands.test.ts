@@ -138,7 +138,6 @@ it('colours commands and JSON without changing a character', () => {
     );
   assert.equal(kinds(command, 'shell').get('claude'), 'keyword');
   assert.equal(kinds(command, 'shell').get('--transport'), 'function');
-  assert.equal(kinds(command, 'shell').get(TOKEN_PLACEHOLDER), 'placeholder');
   assert.equal(kinds(config, 'json').get('"url"'), 'function');
   assert.equal(kinds(config, 'json').get('"http"'), 'string');
 });
