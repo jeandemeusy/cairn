@@ -20,7 +20,12 @@ const NONE: Failing[] = [];
  * for a reader, and while it cannot be read: a badge is not the place to say so.
  */
 export function useFailing(enabled: boolean): Failing[] {
-  const [failing, setFailing] = useState<Failing[]>(NONE);
+  return useFailingRead(enabled) ?? NONE;
+}
+
+/** The same, `undefined` until it has been read. */
+export function useFailingRead(enabled: boolean): Failing[] | undefined {
+  const [failing, setFailing] = useState<Failing[]>();
   useEffect(() => {
     if (!enabled) return;
     let live = true;
@@ -39,7 +44,7 @@ export function useFailing(enabled: boolean): Failing[] {
       document.removeEventListener('visibilitychange', load);
     };
   }, [enabled]);
-  return enabled ? failing : NONE;
+  return enabled ? failing : undefined;
 }
 
 /** "2 queries and 1 fragment", each counted once however many its sources. */

@@ -1,14 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Clock3, LayoutDashboard, Search } from 'lucide-react';
 import { api, type DashboardRecord, type QuerySummary } from './api';
 import { Attention } from './attention';
 import { DashboardPreview, usePreview } from './dashboard-preview';
 import { ItemCard } from './item-card';
 import { usePersonal, type PersonalItem } from './personal';
-import { pickDashboard } from './preview';
+import { pickDashboards } from './preview';
 import { useSession } from './session';
 
 /** How many recently viewed items show before "Show all". */
@@ -17,39 +17,59 @@ const RECENT_SHOWN = 5;
 type Dashboard = Omit<DashboardRecord, 'widgets'> & {
   charts?: number;
 };
+/** The lists, and whom they were read for. */
+type Lists = {
+  reader: string;
+  dashboards: Dashboard[];
+  queries: QuerySummary[];
+  error: string;
+};
+const NO_DASHBOARDS: Dashboard[] = [];
 export function Home() {
   const { user, member } = useSession();
-  const [dashboards, setDashboards] = useState<Dashboard[]>([]);
-  const [queries, setQueries] = useState<QuerySummary[]>([]);
-  const [error, setError] = useState('');
-  const [loaded, setLoaded] = useState(false);
+  const [lists, setLists] = useState<Lists>();
   const [allRecent, setAllRecent] = useState(false);
   const favorites = usePersonal('favorites');
   const recent = usePersonal('recent');
+  const reader =
+    member === undefined
+      ? undefined
+      : `${member?.role ?? ''}:${member?.username ?? ''}`;
+  // Lists read for someone else are never drawn: after a sign out their titles
+  // are gone at once.
+  const current = lists?.reader === reader ? lists : undefined;
+  const dashboards = current?.dashboards ?? NO_DASHBOARDS;
+  const queries = current?.queries ?? [];
+  const error = current?.error ?? '';
   useEffect(() => {
+    if (reader === undefined) return;
     let live = true;
     Promise.all([
       api<{ dashboards: Dashboard[] }>('/api/v1/dashboards'),
       api<{ queries: QuerySummary[] }>('/api/v1/queries'),
     ])
       .then(([d, q]) => {
-        if (live) {
-          setDashboards(d.dashboards);
-          setQueries(q.queries);
-          setError('');
-          setLoaded(true);
-        }
+        if (live)
+          setLists({
+            reader,
+            dashboards: d.dashboards,
+            queries: q.queries,
+            error: '',
+          });
       })
       .catch(() => {
-        if (live) {
-          setError('Could not load your Home.');
-          setLoaded(true);
-        }
+        if (live)
+          setLists({
+            reader,
+            dashboards: [],
+            queries: [],
+            error: 'Could not load your Home.',
+          });
       });
     return () => {
       live = false;
     };
-  }, [member]);
+  }, [reader]);
   const find = (item: PersonalItem) =>
     item.kind === 'dashboard'
       ? dashboards.find((d) => d.slug === item.slug)
@@ -105,21 +125,26 @@ export function Home() {
     false,
   );
   // A first visit, with nothing of one's own yet, is shown what a dashboard
-  // looks like. Who is looking decides which, so that is waited for.
-  const firstVisit = !favoriteCards.length && !recentRows.length;
-  const ready = loaded && member !== undefined;
-  const pick =
-    ready && !error && firstVisit
-      ? pickDashboard(dashboards, member !== null)
-      : undefined;
-  const preview = usePreview(
-    pick?.charts ? pick.slug : undefined,
-    member?.username ?? '',
+  // looks like. Settled when the lists arrive and kept until the next visit,
+  // so starring a card does not swap the page from under it.
+  const [kept, setKept] = useState<{ reader: string; firstVisit: boolean }>();
+  if (current && kept?.reader !== current.reader)
+    setKept({
+      reader: current.reader,
+      firstVisit: !favoriteCards.length && !recentRows.length,
+    });
+  const settled = current && kept?.reader === current.reader;
+  const firstVisit = Boolean(settled && kept.firstVisit);
+  const signedIn = Boolean(member);
+  const candidates = useMemo(
+    () => (firstVisit ? pickDashboards(dashboards, signedIn) : NO_DASHBOARDS),
+    [firstVisit, dashboards, signedIn],
   );
-  const waiting = !ready || preview === undefined;
+  const preview = usePreview(candidates);
+  const waiting = !settled || preview === undefined;
   const others = cards(
     dashboards
-      .filter((d) => d.slug !== pick?.slug)
+      .filter((d) => d.slug !== preview?.slug)
       .map((d) => ({ kind: 'dashboard', slug: d.slug })),
     false,
   );
@@ -136,13 +161,9 @@ export function Home() {
       <Attention enabled={Boolean(user)} />
       {error && <p className="studio-error">{error}</p>}
       {waiting && <p className="studio-muted">Loading…</p>}
-      {!waiting && !error && pick && preview && (
+      {!waiting && !error && preview && (
         <>
-          <DashboardPreview
-            slug={pick.slug}
-            title={pick.title}
-            preview={preview}
-          />
+          <DashboardPreview preview={preview} />
           {others.length > 0 && (
             <section className="landing-section">
               <div className="landing-section-head">

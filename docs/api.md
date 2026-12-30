@@ -65,7 +65,7 @@ A token reads what its account reads, private items included, and only that:
 | `POST /api/v1/visualizations/preview` `{query, config, network?, vars?}` | Rows for an unsaved chart. |
 | `GET·POST /api/v1/dashboards` · `GET·PATCH·DELETE /api/v1/dashboards/:slug` | Dashboards. |
 | `PUT /api/v1/dashboards/:slug/widgets` `{widgets: [...]}` | Replace the layout. |
-| `GET /api/v1/dashboards/:slug/data?v.name=` | Every widget's rows in one call. |
+| `GET /api/v1/dashboards/:slug/data?v.name=&widget=` | Every widget's rows in one call. Repeat `widget=<id>` to read only those; unknown ids are ignored. |
 | `GET·POST /api/v1/dashboards/:slug/embeds` · `DELETE …/embeds/:id` | Embed links for one chart of the dashboard: list, make (`{visualization, label?, expiresInDays?, filters?}`, where `filters` fixes dashboard filter values into the link; the link is in the answer once), revoke. Editors only. See [Embeds](./embeds.md). |
 | `GET /api/v1/dashboards/:slug/bundle` | The dashboard as a bundle file. Editors only. |
 | `GET·POST /api/v1/bundles` `{bundle \| url, replace?}` · `POST /api/v1/bundles/preview` | Imported bundles; import one; what an import would do. |

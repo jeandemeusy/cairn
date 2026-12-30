@@ -14,16 +14,20 @@ type Context = { params: Promise<{ slug: string }> };
 
 /**
  * Every widget's data for a dashboard, from stored results only.
- * Variables come as `?v.range=7d&v.network=jura&v.client=0x…`.
+ * Variables come as `?v.range=7d&v.network=jura&v.client=0x…`; repeated
+ * `widget=<id>` reads only those widgets.
  */
 export const GET = route(async (request: Request, context: Context) => {
   const { slug } = await context.params;
   const audience = await audienceForRead(request);
   const dashboard = await requireDashboard(slug, audience);
+  const url = new URL(request.url);
+  const widgets = url.searchParams.getAll('widget');
   const data = await dashboardData(
     dashboard,
-    varsFromSearch(new URL(request.url)),
+    varsFromSearch(url),
     audience,
+    widgets.length ? { widgets } : undefined,
   );
   return json(request, data, {
     headers: readCache(audience, dashboard.visibility === 'private'),

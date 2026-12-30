@@ -6,7 +6,7 @@ import { ArrowRight, Search, TriangleAlert } from 'lucide-react';
 
 import { api } from './api';
 import { needsAttention, type QueryHealthEntry } from './attention-items';
-import { useFailing } from './failing';
+import { useFailingRead } from './failing';
 
 /** How many items show before the rest is left to Query health. */
 const SHOWN = 5;
@@ -17,7 +17,7 @@ const NONE: QueryHealthEntry[] = [];
  * while it loads, and none when all is well.
  */
 export function Attention({ enabled }: { enabled: boolean }) {
-  const failing = useFailing(enabled);
+  const failing = useFailingRead(enabled);
   const [health, setHealth] = useState(NONE);
   useEffect(() => {
     if (!enabled) return;
@@ -29,7 +29,9 @@ export function Attention({ enabled }: { enabled: boolean }) {
       live = false;
     };
   }, [enabled]);
-  if (!enabled) return null;
+  // Nothing before the failures are known: an item must not show as stale and
+  // then turn into a failing one.
+  if (!enabled || !failing) return null;
   const items = needsAttention(failing, health);
   if (!items.length) return null;
   const rest = items.length - SHOWN;
@@ -47,12 +49,10 @@ export function Attention({ enabled }: { enabled: boolean }) {
       <ul className="recent-list">
         {items.slice(0, SHOWN).map((item) => (
           <li key={`${item.kind}:${item.slug}`}>
-            <Link
-              href={`/queries/${item.slug}`}
-              title={`On ${item.sources.join(', ')}`}
-            >
+            <Link href={`/queries/${item.slug}`}>
               <Search size={15} aria-hidden="true" />
               <span className="recent-title">{item.title}</span>
+              <small className="studio-muted">{item.sources.join(', ')}</small>
               <span className="recent-kind">
                 {item.state === 'failed' ? 'Failing' : 'Stale'}
                 {item.kind === 'fragment' && ' fragment'}

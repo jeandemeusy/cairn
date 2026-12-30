@@ -1,61 +1,46 @@
 import { variablesOf } from '@/lib/viz/config';
 
+import type { WidgetPayload } from '../viz/widget-tile';
 import type { DashboardRecord, DashboardWidget } from './api';
+import type { DataResponse } from './dashboards/widget-data';
 
 /** How many chart tiles Home draws of the dashboard it previews. */
 export const PREVIEW_TILES = 4;
+/** How many dashboards are tried for one with something to draw. */
+const PREVIEW_DASHBOARDS = 3;
 
 /**
- * The dashboard a first visit is shown: the most recently updated one the
- * visitor may read. Signed out that is a public one only, never one that is
- * reached by its link alone.
+ * The dashboards a first visit may be shown, the most recently updated first.
+ * Signed out that is public ones only, never one reached by its link alone.
  */
-export function pickDashboard<
-  T extends Pick<DashboardRecord, 'visibility' | 'updatedAt'>,
->(dashboards: ReadonlyArray<T>, signedIn: boolean): T | undefined {
+export function pickDashboards<
+  T extends Pick<DashboardRecord, 'visibility' | 'updatedAt'> & {
+    charts?: number;
+  },
+>(dashboards: ReadonlyArray<T>, signedIn: boolean): T[] {
   return dashboards
-    .filter((dashboard) => signedIn || dashboard.visibility === 'public')
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    .filter(
+      (dashboard) =>
+        dashboard.charts &&
+        (signedIn || dashboard.visibility === 'public'),
+    )
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, PREVIEW_DASHBOARDS);
 }
 
 export type Preview = {
-  widgets: DashboardWidget[];
-  vars: Record<string, string | undefined>;
+  slug: string;
+  title: string;
+  tiles: Array<{ widget: DashboardWidget; payload: WidgetPayload }>;
+  vars: DataResponse['vars'];
   network: string;
-  sources?: string;
 };
 
-/**
- * The first chart tiles of a dashboard as it opens, on its default variables,
- * with what each chart's data is asked with. A tile with nothing to show on
- * those, hidden from the reader or waiting for a filter, is passed over.
- */
-export function previewOf(
-  dashboard: Pick<DashboardRecord, 'variables' | 'widgets'>,
-  networks: string[],
-): Preview {
-  const vars: Preview['vars'] = {};
-  for (const variable of dashboard.variables)
-    vars[variable.name] = variable.default;
-
-  // The data source is settled as the dashboard's own data would settle it.
-  const source = dashboard.variables.find((entry) => entry.type === 'network');
-  const allowed = source?.networks
-    ? networks.filter((id) => source.networks!.includes(id))
-    : networks;
-  let network = source?.default || 'all';
-  if (source && !source.fixed) {
-    if (network !== 'all' && !allowed.includes(network)) network = 'all';
-    if (network === 'all' && (source.stack === false || allowed.length === 1))
-      network = allowed[0] ?? 'all';
-  }
-  if (source) vars[source.name] = network;
-
-  const unset = (name: string) =>
-    !vars[name] ||
-    (name === source?.name && vars[name] === 'all' && allowed.length > 1);
-  const charts = dashboard.widgets.filter(
-    (widget) => widget.kind === 'visualization',
+/** The chart tiles a reader may read, in the order they are drawn. */
+function chartsOf(widgets: DashboardWidget[]): DashboardWidget[] {
+  const charts = widgets.filter(
+    // A reader is sent no query for a chart they may not read.
+    (widget) => widget.kind === 'visualization' && widget.visualization?.query,
   );
   // A saved layout says where tiles are drawn; without one, they are in order.
   if (charts.every((widget) => widget.options.layout))
@@ -64,21 +49,59 @@ export function previewOf(
         a.options.layout!.row - b.options.layout!.row ||
         a.options.layout!.column - b.options.layout!.column,
     );
-  const widgets = charts
-    .filter(({ visualization, options }) => {
-      // A reader is sent no query for a chart they may not read.
-      if (!visualization?.query) return false;
-      if (options.requires && unset(options.requires)) return false;
-      const reads = variablesOf(visualization.config);
-      return dashboard.variables.every(
-        (variable) => !reads.has(variable.name) || Boolean(vars[variable.name]),
+  return charts;
+}
+
+/**
+ * The first chart tiles of a dashboard as its page opens it: the data, the
+ * variables and the data source are all the server's answer. A tile with
+ * nothing to show, hidden or waiting for a filter, is passed over.
+ */
+export async function loadPreview(
+  candidates: ReadonlyArray<Pick<DashboardRecord, 'slug' | 'title'>>,
+  get: <T>(path: string) => Promise<T>,
+): Promise<Preview | null> {
+  for (const { slug, title } of candidates) {
+    const path = `/api/v1/dashboards/${slug}`;
+    const { dashboard } = await get<{ dashboard: DashboardRecord }>(path);
+    const charts = chartsOf(dashboard.widgets);
+    const source = dashboard.variables.find((entry) => entry.type === 'network');
+    const tiles: Preview['tiles'] = [];
+    let vars: Preview['vars'] = {};
+    for (let at = 0; at < charts.length && tiles.length < PREVIEW_TILES; ) {
+      const batch = charts.slice(at, at + PREVIEW_TILES - tiles.length);
+      at += batch.length;
+      const search = new URLSearchParams(
+        batch.map((widget) => ['widget', widget.id]),
       );
-    })
-    .slice(0, PREVIEW_TILES);
-  return {
-    widgets,
-    vars,
-    network,
-    sources: source?.networks ? allowed.join(',') : undefined,
-  };
+      const data = await get<DataResponse>(`${path}/data?${search}`);
+      vars = { ...data.vars };
+      if (source?.fixed) vars[source.name] = source.default;
+      for (const widget of batch) {
+        const entry = data.widgets.find((each) => each.id === widget.id);
+        const needed = variablesOf(widget.visualization!.config);
+        if (widget.options.requires) needed.add(widget.options.requires);
+        const waiting = dashboard.variables.some(
+          (variable) => needed.has(variable.name) && !vars[variable.name],
+        );
+        if (waiting) continue;
+        if (entry?.state === 'ok')
+          tiles.push({ widget, payload: { state: 'ok', data: entry.data } });
+        else if (entry?.state === 'error')
+          tiles.push({
+            widget,
+            payload: { state: 'error', error: entry.error },
+          });
+      }
+    }
+    if (tiles.length)
+      return {
+        slug,
+        title,
+        tiles,
+        vars,
+        network: (source && vars[source.name]) || 'all',
+      };
+  }
+  return null;
 }

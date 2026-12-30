@@ -4,57 +4,40 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 
-import { api, type DashboardRecord, type Network } from './api';
+import { api } from './api';
 import { VisualizationWidget } from './dashboards/visualization-widget';
-import { previewOf, type Preview } from './preview';
+import { loadPreview, type Preview } from './preview';
+
+type Candidates = Parameters<typeof loadPreview>[0];
 
 /**
- * The preview of a dashboard: `undefined` while it is read, `null` when there
- * is none to draw. `reader` makes it read again for someone else.
+ * The preview of the first candidate with something to draw: `undefined` while
+ * it is read, `null` when there is none or it cannot be read.
  */
 export function usePreview(
-  slug: string | undefined,
-  reader: string,
+  candidates: Candidates,
 ): Preview | null | undefined {
   const [loaded, setLoaded] = useState<{
-    key: string;
+    candidates: Candidates;
     preview: Preview | null;
   }>();
-  const key = `${reader}|${slug}`;
   useEffect(() => {
-    if (!slug) return;
+    if (!candidates.length) return;
     let live = true;
-    Promise.all([
-      api<{ dashboard: DashboardRecord }>(`/api/v1/dashboards/${slug}`),
-      api<{ networks: Network[] }>('/api/v1/networks'),
-    ])
-      .then(([{ dashboard }, { networks }]) => {
-        if (!live) return;
-        const preview = previewOf(
-          dashboard,
-          networks.map((network) => network.id),
-        );
-        setLoaded({ key, preview: preview.widgets.length ? preview : null });
-      })
-      .catch(() => live && setLoaded({ key, preview: null }));
+    void loadPreview(candidates, api)
+      .catch(() => null)
+      .then((preview) => live && setLoaded({ candidates, preview }));
     return () => {
       live = false;
     };
-  }, [slug, key]);
-  if (!slug) return null;
-  return loaded?.key === key ? loaded.preview : undefined;
+  }, [candidates]);
+  if (!candidates.length) return null;
+  return loaded?.candidates === candidates ? loaded.preview : undefined;
 }
 
-/** The first tiles of one dashboard, read only; each reads its own data. */
-export function DashboardPreview({
-  slug,
-  title,
-  preview,
-}: {
-  slug: string;
-  title: string;
-  preview: Preview;
-}) {
+/** The first tiles of one dashboard, read only. */
+export function DashboardPreview({ preview }: { preview: Preview }) {
+  const { slug, title } = preview;
   const [expanded, setExpanded] = useState<string | null>(null);
   return (
     <section className="landing-section">
@@ -67,7 +50,7 @@ export function DashboardPreview({
         </Link>
       </div>
       <div className="tile-grid">
-        {preview.widgets.map((widget) => {
+        {preview.tiles.map(({ widget, payload }) => {
           const number = widget.visualization?.type === 'number';
           const height = widget.height + (number ? 80 : 200);
           return (
@@ -83,9 +66,8 @@ export function DashboardPreview({
             >
               <VisualizationWidget
                 widget={widget}
-                payload={null}
+                payload={payload}
                 network={preview.network}
-                sources={preview.sources}
                 vars={preview.vars}
                 expanded={expanded}
                 onExpand={setExpanded}

@@ -216,7 +216,8 @@ tile in the order the page shows them, then to the next on each press.
 
 Home shows a visitor who has no favorites and nothing recently viewed the first
 chart tiles of the most recently updated dashboard they may read, on its default
-variables; signed out, only a public dashboard is chosen. Editors also see
+variables (the next ones are tried, up to three, when it has no chart to draw);
+signed out, only a public dashboard is chosen. Editors also see
 **Needs attention** there when queries keep failing or stored results are stale.
 
 A tile's note is behind its title, so it takes no room from the data: point at

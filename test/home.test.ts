@@ -1,91 +1,98 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { DashboardRecord, DashboardWidget } from '../app/(studio)/api';
+import type { DashboardWidget } from '../app/(studio)/api';
 import { needsAttention } from '../app/(studio)/attention-items';
-import { pickDashboard, previewOf } from '../app/(studio)/preview';
+import { loadPreview, pickDashboards } from '../app/(studio)/preview';
 
-const listed = [
-  { slug: 'old', visibility: 'public' as const, updatedAt: '2026-01-01' },
-  { slug: 'new', visibility: 'public' as const, updatedAt: '2026-03-01' },
-  { slug: 'link', visibility: 'unlisted' as const, updatedAt: '2026-04-01' },
-  { slug: 'mine', visibility: 'private' as const, updatedAt: '2026-05-01' },
-];
+const listed = (
+  [
+    ['old', 'public', '2026-01-01', 1],
+    ['new', 'public', '2026-03-01', 1],
+    ['empty', 'public', '2026-03-02', 0],
+    ['link', 'unlisted', '2026-04-01', 1],
+    ['mine', 'private', '2026-05-01', 1],
+  ] as const
+).map(([slug, visibility, updatedAt, charts]) => ({
+  slug,
+  visibility,
+  updatedAt,
+  charts,
+}));
+const slugs = (list: Array<{ slug: string }>) => list.map((item) => item.slug);
 
-test('a signed-out visitor is only shown a public dashboard', () => {
-  assert.equal(pickDashboard(listed, false)?.slug, 'new');
-  assert.equal(pickDashboard(listed.slice(2), false), undefined);
+test('a signed-out visitor is only shown public dashboards', () => {
+  assert.deepEqual(slugs(pickDashboards(listed, false)), ['new', 'old']);
+  assert.deepEqual(pickDashboards(listed.slice(3), false), []);
 });
 
-test('a signed-in visitor is shown the most recently updated one', () => {
-  assert.equal(pickDashboard(listed, true)?.slug, 'mine');
+test('a signed-in visitor is offered the three most recent with charts', () => {
+  assert.deepEqual(slugs(pickDashboards(listed, true)), ['mine', 'link', 'new']);
 });
 
-function chart(
-  id: string,
-  {
-    sql = 'select 1',
-    query = 'q',
-    options = {},
-  }: { sql?: string; query?: string; options?: object } = {},
-): DashboardWidget {
+function chart(id: string, query = 'q', options: object = {}) {
   return {
     id,
     kind: 'visualization',
-    visualization: { query, config: { steps: [], sql, encoding: {}, options: {} } },
-    text: '',
-    width: 6,
-    height: 280,
+    visualization: {
+      query,
+      config: { steps: [], encoding: {}, options: {} },
+    },
     options,
   } as unknown as DashboardWidget;
 }
 
-const variables: DashboardRecord['variables'] = [
-  { name: 'network', label: 'Network', type: 'network' },
-  { name: 'range', label: 'Range', type: 'range', default: '30d' },
-  { name: 'client', label: 'Client', type: 'text' },
-];
+/** Answers as the two routes do; `hidden` widgets come back without data. */
+function server(
+  boards: Record<string, DashboardWidget[]>,
+  hidden: string[] = [],
+) {
+  const asked: string[][] = [];
+  const get = async <T>(path: string): Promise<T> => {
+    const url = new URL(path, 'https://cairn.test');
+    const widgets = boards[url.pathname.split('/')[4]];
+    if (!url.pathname.endsWith('/data'))
+      return { dashboard: { variables: [], widgets } } as T;
+    const ids = url.searchParams.getAll('widget');
+    asked.push(ids);
+    return {
+      vars: {},
+      widgets: ids.map((id) =>
+        hidden.includes(id)
+          ? { id, state: 'hidden' }
+          : { id, state: 'ok', data: {} },
+      ),
+    } as T;
+  };
+  return { asked, get };
+}
 
-test('the preview takes the first chart tiles that have something to show', () => {
-  const widgets = [
-    { ...chart('heading'), kind: 'text' as const, visualization: null },
-    chart('private', { query: '' }),
-    chart('one-network', { options: { requires: 'network' } }),
-    chart('client', { options: { requires: 'client' } }),
-    ...['a', 'b', 'c', 'd', 'e'].map((id) => chart(id)),
-  ];
-  const preview = previewOf({ variables, widgets }, ['jura', 'gnosis']);
+const candidates = ['first', 'second'].map((slug) => ({ slug, title: slug }));
+
+test('only the tiles shown are asked for, past hidden ones', async () => {
+  const widgets = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => chart(id));
+  const { asked, get } = server({ first: widgets }, ['b']);
+  const preview = await loadPreview(candidates, get);
   assert.deepEqual(
-    preview.widgets.map((widget) => widget.id),
-    ['a', 'b', 'c', 'd'],
+    preview?.tiles.map((tile) => tile.widget.id),
+    ['a', 'c', 'd', 'e'],
   );
-  assert.equal(preview.network, 'all');
-  assert.equal(preview.vars.range, '30d');
+  assert.deepEqual(asked, [['a', 'b', 'c', 'd'], ['e']]);
 });
 
-test('the preview follows the saved layout and the allowed data sources', () => {
+test('the next dashboard is tried when one has nothing to draw', async () => {
   const at = (id: string, row: number) =>
-    chart(id, { options: { layout: { row, column: 0 } } });
-  const preview = previewOf(
-    {
-      variables: [
-        {
-          name: 'network',
-          label: 'Network',
-          type: 'network',
-          networks: ['gnosis'],
-        },
-      ],
-      widgets: [at('low', 9), at('high', 0)],
-    },
-    ['jura', 'gnosis'],
-  );
+    chart(id, 'q', { layout: { row, column: 0 } });
+  const { get } = server({
+    first: [chart('private', '')],
+    second: [at('low', 9), at('high', 0)],
+  });
+  const preview = await loadPreview(candidates, get);
+  assert.equal(preview?.slug, 'second');
   assert.deepEqual(
-    preview.widgets.map((widget) => widget.id),
+    preview?.tiles.map((tile) => tile.widget.id),
     ['high', 'low'],
   );
-  assert.equal(preview.network, 'gnosis');
-  assert.equal(preview.sources, 'gnosis');
 });
 
 test('each item needing attention is listed once, failures first', () => {

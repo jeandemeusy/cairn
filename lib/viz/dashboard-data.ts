@@ -232,10 +232,11 @@ export async function dashboardData(
   /** Which charts the reader may see, and how much of a failure they are told. */
   audience: Audience,
   /**
-   * Only the first widget showing this chart is read, and the others are not
-   * even looked at: an embedded tile gets its own data and nothing of the rest.
+   * What to read; the other widgets are not even looked at. `visualization` is
+   * the first widget showing that chart, so an embedded tile gets its own data
+   * and nothing of the rest. `widgets` are ids, and unknown ones are ignored.
    */
-  only?: { visualization: string },
+  only?: { visualization: string } | { widgets: string[] },
 ): Promise<{
   vars: Record<string, string | undefined>;
   widgets: WidgetData[];
@@ -245,11 +246,13 @@ export async function dashboardData(
   const sources = dashboardTargets(dashboard.variables, vars).map(
     (source) => source.id,
   );
-  const wanted = only
+  const wanted = !only
     ? dashboard.widgets
-        .filter((widget) => widget.visualization?.id === only.visualization)
-        .slice(0, 1)
-    : dashboard.widgets;
+    : 'widgets' in only
+      ? dashboard.widgets.filter((widget) => only.widgets.includes(widget.id))
+      : dashboard.widgets
+          .filter((widget) => widget.visualization?.id === only.visualization)
+          .slice(0, 1);
   const widgets = await Promise.all(
     wanted.map(async (widget): Promise<WidgetData> => {
       if (widget.kind === 'text' || widget.kind === 'image')
