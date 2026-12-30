@@ -22,7 +22,7 @@ export function Connect({ mcp }: { mcp: boolean }) {
   const token = member !== null && !anonymous ? TOKEN_PLACEHOLDER : undefined;
 
   return (
-    <main className="studio-page">
+    <main className="studio-page studio-medium">
       <header className="page-head">
         <div>
           <h1>MCP and API</h1>
