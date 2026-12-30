@@ -67,6 +67,12 @@ export type Step =
        */
       anchor?: 'latest' | 'now';
       anchorColumn?: string;
+      /**
+       * The window just before this one, as long and ending where it starts.
+       * Set by a number tile's comparison (comparison.ts), never saved; an
+       * absolute range is moved by its days instead.
+       */
+      previous?: boolean;
     }
   | {
       op: 'bucket';
@@ -498,8 +504,11 @@ export function buildSql(
             : `(SELECT max(${col}) FROM ${current})`;
           // The newest value and the count-1 before it: 10 blocks back from
           // 100 is 91 to 100.
+          const back = bind(count, 'numeric');
           add(
-            `SELECT * FROM ${current} WHERE ${col} > ${anchor} - ${bind(count, 'numeric')}`,
+            step.previous
+              ? `SELECT * FROM ${current} WHERE ${col} > ${anchor} - 2 * ${back} AND ${col} <= ${anchor} - ${back}`
+              : `SELECT * FROM ${current} WHERE ${col} > ${anchor} - ${back}`,
             scope,
           );
           return;
@@ -536,10 +545,11 @@ export function buildSql(
             : `(SELECT max(${col}) FROM ${current})`;
         // Dates count whole days: 7d is the newest day and the six before it,
         // matching how the dashboard has always counted a week.
-        const condition =
-          column.type === 'date'
-            ? `${col} > (${anchor} - ${bind(interval, 'interval')})::date`
-            : `${col} > ${anchor} - ${bind(interval, 'interval')}`;
+        const back = bind(interval, 'interval');
+        const day = column.type === 'date' ? '::date' : '';
+        const condition = step.previous
+          ? `${col} > (${anchor} - 2 * ${back})${day} AND ${col} <= (${anchor} - ${back})${day}`
+          : `${col} > (${anchor} - ${back})${day}`;
         add(`SELECT * FROM ${current} WHERE ${condition}`, scope);
         return;
       }

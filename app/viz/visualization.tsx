@@ -5,7 +5,9 @@ import { lazy, Suspense, useState, type ComponentType } from 'react';
 import './viz.css';
 import { ChartBoundary } from './chart-boundary';
 import { Grid } from './kinds/grid';
+import { Change } from './change';
 import { Figure } from './figure';
+import { comparisonLine } from './kinds/comparison';
 import { numberFigure } from './kinds/number';
 import { Share } from './kinds/share';
 import { Missing, type Column, type VisualizationProps } from './kinds/shared';
@@ -83,6 +85,13 @@ export function VisualizationBody(props: VisualizationProps) {
         columns,
         rows,
       );
+      const change = comparisonLine(
+        props.encoding,
+        props.options,
+        columns,
+        rows,
+        props.comparison,
+      );
       return (
         <div
           className="viz-number"
@@ -91,7 +100,13 @@ export function VisualizationBody(props: VisualizationProps) {
           <strong>
             <Figure figure={figure} unit={unit} />
           </strong>
-          {note && <p>{note}</p>}
+          {(change || note) && (
+            <p>
+              {change && <Change line={change} />}
+              {change && note && ' · '}
+              {note}
+            </p>
+          )}
         </div>
       );
     }

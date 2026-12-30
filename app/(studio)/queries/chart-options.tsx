@@ -240,36 +240,136 @@ function StableColors({ options, set }: { options: Options; set: Set }) {
   );
 }
 
+/** What a number is compared with, and which way is good news. */
+function CompareGroup({
+  options,
+  columns,
+  set,
+}: {
+  options: Options;
+  /** The columns the chart gives; the comparison may read one. */
+  columns: Array<{ name: string }>;
+  set: Set;
+}) {
+  const { compare } = options;
+  const names = columns.map((column) => column.name);
+  // A saved column the chart no longer gives stays listed, so it can be seen.
+  if (compare?.column && !names.includes(compare.column))
+    names.push(compare.column);
+  return (
+    <Group title="Change">
+      <Row
+        label="Compare with"
+        hint="The previous period is as long as the chart's range and ends where it starts."
+      >
+        <select
+          value={
+            compare?.with === 'column'
+              ? `column:${compare.column}`
+              : (compare?.with ?? '')
+          }
+          onChange={(event) => {
+            const picked = event.target.value;
+            const better = compare?.better;
+            set({
+              compare: !picked
+                ? undefined
+                : picked === 'previous'
+                  ? { with: 'previous', better }
+                  : {
+                      with: 'column',
+                      column: picked.slice('column:'.length),
+                      label: compare?.label,
+                      better,
+                    },
+            });
+          }}
+        >
+          <option value="">Nothing</option>
+          <option value="previous">The previous period</option>
+          {names.length > 0 && (
+            <optgroup label="A value in a column">
+              {names.map((name) => (
+                <option key={name} value={`column:${name}`}>
+                  {name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+      </Row>
+      {compare?.with === 'column' && (
+        <Row label="Reads as “vs”">
+          <Text
+            value={compare.label ?? ''}
+            placeholder="previous value"
+            onCommit={(label) =>
+              set({ compare: { ...compare, label: label || undefined } })
+            }
+          />
+        </Row>
+      )}
+      {compare && (
+        <Row label="Good news">
+          <select
+            value={compare.better ?? ''}
+            onChange={(event) =>
+              set({
+                compare: {
+                  ...compare,
+                  better: (event.target.value || undefined) as
+                    | 'up'
+                    | 'down'
+                    | undefined,
+                },
+              })
+            }
+          >
+            <option value="">Neither, no colour</option>
+            <option value="up">When it goes up</option>
+            <option value="down">When it goes down</option>
+          </select>
+        </Row>
+      )}
+    </Group>
+  );
+}
+
 /** How the chart as a whole is displayed. */
 function DisplayPanel({
   type,
   options,
   series,
+  output,
   set,
 }: {
   type: VisualizationType;
   options: Options;
   series: DrawnSeries[];
+  output: Array<{ name: string }>;
   set: Set;
 }) {
   if (type === 'number')
     return (
-      <Group title="Figure">
-        <Row label="Unit">
-          <Text
-            value={options.unit ?? ''}
-            placeholder="None"
-            onCommit={(unit) => set({ unit: unit || undefined })}
-          />
-        </Row>
-        <Row label="Text under it">
-          <Text
-            value={options.caption ?? ''}
-            placeholder="None"
-            onCommit={(caption) => set({ caption: caption || undefined })}
-          />
-        </Row>
-      </Group>
+      <>
+        <Group title="Figure">
+          <Row label="Unit">
+            <Text
+              value={options.unit ?? ''}
+              placeholder="None"
+              onCommit={(unit) => set({ unit: unit || undefined })}
+            />
+          </Row>
+          <Row label="Text under it">
+            <Text
+              value={options.caption ?? ''}
+              placeholder="None"
+              onCommit={(caption) => set({ caption: caption || undefined })}
+            />
+          </Row>
+        </Group>
+        <CompareGroup options={options} columns={output} set={set} />
+      </>
     );
   if (type === 'table')
     return (
@@ -868,6 +968,7 @@ export function OptionTabs({
   data,
   columns,
   editor,
+  output,
   x,
 }: {
   type: VisualizationType;
@@ -879,6 +980,8 @@ export function OptionTabs({
   columns?: React.ReactNode;
   /** The choice of editor for the data, beside the tabs while it is open. */
   editor: React.ReactNode;
+  /** The columns the chart's steps or SQL leave. */
+  output: Array<{ name: string }>;
   /** The column across, when the chart has one. */
   x: { name: string; type: string } | undefined;
 }) {
@@ -947,6 +1050,7 @@ export function OptionTabs({
               type={type}
               options={options}
               series={series}
+              output={output}
               set={set}
             />
           ) : name === 'axes' ? (

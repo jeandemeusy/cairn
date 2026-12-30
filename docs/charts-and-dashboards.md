@@ -156,6 +156,22 @@ percent format, the `KB`, `MB` or `GB` of the gigabytes one, and the chart's own
 unit follows the format's one, so a percent with the unit `APY` reads
 `12.3% APY`. A missing value and a date have no unit.
 
+**Compare with** (`options.compare`) writes how a number moved under it:
+
+- **The previous period** runs the chart again over the window just before its
+  range: as long, and ending where the range starts. A total is compared with
+  the total before, and a latest balance with the balance at the end of that
+  window. The chart needs exactly one *Range* step; SQL that reads
+  `{{range.start}}` or `now()` itself cannot be moved back, and compares with a
+  column. A range that ends today counts the unfinished day against a whole one.
+- **A column** of the same row, for SQL that works the earlier value out itself,
+  with the words to show after "vs".
+
+The change is a percentage, or points when the number is itself a percentage. It
+has no colour until **Good news** says which way is good. Where there is no
+percentage to give — a range of all time, a previous value of 0, stored rows that
+do not reach back over the previous period — the tile says so instead.
+
 A **dashboard** is a grid of charts and headings, in order, each 1 to 12 columns
 wide. **Edit** turns the page into its own editor:
 

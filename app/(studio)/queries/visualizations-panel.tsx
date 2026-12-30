@@ -31,6 +31,7 @@ import { sqlRanges } from '@/lib/viz/placeholders';
 import type { Step } from '@/lib/viz/transform';
 
 import { seriesOf } from '../../viz/series';
+import type { Comparison } from '@/lib/viz/comparison';
 import { VisualizationBody } from '../../viz/visualization';
 import { usePalette } from '../../style';
 import { api, ApiError, type ChartHost, type DashboardVariable } from '../api';
@@ -74,6 +75,7 @@ type PreviewData = {
   rows: unknown[][];
   truncated: boolean;
   pending: boolean;
+  comparison?: Comparison;
 };
 
 const TYPE_LABELS: Record<VisualizationType, string> = {
@@ -600,7 +602,13 @@ export function VisualizationsPanel({
           )
         : api<PreviewData>('/api/v1/visualizations/preview', {
             method: 'POST',
-            body: { query: slug, config, network, vars: previewVars },
+            body: {
+              query: slug,
+              type: draft?.type,
+              config,
+              network,
+              vars: previewVars,
+            },
           })
       )
         .then((data) => {
@@ -617,7 +625,16 @@ export function VisualizationsPanel({
       live = false;
       clearTimeout(timer);
     };
-  }, [config, buildError, slug, network, previewVars, editor, draft?.id]);
+  }, [
+    config,
+    buildError,
+    slug,
+    network,
+    previewVars,
+    editor,
+    draft?.id,
+    draft?.type,
+  ]);
 
   const update = (patch: Partial<Draft>) => {
     setDirty(true);
@@ -929,6 +946,7 @@ export function VisualizationsPanel({
                       options={shown.options}
                       columns={preview.columns}
                       rows={preview.rows}
+                      comparison={preview.comparison}
                       height={360}
                     />
                   )
@@ -967,6 +985,7 @@ export function VisualizationsPanel({
                 options={draft.options}
                 series={series}
                 set={setOptions}
+                output={preview?.columns ?? []}
                 x={preview?.columns.find(
                   (column) => column.name === shown?.encoding.x,
                 )}

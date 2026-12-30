@@ -3,6 +3,7 @@
 import { Lock } from 'lucide-react';
 import { useState } from 'react';
 
+import type { Comparison } from '@/lib/viz/comparison';
 import type { Encoding, Options, VisualizationConfig, VisualizationType } from '@/lib/viz/config';
 import { hourWindow, rangeEndDay } from '@/lib/viz/range';
 import { asText, filterRows } from '@/lib/viz/text';
@@ -17,7 +18,9 @@ import {
   numberFigure,
   type Column,
 } from './visualization';
+import { Change } from './change';
 import { Figure } from './figure';
+import { comparisonLine } from './kinds/comparison';
 
 /**
  * A visualization in the dashboard's own tile: the same header, enlarge and
@@ -33,6 +36,7 @@ export type WidgetPayload =
         rows: unknown[][];
         truncated: boolean;
         pending: boolean;
+        comparison?: Comparison;
         networks: Array<{
           id: string;
           status: 'ready' | 'pending' | 'failed';
@@ -331,6 +335,17 @@ export function WidgetTile({
       rows,
     );
     const text = [data && !rows.length ? empty : derived, note].filter(Boolean).join(' · ');
+    const change = data
+      ? comparisonLine(
+          spec.encoding,
+          spec.options,
+          columns,
+          rows,
+          data.comparison,
+        )
+      : null;
+    // The whole line, for the tooltip of a clipped one and for the image.
+    const full = [change?.text, text].filter(Boolean).join(' · ');
     if (waiting)
       return (
         <Tile
@@ -362,8 +377,16 @@ export function WidgetTile({
         status={status}
         figure={payload.state === 'loading' ? '…' : figure}
         figureUnit={payload.state === 'loading' ? undefined : unit}
-        note={text ? <p title={text}>{text}</p> : undefined}
-        noteText={text}
+        note={
+          full ? (
+            <p title={change ? `${full}\n${change.title}` : full}>
+              {change && <Change line={change} />}
+              {change && text && ' · '}
+              {text}
+            </p>
+          ) : undefined
+        }
+        noteText={full}
         rows={csv}
         source={plain ? undefined : source}
         details={plain ? undefined : details}

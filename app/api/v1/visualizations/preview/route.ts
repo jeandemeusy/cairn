@@ -3,6 +3,7 @@ import { noStore, readBody, requireEditor, route } from '@/lib/api/handler';
 import { targetNetworks } from '@/lib/query/networks';
 import { requireQuery } from '@/lib/query/store';
 import { finalizeConfig, parseConfig, parseType } from '@/lib/viz/config';
+import { withComparison } from '@/lib/viz/compare-run';
 import { runVisualization } from '@/lib/viz/run';
 import { asText } from '@/lib/viz/text';
 
@@ -28,17 +29,17 @@ export const POST = route(async (request: Request) => {
           ]),
         )
       : {};
+  // A builder needs the chart type to compile; steps and SQL do not.
+  const type = body.type === undefined ? undefined : parseType(body.type);
+  const parsed = parseConfig(body.config);
+  const run = {
+    query,
+    config: type ? finalizeConfig(type, parsed) : parsed,
+    targets: targetNetworks(typeof body.network === 'string' ? body.network : null),
+    vars,
+  };
   return noStore(
     request,
-    await runVisualization({
-      query,
-      // A builder needs the chart type to compile; steps and SQL do not.
-      config:
-        body.type === undefined
-          ? parseConfig(body.config)
-          : finalizeConfig(parseType(body.type), parseConfig(body.config)),
-      targets: targetNetworks(typeof body.network === 'string' ? body.network : null),
-      vars,
-    }),
+    await withComparison(await runVisualization(run), type, run),
   );
 });

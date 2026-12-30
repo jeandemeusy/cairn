@@ -10,6 +10,7 @@ import {
   networks as configuredNetworks,
   targetNetworks,
 } from '../query/networks';
+import { withComparison } from './compare-run';
 import { runVisualization, type VisualizationData } from './run';
 import {
   dashboardsShowing,
@@ -215,13 +216,14 @@ export async function visualizationData(
     : targetNetworks(network);
   if (!targets.length)
     throw badRequest('No matching data sources are configured');
-  return runVisualization({
+  const run = {
     query,
     config: visualization.config,
     targets,
     vars,
     cacheKey: `${visualization.id}:${visualization.updatedAt}`,
-  });
+  };
+  return withComparison(await runVisualization(run), visualization.type, run);
 }
 
 export async function dashboardData(
