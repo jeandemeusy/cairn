@@ -21,7 +21,7 @@ of settings, in tabs (a chart type shows the ones it has a use for):
   range, the number format, whether to start at zero, and a logarithmic scale.
   The right axis shows once a series is on it, and can align its zero with the
   left one (each axis keeps its own scale, and their grid lines meet);
-- **Columns** (a table) — one row per column: drag it to reorder, give it a
+- **Columns** (a table, one that groups its rows too) — one row per column: drag it to reorder, give it a
   header, a display format, an alignment, a width or a link, or hide it. A
   numeric column not shown as text can also be coloured by sign (positive
   green, negative red, zero unchanged) and draw a bar beside each number,

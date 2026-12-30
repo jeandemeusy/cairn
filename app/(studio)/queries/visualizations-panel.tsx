@@ -42,6 +42,11 @@ import { BuilderForm, Section, topValues } from './chart-builder';
 import { OptionTabs } from './chart-options';
 import { adaptBuilder, templates, type Template } from './chart-templates';
 import { FormatOptions, type ScopeColumn } from './columns';
+import {
+  followSentence,
+  groupedColumns,
+  splitColumnPatch,
+} from './grouped-columns';
 import { TableColumns } from './table-columns';
 import {
   NUMERIC,
@@ -773,13 +778,26 @@ export function VisualizationsPanel({
         : [],
     [draft, shown, preview, palette],
   );
-  const setOptions = (patch: Partial<Options>) => {
-    if (!draft) return;
-    const options = { ...draft.options, ...patch };
-    for (const key of Object.keys(options) as Array<keyof Options>) {
-      if (options[key] === undefined) delete options[key];
+  const optionsWith = (options: Options, patch: Partial<Options>): Options => {
+    const next = { ...options, ...patch };
+    for (const key of Object.keys(next) as Array<keyof Options>) {
+      if (next[key] === undefined) delete next[key];
     }
-    update({ options });
+    return next;
+  };
+  const setOptions = (patch: Partial<Options>) => {
+    if (draft) update({ options: optionsWith(draft.options, patch) });
+  };
+  // A grouped table's columns are its groups and measures, in that order; the
+  // steps leave others behind, such as the total a share is of.
+  const grouped =
+    draft?.type === 'table' && draft.mode === 'builder'
+      ? groupedColumns(draft.builder)
+      : null;
+  const setGroupedColumns = (patch: Partial<Options>) => {
+    if (!draft) return;
+    const { builder, options } = splitColumnPatch(draft.builder, patch);
+    update({ builder, options: optionsWith(draft.options, options) });
   };
 
   return (
@@ -990,11 +1008,19 @@ export function VisualizationsPanel({
                   (column) => column.name === shown?.encoding.x,
                 )}
                 columns={
-                  // A grouped table's columns are its groups and measures.
-                  draft.type === 'table' &&
-                  !(
-                    draft.mode === 'builder' && draft.builder.measures?.length
-                  ) ? (
+                  grouped ? (
+                    <TableColumns
+                      options={(config ?? draft).options}
+                      columns={grouped.flatMap(
+                        (name) =>
+                          output.find((column) => column.name === name) ?? [],
+                      )}
+                      percent={
+                        draft.builder.share && (draft.builder.share.as ?? 'share')
+                      }
+                      onChange={setGroupedColumns}
+                    />
+                  ) : draft.type === 'table' ? (
                     <TableColumns
                       options={draft.options}
                       columns={output}
@@ -1054,7 +1080,20 @@ export function VisualizationsPanel({
                         output={output}
                         slug={slug}
                         network={network}
-                        onChange={(builder) => update({ builder })}
+                        onChange={(builder) =>
+                          update({
+                            builder,
+                            ...(draft.type === 'table'
+                              ? {
+                                  options: followSentence(
+                                    draft.options,
+                                    draft.builder,
+                                    builder,
+                                  ),
+                                }
+                              : {}),
+                          })
+                        }
                       />
                     )}
                     {draft.mode === 'sql' && (

@@ -20,6 +20,7 @@ import { SplitBar } from '../split-bar';
 import {
   barFraction,
   barScale,
+  defaultFormat,
   isNumericType,
   partColumns,
   partSize,
@@ -136,7 +137,7 @@ export function Table({
           value,
           type,
           options.formats?.[name] ??
-            (numeric(at) ? (options.format ?? 'number') : undefined),
+            (numeric(at) ? defaultFormat(options) : undefined),
         );
   };
   useEffect(() => {
