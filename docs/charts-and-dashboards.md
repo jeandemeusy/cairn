@@ -126,7 +126,8 @@ right. Two more columns, a *from group* and a *to group*, can say what each name
 a client or a relay say. Bands then take the colour of the group they come from.
 Groups that each send to the next one only are drawn as columns. Any others, clients
 that pay relays and exits while exits pay relays, are drawn as a shape with one side
-for each group: a triangle for three, up to six sides. The smallest names of a full column are drawn together as *n others*, and
+for each group: a triangle for three, up to six sides, all
+equally long. The smallest names of a full column are drawn together as *n others*, and
 values of zero or less are left out.
 
 Changing a variable switches its control at once and changes the address

@@ -14,8 +14,8 @@ const LEAST = 2;
 const ROOM = 20;
 /** Left free at each end of a side, so names of two sides do not meet. */
 const CORNER = 14;
-/** How much wider than tall a shape may be drawn. */
-const STRETCH = 2;
+/** How far apart two sides that face each other are, for their height. */
+const APART = 2;
 
 type Point = { x: number; y: number };
 
@@ -69,7 +69,10 @@ export function groupsOf(flows: Flow[]): string[] {
     .map(([group]) => group);
 }
 
-/** The sides of a shape inside a box, clockwise from the left, with room for labels. */
+/**
+ * The sides of a shape inside a box, clockwise from the left, with room for
+ * labels. All are equally long: a side says which group, never how much.
+ */
 function sidesOf(
   count: number,
   width: number,
@@ -104,15 +107,16 @@ function sidesOf(
   // the sides, which depends on the room: a few rounds settle it.
   let need = { left: label, right: label, top: label, bottom: label };
   for (let round = 0; round < 4; round += 1) {
-    const h = Math.max(20, height - need.top - need.bottom);
-    const w = Math.max(
-      20,
-      Math.min(width - need.left - need.right, h * STRETCH),
-    );
-    const x0 = need.left + (width - need.left - need.right - w) / 2;
+    const wide = Math.max(20, width - need.left - need.right);
+    const tall = Math.max(20, height - need.top - need.bottom);
+    const ratio = count === 2 ? APART : (right - left) / (bottom - top);
+    const h = count === 2 ? tall : Math.min(tall, wide / ratio);
+    const w = Math.min(wide, h * ratio);
+    const x0 = need.left + (wide - w) / 2;
+    const y0 = need.top + (tall - h) / 2;
     const place = (p: Point): Point => ({
       x: x0 + ((p.x - left) / (right - left)) * w,
-      y: need.top + ((p.y - top) / (bottom - top)) * h,
+      y: y0 + ((p.y - top) / (bottom - top)) * h,
     });
     sides = unit.map((side) => {
       const from = place(side.from);
@@ -218,16 +222,17 @@ export function layoutSides(
   byside.forEach((list, at) => {
     const side = sides[at];
     for (const node of list) node.length = LEAST + node.value * scale;
-    const used =
-      list.reduce((sum, node) => sum + node.length, 0) +
-      GAP * (list.length - 1);
-    let along = (side.length - used) / 2;
+    // Spread over the whole side, so every side looks as long as it is.
+    const used = list.reduce((sum, node) => sum + node.length, 0);
+    const free = side.length - 2 * CORNER - used;
+    const gap = list.length > 1 ? free / (list.length - 1) : 0;
+    let along = list.length > 1 ? CORNER : (side.length - used) / 2;
     for (const node of list) {
       const share = (along + node.length / 2) / side.length;
       node.x = side.from.x + (side.to.x - side.from.x) * share;
       node.y = side.from.y + (side.to.y - side.from.y) * share;
       round.set(node, at + share);
-      along += node.length + GAP;
+      along += node.length + gap;
     }
   });
 

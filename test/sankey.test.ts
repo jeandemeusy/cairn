@@ -208,6 +208,16 @@ describe('Sankey between groups', () => {
           label: 90,
         });
         assert.equal(groups.length, count);
+        // Every side is as long as the others, and filled from end to end.
+        const spans = groups.map((group) => {
+          const own = nodes.filter((node) => node.group === group);
+          const [first, last] = [own[0], own.at(-1)!];
+          return (
+            Math.hypot(last.x - first.x, last.y - first.y) +
+            (first.length + last.length) / 2
+          );
+        });
+        assert.ok(Math.max(...spans) - Math.min(...spans) < 0.5, String(spans));
         const total = (list: Array<{ value: number }>) =>
           list.reduce((sum, { value }) => sum + value, 0);
         assert.equal(total(links), total(flows));
