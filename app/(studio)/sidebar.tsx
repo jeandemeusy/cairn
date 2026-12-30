@@ -22,8 +22,8 @@ import {
 } from 'lucide-react';
 
 import { Logo } from '../logo';
-import { StyleSwitch, ThemeSwitch } from '../style';
 import { api } from './api';
+import { Appearance } from './appearance';
 import { updatesText, useBundleUpdateCount } from './bundle-updates';
 import { useFailingBadge } from './failing';
 import { SearchButton } from './search';
@@ -37,7 +37,7 @@ import type { AppVersion } from '@/lib/version';
 /**
  * The studio's navigation: home, every dashboard (with the sections of the
  * one on screen), queries, the ways in for other tools and what is managed; at
- * the foot, the guide, the style switch and who is signed in. Folds to icons on wide screens; a drawer on narrow ones.
+ * the foot, the guide, the appearance and who is signed in. Folds to icons on wide screens; a drawer on narrow ones.
  */
 
 type DashboardLink = {
@@ -418,10 +418,7 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
               onNavigate={close}
             />
           </nav>
-          <div className="appearance">
-            <StyleSwitch />
-            <ThemeSwitch />
-          </div>
+          <Appearance />
           {member === undefined ? null : member ? (
             <>
               <div

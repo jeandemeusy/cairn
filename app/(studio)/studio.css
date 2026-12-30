@@ -318,20 +318,28 @@
   border-top: 1px solid var(--line-soft);
 }
 
-.sidebar-foot .appearance {
+.appearance-pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 10px;
+  border: var(--tile-border) solid var(--tile-border-color);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+
+.appearance-pop:popover-open {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  justify-self: start;
-  margin: 0 8px 8px;
+  gap: 8px;
 }
 
 /* Folded: icons only, with their names as tooltips. */
 .sidebar.folded .sidebar-brand span,
 .sidebar.folded .nav-link span,
 .sidebar.folded .nav-children,
-.sidebar.folded .appearance,
 .sidebar.folded .sidebar-who-text,
 .sidebar.folded .sidebar-version {
   display: none;
@@ -515,10 +523,6 @@
   .sidebar.folded .nav-children,
   .sidebar.folded .sidebar-version {
     display: block;
-  }
-
-  .sidebar.folded .style-switch {
-    display: flex;
   }
 
   .sidebar.folded .nav-link {
