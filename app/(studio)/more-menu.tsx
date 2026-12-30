@@ -63,6 +63,7 @@ export function MoreMenu({
           <span>Guide</span>
         </Link>
         <div className="more-appearance">
+          <span aria-hidden="true">Appearance</span>
           <StyleSwitch />
           <ThemeSwitch />
         </div>
