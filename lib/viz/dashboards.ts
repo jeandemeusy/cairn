@@ -167,6 +167,8 @@ export type DashboardSummary = Omit<Dashboard, "widgets"> & {
   folderId: string | null;
   /** Charts on it, headings not counted. */
   charts: number;
+  /** Times it was opened in the last 30 days. Editors only. */
+  opens?: number;
 };
 
 export async function listDashboards(
@@ -174,12 +176,18 @@ export async function listDashboards(
 ): Promise<DashboardSummary[]> {
   const db = await appDb();
   const { rows } = await db.query<
-    DashboardRow & { charts: number; folder_id: string | null }
+    DashboardRow & {
+      charts: number;
+      folder_id: string | null;
+      opens: number;
+    }
   >(
     `SELECT d.id, d.slug, d.title, d.description, d.visibility, d.variables,
             u.username AS created_by, d.updated_at, d.archived_at, d.folder_id,
             (SELECT count(*)::int FROM dashboard_widgets w
-             WHERE w.dashboard_id = d.id AND w.kind = 'visualization') AS charts
+             WHERE w.dashboard_id = d.id AND w.kind = 'visualization') AS charts,
+            (SELECT coalesce(sum(o.opens), 0)::int FROM dashboard_opens o
+             WHERE o.dashboard_id = d.id AND o.day > current_date - 30) AS opens
      FROM dashboards d LEFT JOIN users u ON u.id = d.created_by
      WHERE d.archived_at IS NULL
      ${seesPrivate(audience) ? "" : `AND d.visibility = 'public'`}
@@ -188,6 +196,7 @@ export async function listDashboards(
   return rows.map((row) => ({
     folderId: row.folder_id,
     charts: row.charts,
+    ...(seesEverything(audience) ? { opens: row.opens } : {}),
     id: row.id,
     slug: row.slug,
     title: row.title,
@@ -198,6 +207,16 @@ export async function listDashboards(
     updatedAt: row.updated_at.toISOString(),
     archivedAt: null,
   }));
+}
+
+/** Adds one to today's count of a dashboard's openings. */
+export async function countOpen(dashboardId: string): Promise<void> {
+  const db = await appDb();
+  await db.query(
+    `INSERT INTO dashboard_opens (dashboard_id, day) VALUES ($1, current_date)
+     ON CONFLICT (dashboard_id, day) DO UPDATE SET opens = dashboard_opens.opens + 1`,
+    [dashboardId],
+  );
 }
 
 /**

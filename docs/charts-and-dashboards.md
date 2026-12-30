@@ -221,6 +221,10 @@ The line beside the variables says how old the oldest result is, and how many
 tiles failed or are stale. **N failed** is a button: it goes to the first failed
 tile in the order the page shows them, then to the next on each press.
 
+**Views.** The list of dashboards tells editors how many times each was opened in
+the last 30 days. A browser counts once per half hour. Cairn keeps a number per
+dashboard and day and nothing about who looked: no account, no address.
+
 Home shows a visitor who has no favorites and nothing recently viewed the first
 chart tiles of the most recently updated dashboard they may read, on its default
 variables (the next ones are tried, up to three, when it has no chart to draw);
