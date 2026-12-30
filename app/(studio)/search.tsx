@@ -90,12 +90,13 @@ function pages(editor: boolean): Item[] {
     ...(editor ? [page('/queries/new', 'New query')] : []),
     page('/settings/lineage', 'Lineage', 'What reads what'),
     page('/guide', 'Guide', 'How Cairn works, and questions'),
-    page('/settings', 'Settings'),
+    page('/connect', 'MCP and API', 'Commands for an assistant or a script'),
+    page('/connect/tokens', 'API tokens'),
     ...(editor
       ? [
           page('/settings/lists', 'Lists', 'Values queries read'),
           page('/settings/bundles', 'Bundles', 'Import or export dashboards'),
-          page('/settings/runs', 'Running now', 'Settings'),
+          page('/settings/runs', 'Running now', 'Manage'),
         ]
       : []),
   ];

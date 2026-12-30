@@ -31,7 +31,7 @@ with the new URLs it prints.
 
 Then `npm run dev`, open <http://localhost:3000/>, sign in, import
 [`examples/bundles/gnosis-vpn.json`](../examples/bundles/gnosis-vpn.json) under
-**Settings → Bundles** for ready-made dashboards. The demo index registers its
+**Manage → Bundles** for ready-made dashboards. The demo index registers its
 three exits in a service registry, so the bundle finds them on its own.
 `--blokli` rebuilds the demo index each time it is given, dated up to today.
 `npm run dev:db -- stop` stops the database and `-- reset` deletes it.

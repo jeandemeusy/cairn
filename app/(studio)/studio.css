@@ -74,7 +74,9 @@
 }
 
 .sidebar.folded {
-  width: 58px;
+  /* Twice the way to the middle of an icon, and the border: folding then leaves
+     every icon where it is. */
+  width: 53px;
 }
 
 .sidebar-head {
@@ -82,13 +84,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 16px 14px 12px;
+
+  /* As tall folded, when its button takes no room. */
+  min-height: 48px;
+
+  /* The logo stands over the icons of the links. */
+  padding: 10px 8px 8px 16px;
 }
 
 .sidebar-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   color: var(--ink);
   font-family: var(--font-display);
@@ -107,7 +114,7 @@
 .sidebar-brand span {
   font-family: Fraunces, georgia, serif;
   font-weight: 600;
-  font-size: 22px;
+  font-size: 17px;
   line-height: 1;
   letter-spacing: -0.02em;
 }
@@ -262,6 +269,34 @@
   margin-top: 2px;
 }
 
+/* A title that opens on its links. Closed or folded on one of its own pages, it
+   stands for that page. */
+.nav-chevron {
+  margin-left: auto;
+  transition: transform 120ms ease;
+}
+
+.nav-failing ~ .nav-chevron {
+  margin-left: 0;
+}
+
+.nav-menu[aria-expanded='true'] .nav-chevron {
+  transform: rotate(90deg);
+}
+
+.nav-menu.is-within[aria-expanded='false'] {
+  background: var(--pressed);
+  color: var(--ink);
+}
+
+.nav-children[hidden] {
+  display: none;
+}
+
+.sidebar.folded .nav-chevron {
+  display: none;
+}
+
 .nav-children {
   margin: 2px 0 2px 19px !important;
   padding-left: 8px !important;
@@ -318,22 +353,93 @@
   border-top: 1px solid var(--line-soft);
 }
 
-.sidebar-foot .appearance {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+.more-pop {
+  position: fixed;
+  inset: auto;
+  width: 224px;
+  margin: 0;
+  padding: 6px;
+  border: var(--tile-border) solid var(--tile-border-color);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  font-size: 13px;
+}
+
+.more-pop:popover-open {
+  display: grid;
+}
+
+/* The dots stay pressed while their menu is open. */
+.sidebar-icon:has(+ .more-pop:popover-open) {
+  background: var(--pressed);
+  color: var(--ink);
+}
+
+/* Between two rules that run from edge to edge. */
+.more-appearance {
+  display: grid;
   gap: 6px;
-  justify-self: start;
-  margin: 0 8px 8px;
+  margin: 6px -6px;
+  padding: 8px 10px 8px 16px;
+  border-block: 1px solid var(--line-soft);
+}
+
+/* Nothing under it for whoever is not signed in. */
+.more-appearance:last-child {
+  margin-bottom: 0;
+  padding-bottom: 2px;
+  border-bottom: 0;
+}
+
+[data-style='neubrutal'] .more-appearance {
+  border-color: var(--ink);
+}
+
+.more-appearance > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Only one of the styles has a dark side: without the choice, no label. */
+.more-appearance > div:not(:has(fieldset)) {
+  display: none;
+}
+
+[data-style='editorial'] .more-appearance fieldset {
+  padding: 2px;
+}
+
+.more-appearance .style-switch button {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+/* Who is signed in, or the way to sign in, and the menu beside it. */
+.sidebar-account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sidebar-account > :first-child {
+  flex: 1;
+}
+
+/* The menu goes above, so that who is signed in stays in place. */
+.sidebar.folded .sidebar-account {
+  flex-direction: column-reverse;
 }
 
 /* Folded: icons only, with their names as tooltips. */
 .sidebar.folded .sidebar-brand span,
-.sidebar.folded .nav-link span,
+.sidebar.folded .nav-link > span:not(.more-pop span),
 .sidebar.folded .nav-children,
-.sidebar.folded .appearance,
-.sidebar.folded .sidebar-who-text,
-.sidebar.folded .sidebar-version {
+.sidebar.folded .sidebar-who-text {
   display: none;
 }
 
@@ -365,8 +471,8 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  margin-bottom: 4px;
-  padding: 6px 8px;
+  min-height: 44px;
+  padding: 6px 8px 6px 4px;
 }
 
 .sidebar-who-avatar {
@@ -409,20 +515,76 @@
   padding-left: 0;
 }
 
-.sidebar.folded .nav-failing {
-  margin-left: -6px;
+/* Folded: the logo gives its place to the way to unfold while the pointer is on
+   the bar, or the keyboard on the button. Without a pointer that hovers, both
+   show, one under the other. */
+@media (width > 900px) and (hover: hover) {
+  .sidebar.folded .sidebar-head {
+    position: relative;
+  }
+
+  .sidebar.folded .sidebar-fold {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    opacity: 0;
+  }
+
+  .sidebar.folded:hover .sidebar-fold,
+  .sidebar.folded .sidebar-fold:focus-visible {
+    opacity: 1;
+  }
+
+  .sidebar.folded:hover .sidebar-brand,
+  .sidebar.folded .sidebar-head:has(.sidebar-fold:focus-visible) .sidebar-brand {
+    opacity: 0;
+  }
 }
 
-.sidebar.folded .nav-link {
+/* Folded: the count sits on its icon's corner, cut out from what is behind it.
+   A drawer keeps its labels, folded or not. */
+@media (width > 900px) {
+  /* Unseen, but still under who is signed in. */
+  .sidebar.folded .sidebar-version {
+    overflow: hidden;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+
+  .sidebar.folded .nav-link:has(.nav-failing) {
+    position: relative;
+  }
+
+  .sidebar.folded .nav-failing {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 2px);
+    min-width: 15px;
+    margin: 0;
+    padding: 0 4px;
+    box-shadow: 0 0 0 2px var(--surface);
+    font-size: 10px;
+    line-height: 15px;
+  }
+}
+
+.sidebar.folded .nav-link:not(.more-pop .nav-link) {
   justify-content: center;
   padding-right: 0;
   padding-left: 0;
 }
 
 .sidebar.folded .sidebar-head {
+  flex-direction: column;
   justify-content: center;
   padding-right: 0;
   padding-left: 0;
+}
+
+@media (width > 900px) {
+  [data-style='neubrutal'] .sidebar.folded {
+    width: 54px;
+  }
 }
 
 [data-style='neubrutal'] .sidebar {
@@ -442,6 +604,8 @@
 
 /* The current page is the main blue, outlined and casting its shadow. */
 [data-style='neubrutal'] .nav-link[aria-current='page'] {
+  /* Its outline takes from the padding: the icon stays where the others are. */
+  padding: 4px 8px;
   border: 2px solid var(--ink);
   background: var(--primary);
   color: var(--on-primary);
@@ -512,13 +676,23 @@
     display: inline;
   }
 
-  .sidebar.folded .nav-children,
+  .sidebar.folded .nav-children:not([hidden]),
+  .sidebar.folded .nav-chevron,
   .sidebar.folded .sidebar-version {
     display: block;
   }
 
-  .sidebar.folded .style-switch {
-    display: flex;
+  .sidebar.folded .sidebar-account {
+    flex-direction: row;
+  }
+
+  .sidebar.folded .sidebar-who {
+    justify-content: flex-start;
+    padding: 6px 8px 6px 4px;
+  }
+
+  .sidebar.folded .sidebar-who-text {
+    display: grid;
   }
 
   .sidebar.folded .nav-link {
@@ -531,7 +705,13 @@
   }
 
   .sidebar-fold {
-    display: none !important;
+    display: none;
+  }
+
+  .sidebar.folded .sidebar-head {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 10px 8px 8px 16px;
   }
 
   .sidebar-scrim {
@@ -3700,60 +3880,20 @@ a.landing-stat:hover > svg {
   }
 }
 
-/* Settings cards are item cards; the whole card is the link. */
-.settings-cards {
+/* Commands to copy, a card for each way in. */
+.connect-card {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: var(--grid-gap);
+  gap: 12px;
+  padding: 18px 20px;
 }
 
-a.settings-card {
-  text-decoration: none;
+.connect-card + .connect-card {
+  margin-top: var(--grid-gap);
 }
 
-.settings-card-title {
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: var(--display-weight);
-  letter-spacing: -0.03em;
-  line-height: 1.2;
-}
-
-.settings-card .item-card-text {
-  display: block;
-  overflow: visible;
-}
-
-.settings-card .item-card-head svg {
-  color: var(--muted);
-}
-
-.settings-card :is(.nav-failing, .nav-update) {
-  padding-inline: 8px;
-}
-
-/* No footer rule: the arrow closes the head row, at the corner, and darkens on hover
-   like the one on the other cards. */
-.settings-card .item-card-head .settings-card-arrow {
-  margin-left: auto;
-  color: var(--muted-3);
-  transition:
-    color 140ms ease,
-    transform 140ms ease;
-}
-
-.settings-card :is(.nav-failing, .nav-update) ~ .settings-card-arrow {
-  margin-left: 0;
-}
-
-.settings-card:hover .item-card-head .settings-card-arrow {
-  color: var(--ink);
-  transform: translate(1px, -1px);
-}
-
-.settings-card.locked-control {
-  opacity: 0.6;
-  cursor: not-allowed;
+.connect-card h2 {
+  margin: 0;
+  font-size: 15px;
 }
 
 /* Recently viewed: one ruled list, not a stack of cards. */
@@ -6019,7 +6159,7 @@ a.settings-card {
   align-items: center;
   gap: 8px;
   width: calc(100% - 16px);
-  min-height: 34px;
+  height: 36px;
   margin: 0 8px 6px;
   padding: 6px 8px 6px 10px;
   border: var(--control-border) solid var(--input-border);
@@ -6060,7 +6200,7 @@ a.settings-card {
   line-height: 1.4;
 }
 
-.sidebar.folded .sidebar-search {
+[data-style] .sidebar.folded .sidebar-search {
   justify-content: center;
   width: 34px;
   margin-right: auto;
@@ -6074,6 +6214,7 @@ a.settings-card {
 }
 
 [data-style='neubrutal'] .sidebar-search {
+  padding-left: 9px;
   border-color: var(--ink);
   color: var(--ink);
 }
@@ -8269,8 +8410,7 @@ button.review-row:hover {
 }
 
 [data-style='neubrutal'] .studio h2,
-[data-style='neubrutal'] .item-card h3,
-[data-style='neubrutal'] .settings-card-title {
+[data-style='neubrutal'] .item-card h3 {
   letter-spacing: -0.02em;
 }
 
@@ -9242,17 +9382,17 @@ button.review-row:hover {
   gap: 14px;
 }
 
-.token-dialog .studio-input {
+.copy-field .studio-input {
   width: 100%;
   font-size: 12px;
 }
 
-.token-dialog textarea {
-  resize: none;
+.copy-field pre {
+  height: auto;
+  margin: 0;
   white-space: pre-wrap;
   word-break: break-all;
   line-height: 1.5;
-  field-sizing: content;
 }
 
 .token-hint {

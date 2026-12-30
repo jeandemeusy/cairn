@@ -285,6 +285,7 @@ export type SavedVisualization = {
   query: string;
   queryTitle: string;
   queryVisibility: Visibility;
+  queryArchived?: boolean;
   title: string;
   description: string;
   type: import('@/lib/viz/config').VisualizationType;

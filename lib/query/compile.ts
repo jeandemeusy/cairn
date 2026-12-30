@@ -21,7 +21,7 @@ export { isRelation };
  *   {{name}}               a declared parameter, bound as $n::<type>
  *   {{source}}             the id of the data source the run reads (also
  *                          written {{network}})
- *   {{list:name}}          a list an editor keeps under Settings → Lists, for
+ *   {{list:name}}          a list an editor keeps under Manage → Lists, for
  *                          the data source the run reads, as an array of the
  *                          list's type (`{{exits}}` is `{{list:exits}}`)
  *   {{list:name:values}}   the same values array (explicit form)
@@ -438,7 +438,7 @@ export async function compile(
         const type = await resolveList(name);
         if (!type) {
           throw badRequest(
-            `${where}: there is no list "${name}"; add it under Settings → Lists`,
+            `${where}: there is no list "${name}"; add it under Manage → Lists`,
           );
         }
         lists.add(name);

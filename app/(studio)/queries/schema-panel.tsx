@@ -158,7 +158,7 @@ export function SchemaPanel({
           </li>
           {visibleLists.map((list) => (
             <li key={list.name}>
-              <span className="list-name" title={`A list of ${list.type}, kept under Settings → Lists`}>
+              <span className="list-name" title={`A list of ${list.type}, kept under Manage → Lists`}>
                 {list.name}
               </span>
               <span className="list-parts">
@@ -181,7 +181,7 @@ export function SchemaPanel({
           ))}
           {!lists.length && (
             <li className="studio-muted">
-              No lists yet. Keep values a query reads under Settings → Lists.
+              No lists yet. Keep values a query reads under Manage → Lists.
             </li>
           )}
         </ul>

@@ -3,7 +3,7 @@
 Finding things, seeing what reads what, and deciding who a link opens for.
 
 Cmd/Ctrl+K searches dashboards, queries, charts, fragments, tables and the
-guide. **Settings → Lineage** shows one item at a time: what it is made from on
+guide. **Manage → Lineage** shows one item at a time: what it is made from on
 its left, back to the tables, and what uses it on its right, up to the
 dashboards. With nothing picked it lists the dashboards, what several of them
 share and what nothing uses. Both read

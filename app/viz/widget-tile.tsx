@@ -200,6 +200,7 @@ export function WidgetTile({
   detailSources,
   plain = false,
   onEmbed,
+  onCode,
 }: {
   id: string;
   /**
@@ -210,6 +211,8 @@ export function WidgetTile({
   plain?: boolean;
   /** Adds "Embed…" to the tile's menu, for editors. */
   onEmbed?: () => void;
+  /** Adds "Use in code…" to the tile's menu. */
+  onCode?: () => void;
   title: string;
   source?: { href: string; label: string; resultsHref?: string };
   /** The query it is drawn from, shown muted after the title. */
@@ -398,6 +401,7 @@ export function WidgetTile({
         freshness={freshness}
         menu
         onEmbed={onEmbed}
+        onCode={onCode}
         expanded={expanded}
         onExpand={onExpand}
       />
@@ -477,6 +481,7 @@ export function WidgetTile({
       freshness={freshness}
       menu
       onEmbed={onEmbed}
+      onCode={onCode}
       expanded={expanded}
       onExpand={onExpand}
     >

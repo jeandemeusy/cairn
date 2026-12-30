@@ -8,7 +8,7 @@ and comments:
 | Placeholder | Becomes |
 |---|---|
 | `{{name}}` | A declared parameter, bound as `$n::type` — never pasted into the SQL. Types: `text`, `integer`, `number`, `boolean`, `date`, `timestamp`, `address`, `text[]`, `integer[]`, `address[]`, `enum`. |
-| `{{list:name}}` | A list kept under Settings → Lists, as an array of its type (`text[]`, `numeric[]`, `bytea[]`): the values kept for the data source the run reads, and those kept for all of them. |
+| `{{list:name}}` | A list kept under Manage → Lists, as an array of its type (`text[]`, `numeric[]`, `bytea[]`): the values kept for the data source the run reads, and those kept for all of them. |
 | `{{source}}` | The id of the data source the run reads (also `{{network}}`). |
 | `{{> slug}}` | Another saved query of kind `fragment`, inlined in parentheses: `FROM {{> paid-orders}} AS o`, `WITH o AS {{> paid-orders}}`, or — for an expression fragment — `SELECT {{> cents(amount)}}`. |
 | `{{> slug(a, name => b)}}` | A fragment with arguments, given in order or by name. Each argument is an SQL expression, inlined in parentheses; it cannot contain `{{`, but `$name` passes on an argument of the fragment it is written in. |
@@ -95,7 +95,7 @@ over if it goes away. A failed run keeps the previous result serving and
 records the error on it. At most `CAIRN_SCHEDULER_CONCURRENCY` scheduled runs
 are in flight at once.
 
-**Query health** under Settings shows active runs, problems with default
+**Query health** under Manage shows active runs, problems with default
 parameter values on each source, affected dashboards, and how long runs take:
 each query's median and 95th-percentile run time over the last day, week or
 month, slowest first, and any one query's runs over time against its time
