@@ -45,13 +45,14 @@ import { FragmentTests } from './fragment-tests';
 import { HelpTip } from '../help-tip';
 import { formatSql } from '../sql-format';
 import { ShareButton } from '../share';
-import { ErrorBox } from './error-box';
+import { ErrorBox, positionOf } from './error-box';
 import { EditorTools } from './editor-tools';
 import { NetworkSwitch, ParamChips } from './editor-foot-controls';
 import { FragmentImpact } from './fragment-impact';
 import { buildCompletions } from './completions';
 import { MetaChips } from './meta-chips';
 import { MoreMenu } from './more-menu';
+import type { SqlPosition } from '@/lib/query/origin';
 import { resultAddress } from '@/lib/commands';
 import { useOrigin } from '../copy-field';
 import { PreviewResult } from './preview-result';
@@ -108,6 +109,8 @@ export function Workbench({
   const [values, setValues] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewError, setPreviewError] = useState<ApiError | null>(null);
+  // The SQL that failed, and where in it what was run began.
+  const [failedSql, setFailedSql] = useState({ sql: '', from: 0 });
   const [running, setRunning] = useState(false);
   const [stored, setStored] = useState<ResultPage | null>(null);
   const [storedError, setStoredError] = useState<ApiError | null>(null);
@@ -442,6 +445,8 @@ export function Workbench({
       if (!editor || running) return;
       // A selection runs on its own, with the query's parameters.
       const part = selection.trim();
+      const picked = part ? sqlEditor.current?.selection() : undefined;
+      const from = picked ? picked.start + picked.text.search(/\S|$/) : 0;
       // This run's own token: Cancel stops exactly it, on whichever server.
       const runKey = crypto.randomUUID();
       runKeyRef.current = runKey;
@@ -471,7 +476,10 @@ export function Workbench({
       } catch (error) {
         setPreview(null);
         if ((error as ApiError).details?.cancelled) setCancelled(true);
-        else setPreviewError(error as ApiError);
+        else {
+          setPreviewError(error as ApiError);
+          setFailedSql({ sql: draft.sql, from });
+        }
       } finally {
         runKeyRef.current = null;
         setRunning(false);
@@ -490,6 +498,20 @@ export function Workbench({
       tab,
     ],
   );
+
+  // Of no use once the SQL is edited: the place would be another one.
+  const errorPosition = useMemo<SqlPosition | null>(() => {
+    const position = positionOf(previewError);
+    if (!position || failedSql.sql !== draft.sql) return null;
+    const offset = failedSql.from + position.offset;
+    const lines = draft.sql.slice(0, offset).split('\n');
+    return {
+      ...position,
+      offset,
+      line: lines.length,
+      column: lines[lines.length - 1].length + 1,
+    };
+  }, [previewError, failedSql, draft.sql]);
 
   /** Formats the SQL in place, as one step Cmd/Ctrl+Z undoes. */
   const format = useCallback(() => {
@@ -990,6 +1012,7 @@ export function Workbench({
             onSelectionChange={setSelection}
             readOnly={readOnly}
             wrap={wrapLines}
+            errorLine={errorPosition?.line}
             completions={completions}
             columns={columnsByTable}
             height={fitEditorHeight(draft.sql, 160, readOnly ? 320 : 480)}
@@ -1147,6 +1170,11 @@ export function Workbench({
                   <PreviewResult
                     preview={preview}
                     previewError={previewError}
+                    errorPosition={errorPosition}
+                    onErrorPosition={() =>
+                      errorPosition &&
+                      sqlEditor.current?.goTo(errorPosition.offset)
+                    }
                     previewOf={previewOf}
                     name={draft.slug || 'preview'}
                     canChart={editor && hasStored && !query?.archivedAt}

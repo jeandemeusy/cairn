@@ -2037,6 +2037,37 @@ button.chip {
   height: var(--sql-line-height);
 }
 
+/* The line the last run failed on. */
+.sql-gutter .sql-error-line {
+  margin: 0 -8px 0 0;
+  padding-right: 8px;
+  background: var(--danger);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.sql-error-band {
+  position: absolute;
+  right: 0;
+  left: 0;
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+}
+
+.sql-paint code {
+  position: relative;
+}
+
+.error-place {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .sql-surface {
   position: relative;
   min-width: 0;

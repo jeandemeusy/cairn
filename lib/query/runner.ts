@@ -21,6 +21,7 @@ import {
 import type { NetworkConfig } from '../networks';
 import { columnType, type Column } from './columns';
 import { byteLimits } from './limits';
+import { offsetOf, type SqlPosition } from './origin';
 import type { BindValue } from './params';
 
 /**
@@ -236,6 +237,8 @@ export type RunRequest = {
    * code; it never runs the query.
    */
   explain?: 'plan' | 'analyze' | 'json';
+  /** Where an offset of `text` is in the SQL as written, for its errors. */
+  locate?: (offset: number) => SqlPosition | null;
 };
 
 export type RunTracking = {
@@ -263,7 +266,11 @@ type PgError = Error & {
 };
 
 /** Turns a database error into something an editor can act on. */
-function explain(error: unknown, timeoutMs: number): unknown {
+function explain(
+  error: unknown,
+  timeoutMs: number,
+  place: (position: number) => SqlPosition | null = () => null,
+): unknown {
   const pg = error as PgError;
   if (typeof pg?.code !== 'string') return error;
   if (pg.code === '57014') {
@@ -286,9 +293,11 @@ function explain(error: unknown, timeoutMs: number): unknown {
     console.error(`Database error ${pg.code}:`, redact(pg.message));
     return new HttpError(503, 'Database unavailable; try again shortly');
   }
+  const position = pg.position ? place(Number(pg.position)) : null;
   return new HttpError(400, pg.message, {
     details: {
       sqlstate: pg.code,
+      ...(position ? { position } : {}),
       ...(pg.detail ? { detail: pg.detail } : {}),
       ...(pg.hint ? { hint: pg.hint } : {}),
     },
@@ -320,6 +329,8 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
   }
 
   let broken = false;
+  // What the statement says before the query's own text.
+  let before = '';
   const tracked = request.track
     ? await startTracking(network.id, client, request.track)
     : null;
@@ -340,8 +351,9 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
     // The plan of the same wrapped statement a run would fetch from, so
     // only a query can be explained, never anything else.
     if (request.explain) {
+      before = `EXPLAIN (${request.explain === 'analyze' ? 'ANALYZE, BUFFERS, ' : ''}FORMAT ${request.explain === 'json' ? 'JSON' : 'TEXT'}) SELECT * FROM (\n`;
       const plan: QueryConfig<BindValue[]> & { queryMode: 'extended' } = {
-        text: `EXPLAIN (${request.explain === 'analyze' ? 'ANALYZE, BUFFERS, ' : ''}FORMAT ${request.explain === 'json' ? 'JSON' : 'TEXT'}) SELECT * FROM (\n${text}\n) AS cairn_query`,
+        text: `${before}${text}\n) AS cairn_query`,
         values,
         queryMode: 'extended',
       };
@@ -360,8 +372,9 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
     // `queryMode` is honoured by pg but missing from its type definitions.
     // Extended mode even without values: the simple protocol would accept a
     // second statement.
+    before = 'DECLARE cairn_cursor NO SCROLL CURSOR FOR SELECT * FROM (\n';
     const declare: QueryConfig<BindValue[]> & { queryMode: 'extended' } = {
-      text: `DECLARE cairn_cursor NO SCROLL CURSOR FOR SELECT * FROM (\n${text}\n) AS cairn_query`,
+      text: `${before}${text}\n) AS cairn_query`,
       values,
       queryMode: 'extended',
     };
@@ -431,7 +444,13 @@ export async function runReadOnly(request: RunRequest): Promise<RunOutcome> {
     await client.query('ROLLBACK').catch(() => {
       broken = true;
     });
-    throw explain(error, timeoutMs);
+    // Counted from the start of the statement around `text`. An error past
+    // its end, where the SQL breaks off, is put on its last character.
+    throw explain(error, timeoutMs, (position) => {
+      if (!request.locate) return null;
+      const at = offsetOf(before + text, position) - before.length;
+      return request.locate(Math.max(0, Math.min(at, text.length - 1)));
+    });
   } finally {
     // A query can leave session state behind that outlives its transaction —
     // a session-level advisory lock, a set_config(…, false). The connection
