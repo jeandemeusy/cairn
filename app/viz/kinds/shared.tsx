@@ -10,6 +10,8 @@ export type VisualizationProps = {
   options: Options;
   columns: Column[];
   rows: unknown[][];
+  /** Table: every row, when `rows` is a search of them; bars keep its scale. */
+  allRows?: unknown[][];
   height: number;
   /** The day a custom range ends on (`YYYY-MM-DD`), where the time axis stops. */
   rangeEnd?: string;
