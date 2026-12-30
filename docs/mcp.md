@@ -19,9 +19,9 @@ the client's settings add a server with:
 
 - URL: `https://<your cairn>/mcp`
 - Header: `Authorization: Bearer cairn_t_...` (a read-only
-  [API token](./api.md#api-tokens); create one under MCP and API, API tokens)
+  [API token](./api.md#api-tokens); create one under Connect, API tokens)
 
-**MCP and API** has these with your own address, ready to copy.
+**Connect → MCP and API** has these with your own address, ready to copy.
 
 Leave the header out to read as an anonymous visitor: `public` and `unlisted`
 items only. With a token the endpoint reads what the token's account reads.
@@ -65,7 +65,7 @@ Other clients take the same command and environment in their own settings.
 #### Reading private items
 
 Set `CAIRN_TOKEN` to a read-only API token (it starts with `cairn_t_`). Create
-one in Cairn under MCP and API, API tokens. The server exits at start if the value
+one in Cairn under Connect, API tokens. The server exits at start if the value
 does not look like a token or when `CAIRN_URL` is plain http to another
 machine (a token is only sent over https, or to localhost), and without it
 behaves as before.

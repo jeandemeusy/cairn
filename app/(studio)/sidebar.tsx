@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import {
+  ChevronRight,
   Database,
   Folder,
   House,
@@ -15,6 +16,7 @@ import {
   PanelLeftOpen,
   Plug,
   SlidersHorizontal,
+  Terminal,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -45,6 +47,71 @@ type DashboardLink = {
 };
 type DashboardFolder = { id: string; name: string };
 
+type Failing = { count: number; text: string };
+
+function FailingCount({ count, text }: Failing) {
+  return (
+    <>
+      <b className="nav-failing" aria-hidden="true">
+        {count}
+      </b>
+      <span className="sr-only">{text}</span>
+    </>
+  );
+}
+
+/**
+ * A title that shows and hides its links, and goes nowhere itself. Open on the
+ * pages it holds until it is pressed; what is pressed then stays as it was left.
+ */
+function NavMenu({
+  icon: Icon,
+  label,
+  within,
+  folded,
+  failing,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  /** Whether the page on screen is one of its own. */
+  within: boolean;
+  /** Whether the bar shows icons only; a drawer never does. */
+  folded: boolean;
+  /** Shown while its links, which say it themselves, are not. */
+  failing?: Failing;
+  children: ReactNode;
+}) {
+  const [pressed, setPressed] = useState<boolean | null>(null);
+  const id = useId();
+  const open = pressed ?? within;
+  const problem = failing && failing.count > 0 ? failing : null;
+  return (
+    <li className="nav-group">
+      <button
+        type="button"
+        className={`nav-link nav-menu${within ? ' is-within' : ''}`}
+        title={[label, problem?.text].filter(Boolean).join('. ')}
+        aria-expanded={open && !folded}
+        aria-controls={id}
+        onClick={() => {
+          // Folded, there is no room for the links: make it first.
+          if (folded) setFolded(false);
+          setPressed(folded || !open);
+        }}
+      >
+        <Icon size={16} aria-hidden="true" />
+        <span>{label}</span>
+        {problem && (folded || !open) && <FailingCount {...problem} />}
+        <ChevronRight className="nav-chevron" size={14} aria-hidden="true" />
+      </button>
+      <ul className="nav-children" id={id} hidden={!open}>
+        {children}
+      </ul>
+    </li>
+  );
+}
+
 function NavLink({
   href,
   icon: Icon,
@@ -62,7 +129,7 @@ function NavLink({
   className?: string;
   onNavigate: () => void;
   /** What keeps failing, shown as a count on the link. */
-  failing?: { count: number; text: string };
+  failing?: Failing;
   /** How many bundles have a newer file, shown as a tag on the link. */
   updates?: number;
 }) {
@@ -81,14 +148,7 @@ function NavLink({
     >
       {Icon && <Icon size={16} aria-hidden="true" />}
       <span>{label}</span>
-      {problem && (
-        <>
-          <b className="nav-failing" aria-hidden="true">
-            {problem.count}
-          </b>
-          <span className="sr-only">{problem.text}</span>
-        </>
-      )}
+      {problem && <FailingCount {...problem} />}
       {updates > 0 && (
         <b className="nav-update">
           {updates === 1 ? 'Update' : `${updates} updates`}
@@ -367,55 +427,49 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
                 onNavigate={close}
               />
             </li>
-            <li className="nav-group">
-              <NavLink
-                href="/connect"
-                icon={Plug}
-                label="MCP and API"
-                active={pathname === '/connect'}
-                onNavigate={close}
-              />
-              {within('/connect') && member && (
-                <ul className="nav-children">
-                  <li>
-                    <NavLink
-                      href="/connect/tokens"
-                      icon={KeyRound}
-                      label="API tokens"
-                      active={within('/connect/tokens')}
-                      onNavigate={close}
-                    />
-                  </li>
-                </ul>
+            <NavMenu icon={Plug} label="Connect" within={within('/connect')} folded={folded && !open}>
+              <li>
+                <NavLink
+                  href="/connect"
+                  icon={Terminal}
+                  label="MCP and API"
+                  active={pathname === '/connect'}
+                  onNavigate={close}
+                />
+              </li>
+              {member && (
+                <li>
+                  <NavLink
+                    href="/connect/tokens"
+                    icon={KeyRound}
+                    label="API tokens"
+                    active={within('/connect/tokens')}
+                    onNavigate={close}
+                  />
+                </li>
               )}
-            </li>
-            <li className="nav-group">
-              <NavLink
-                href="/settings"
-                icon={SlidersHorizontal}
-                label="Manage"
-                active={pathname === '/settings'}
-                onNavigate={close}
-                failing={within('/settings') && !folded ? undefined : failing}
-              />
-              {within('/settings') && (
-                <ul className="nav-children">
-                  {settingsPagesFor(member?.role).map((page) => (
-                    <li key={page.href}>
-                      <NavLink
-                        href={page.href}
-                        icon={page.icon}
-                        label={page.title}
-                        active={within(page.href)}
-                        onNavigate={close}
-                        failing={page.href === '/settings/runs' ? failing : undefined}
-                        updates={page.href === '/settings/bundles' ? updates : 0}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
+            </NavMenu>
+            <NavMenu
+              icon={SlidersHorizontal}
+              label="Manage"
+              within={within('/settings')}
+              folded={folded && !open}
+              failing={failing}
+            >
+              {settingsPagesFor(member?.role).map((page) => (
+                <li key={page.href}>
+                  <NavLink
+                    href={page.href}
+                    icon={page.icon}
+                    label={page.title}
+                    active={within(page.href)}
+                    onNavigate={close}
+                    failing={page.href === '/settings/runs' ? failing : undefined}
+                    updates={page.href === '/settings/bundles' ? updates : 0}
+                  />
+                </li>
+              ))}
+            </NavMenu>
           </ul>
         </nav>
 

@@ -269,6 +269,34 @@
   margin-top: 2px;
 }
 
+/* A title that opens on its links. Closed or folded on one of its own pages, it
+   stands for that page. */
+.nav-chevron {
+  margin-left: auto;
+  transition: transform 120ms ease;
+}
+
+.nav-failing ~ .nav-chevron {
+  margin-left: 0;
+}
+
+.nav-menu[aria-expanded='true'] .nav-chevron {
+  transform: rotate(90deg);
+}
+
+.nav-menu.is-within[aria-expanded='false'] {
+  background: var(--pressed);
+  color: var(--ink);
+}
+
+.nav-children[hidden] {
+  display: none;
+}
+
+.sidebar.folded .nav-chevron {
+  display: none;
+}
+
 .nav-children {
   margin: 2px 0 2px 19px !important;
   padding-left: 8px !important;
@@ -648,7 +676,8 @@
     display: inline;
   }
 
-  .sidebar.folded .nav-children,
+  .sidebar.folded .nav-children:not([hidden]),
+  .sidebar.folded .nav-chevron,
   .sidebar.folded .sidebar-version {
     display: block;
   }
@@ -3865,57 +3894,6 @@ a.landing-stat:hover > svg {
 .connect-card h2 {
   margin: 0;
   font-size: 15px;
-}
-
-/* Settings cards are item cards; the whole card is the link. */
-.settings-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: var(--grid-gap);
-}
-
-a.settings-card {
-  text-decoration: none;
-}
-
-.settings-card-title {
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: var(--display-weight);
-  letter-spacing: -0.03em;
-  line-height: 1.2;
-}
-
-.settings-card .item-card-text {
-  display: block;
-  overflow: visible;
-}
-
-.settings-card .item-card-head svg {
-  color: var(--muted);
-}
-
-.settings-card :is(.nav-failing, .nav-update) {
-  padding-inline: 8px;
-}
-
-/* No footer rule: the arrow closes the head row, at the corner, and darkens on hover
-   like the one on the other cards. */
-.settings-card .item-card-head .settings-card-arrow {
-  margin-left: auto;
-  color: var(--muted-3);
-  transition:
-    color 140ms ease,
-    transform 140ms ease;
-}
-
-.settings-card :is(.nav-failing, .nav-update) ~ .settings-card-arrow {
-  margin-left: 0;
-}
-
-.settings-card:hover .item-card-head .settings-card-arrow {
-  color: var(--ink);
-  transform: translate(1px, -1px);
 }
 
 /* Recently viewed: one ruled list, not a stack of cards. */
@@ -8432,8 +8410,7 @@ button.review-row:hover {
 }
 
 [data-style='neubrutal'] .studio h2,
-[data-style='neubrutal'] .item-card h3,
-[data-style='neubrutal'] .settings-card-title {
+[data-style='neubrutal'] .item-card h3 {
   letter-spacing: -0.02em;
 }
 

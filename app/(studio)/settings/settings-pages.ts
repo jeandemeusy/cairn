@@ -7,12 +7,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-/** One inventory for the Manage landing page and its sidebar sub-navigation. */
+/** The pages under Manage in the sidebar. */
 export type SettingsPage = {
   href: string;
   icon: LucideIcon;
   title: string;
-  text: string;
   editorOnly: boolean;
   /** Only administrators. */
   adminOnly?: boolean;
@@ -24,35 +23,30 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     href: '/settings/runs',
     icon: Activity,
     title: 'Query health',
-    text: 'What is running now, how long each query takes to run, stale results and the dashboards they affect.',
     editorOnly: true,
   },
   {
     href: '/settings/lineage',
     icon: Workflow,
     title: 'Lineage',
-    text: 'What every chart is made from, and what would change with it: tables, fragments, queries, charts and dashboards, and how they read each other.',
     editorOnly: false,
   },
   {
     href: '/settings/lists',
     icon: ListChecks,
     title: 'Lists',
-    text: 'Values queries read as {{list:name}}, kept per data source or for all of them. Changing one reruns the queries that read it.',
     editorOnly: true,
   },
   {
     href: '/settings/bundles',
     icon: PackageOpen,
     title: 'Bundles',
-    text: 'Import a dashboard, its charts and its queries from a bundle file or URL. Export any dashboard as one from its Share menu.',
     editorOnly: true,
   },
   {
     href: '/settings/users',
     icon: Users,
     title: 'Users',
-    text: 'Who may sign in and with which role: viewers read, editors edit, admins manage accounts. Add people by email and hand them a link to choose a password.',
     editorOnly: true,
     adminOnly: true,
   },
