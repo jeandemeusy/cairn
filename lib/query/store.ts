@@ -7,6 +7,7 @@ import { seesEverything, seesPrivate, type Audience } from '../auth/audience';
 import type { Principal } from '../auth/session';
 import { actorFor, recordAudit } from '../auth/audit';
 import { appDb, transaction } from '../db/app';
+import { refreshInterval } from './interval';
 import {
   BUILTIN_FRAGMENTS,
   builtinFragment,
@@ -323,23 +324,6 @@ function oneOf<T extends string>(
   return value as T;
 }
 
-function refresh(input: Record<string, unknown>): number | null | undefined {
-  if (!('refreshSeconds' in input)) return undefined;
-  const value = input.refreshSeconds;
-  if (value === null) return null;
-  if (
-    typeof value !== 'number' ||
-    !Number.isInteger(value) ||
-    value < 60 ||
-    value > 7 * 86_400
-  ) {
-    throw badRequest(
-      'refreshSeconds must be null or an integer from 60 to 604800',
-    );
-  }
-  return value;
-}
-
 /** A whole number from `min` to `max`, null to clear it, or undefined when absent. */
 function bounded(
   input: Record<string, unknown>,
@@ -490,7 +474,7 @@ export async function createQuery(
   const title = text(input, 'title', { required: true, max: 200 })?.trim();
   if (!title) throw badRequest('title must not be empty');
   const kind = oneOf(input, 'kind', ['query', 'fragment'] as const) ?? 'query';
-  const refreshSeconds = refresh(input) ?? null;
+  const refreshSeconds = refreshInterval(input) ?? null;
   const limits = limitsOf(input);
 
   await transaction(async (client) => {
@@ -616,7 +600,7 @@ export async function updateQuery(
   if (visibility) set('visibility', visibility);
   const combine = oneOf(input, 'combine', ['concat', 'hidden'] as const);
   if (combine) set('combine', combine);
-  const refreshSeconds = refresh(input);
+  const refreshSeconds = refreshInterval(input);
   if (refreshSeconds !== undefined) {
     set('refresh_seconds', refreshSeconds);
     if (refreshSeconds !== null) {

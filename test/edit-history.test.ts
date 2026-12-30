@@ -13,6 +13,7 @@ const settings = (title: string): EditSettings => ({
   visibility: 'private',
   variables: [],
   firstTab: null,
+  refreshSeconds: null,
 });
 const widget = (id: string) =>
   ({ id, kind: 'text', text: id }) as unknown as NonNullable<

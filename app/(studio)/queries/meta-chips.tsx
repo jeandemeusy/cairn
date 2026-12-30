@@ -12,7 +12,10 @@ import {
   Timer,
 } from 'lucide-react';
 
+import { refreshOptions } from '../refresh-options';
+import { RefreshedBy } from './refreshed-by';
 import type {
+  ChartHost,
   Combine,
   Kind,
   QueryRecord,
@@ -21,16 +24,6 @@ import type {
 } from '../api';
 import { ago, took } from '../time';
 import { when, type Draft } from './workbench-draft';
-
-const REFRESH_OPTIONS: Array<{ label: string; value: number | null }> = [
-  { label: 'Not scheduled', value: null },
-  { label: 'Every minute', value: 60 },
-  { label: 'Every 5 minutes', value: 300 },
-  { label: 'Every 15 minutes', value: 900 },
-  { label: 'Hourly', value: 3_600 },
-  { label: 'Every 6 hours', value: 21_600 },
-  { label: 'Daily', value: 86_400 },
-];
 
 export type DraftUpdate = <K extends keyof Draft>(
   key: K,
@@ -44,6 +37,7 @@ export function MetaChips({
   update,
   onSlugTyped,
   readOnly,
+  refreshedBy,
   isFragment,
   query,
   lastRun,
@@ -57,6 +51,8 @@ export function MetaChips({
   /** The slug was typed by hand: it no longer follows the title. */
   onSlugTyped: () => void;
   readOnly: boolean;
+  /** The dashboard that refreshes it more often than its own schedule. */
+  refreshedBy: ChartHost | undefined;
   isFragment: boolean;
   query: QueryRecord | null;
   lastRun: ResultPage['networks'][number] | undefined;
@@ -147,7 +143,7 @@ export function MetaChips({
             )
           }
         >
-          {REFRESH_OPTIONS.map((option) => (
+          {refreshOptions(draft.refreshSeconds).map((option) => (
             <option key={option.label} value={option.value ?? ''}>
               {option.label}
             </option>
@@ -175,6 +171,7 @@ export function MetaChips({
           </label>
         </>
       )}
+      {refreshedBy && <RefreshedBy dashboard={refreshedBy} />}
       {lastRun && (
         <button
           type="button"

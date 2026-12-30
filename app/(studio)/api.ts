@@ -265,6 +265,7 @@ export type ChartHost = {
   title: string;
   charts: number;
   variables: DashboardVariable[];
+  refreshSeconds: number | null;
   /** The charts of that query it shows. */
   chartIds: string[];
 };
@@ -314,6 +315,8 @@ export type DashboardRecord = {
   variables: DashboardVariable[];
   /** Names the tab above the first heading; `null` when read as one page. */
   firstTab: string | null;
+  /** How often all it shows is refreshed; `null` leaves that to each query. */
+  refreshSeconds: number | null;
   createdBy: string | null;
   updatedAt: string;
   archivedAt: string | null;

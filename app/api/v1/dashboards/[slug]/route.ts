@@ -6,6 +6,7 @@ import {
   requireEditor,
   route,
 } from '@/lib/api/handler';
+import { nudgeScheduler } from '@/lib/query/scheduler';
 import {
   archiveDashboard,
   forReader,
@@ -27,13 +28,17 @@ export const GET = route(async (request: Request, context: Context) => {
   });
 });
 
-/** Title, description, visibility, variables and tabs. Widgets go through /widgets. */
+/** Title, description, visibility, variables, tabs and schedule. Widgets go through /widgets. */
 export const PATCH = route(async (request: Request, context: Context) => {
   const principal = await requireEditor(request);
   const { slug } = await context.params;
-  return noStore(request, {
-    dashboard: await updateDashboard(slug, await readBody(request), principal),
-  });
+  const dashboard = await updateDashboard(
+    slug,
+    await readBody(request),
+    principal,
+  );
+  nudgeScheduler();
+  return noStore(request, { dashboard });
 });
 
 export const DELETE = route(async (request: Request, context: Context) => {

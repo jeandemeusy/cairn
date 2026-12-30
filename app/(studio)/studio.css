@@ -6043,6 +6043,20 @@ button.chip {
   color: var(--muted);
 }
 
+.drawer-schedule {
+  display: grid;
+  gap: 8px;
+}
+
+.drawer-schedule h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.drawer-schedule p {
+  margin: 0;
+}
+
 .danger-zone {
   display: grid;
   gap: 8px;
