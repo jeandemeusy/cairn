@@ -141,6 +141,10 @@ export type TableColumnOptions = {
   width?: number;
   monospace?: boolean;
   condensed?: boolean;
+  /** Numeric columns: positive values green, negative red. */
+  signColor?: boolean;
+  /** Numeric columns: a bar scaled to the column's largest absolute value. */
+  bar?: boolean;
   /** URL template; {{column}} inserts a URL-encoded value from the row. */
   link?: string;
 };
@@ -420,6 +424,8 @@ export function parseConfig(input: unknown): VisualizationConfig {
       const display: TableColumnOptions = {};
       if (entry.text) display.text = true;
       if (entry.monospace) display.monospace = true;
+      if (entry.signColor) display.signColor = true;
+      if (entry.bar) display.bar = true;
       if (typeof entry.condensed === 'boolean')
         display.condensed = entry.condensed;
       if (entry.link !== undefined && entry.link !== null && entry.link !== '') {
