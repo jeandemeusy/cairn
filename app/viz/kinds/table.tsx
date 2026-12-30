@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
 
 import { tableLink } from '@/lib/viz/links';
 import { asText } from '@/lib/viz/text';
 
 import { formatCell, formatTableText, isTimeType, timeParts } from '../format';
+import { barFraction, barScale, isNumericType, signOf } from '../table-cells';
 import { sortTableRows } from '../table-sort';
 import { index, type VisualizationProps } from './shared';
 
@@ -30,6 +31,7 @@ export function Table({
   options,
   columns,
   rows,
+  allRows,
   height,
   onSelect,
 }: VisualizationProps) {
@@ -69,8 +71,16 @@ export function Table({
         : rows,
     [rows, columns, sort],
   );
-  const numeric = (at: number) =>
-    ['integer', 'bigint', 'float', 'numeric'].includes(columns[at].type);
+  const numeric = (at: number) => isNumericType(columns[at].type);
+  // Over every loaded row, so that paging, sorting and searching keep the scale.
+  const scales = new Map(
+    shown
+      .filter((entry) => {
+        const display = options.tableColumns?.[entry.name];
+        return display?.bar && !display.text && numeric(entry.at);
+      })
+      .map((entry) => [entry.at, barScale(allRows ?? rows, entry.at)]),
+  );
   useEffect(() => {
     const node = tableRef.current;
     if (!node) return;
@@ -218,15 +228,26 @@ export function Table({
                   const size = display?.width
                     ? { width: display.width, minWidth: display.width }
                     : undefined;
+                  const sign =
+                    display?.signColor && !display.text && numeric(entry.at)
+                      ? signOf(value)
+                      : null;
+                  const scale = scales.get(entry.at);
+                  const fraction =
+                    scale === undefined ? 0 : barFraction(value, scale);
                   return (
                     <td
                       key={entry.name}
-                      className={[
-                        `align-${align}`,
-                        type === 'bytes' || display?.monospace ? 'mono' : '',
-                        display?.width ? 'fixed' : '',
-                        time ? 'time' : '',
-                      ].join(' ')}
+                      className={
+                        [
+                          `align-${align}`,
+                          type === 'bytes' || display?.monospace ? 'mono' : '',
+                          display?.width ? 'fixed' : '',
+                          time ? 'time' : '',
+                        ].join(' ') +
+                        (sign ? (sign > 0 ? ' positive' : ' negative') : '') +
+                        (scale === undefined ? '' : ' bar-column')
+                      }
                       style={size}
                       title={text !== full || display?.width ? full : undefined}
                       onCopy={(event) => {
@@ -235,6 +256,13 @@ export function Table({
                         event.preventDefault();
                       }}
                     >
+                      {fraction > 0 && (
+                        <span
+                          className={`viz-cell-bar${signOf(value) === -1 ? ' negative' : ''}`}
+                          style={{ '--bar': fraction } as CSSProperties}
+                          aria-hidden="true"
+                        />
+                      )}
                       {link ? (
                         <a
                           className="viz-row-link"
