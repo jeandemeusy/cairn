@@ -275,7 +275,7 @@ async function exportFigure(
   );
   // With a unit the line is longer, so it is sized to stay inside the image.
   const size = unit
-    ? Math.min(68, (width - pad * 2) / (figureChars(figure, unit) * 0.64))
+    ? Math.min(68, (width - pad * 2) / ((figure.length + unitSuffix(unit).length * 0.55) * 0.64))
     : 68;
   const value = svgText(figure, pad, pad + 92, faces.display, palette.ink, {
     'font-size': String(size),

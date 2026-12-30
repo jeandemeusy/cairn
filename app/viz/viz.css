@@ -37,6 +37,16 @@
   letter-spacing: normal;
 }
 
+/* A long unit goes under the figure and wraps there, so that it never pushes
+   the number out of the tile. */
+.figure-unit.own-line {
+  display: block;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Outside a dashboard's grid (an embed) a figure follows the tile's width
    alone: one with a unit also shrinks to fit its length. */
 :not(.dashboard-cell) > .chart-card.menu-mode.metric > strong:has(.figure-unit) {

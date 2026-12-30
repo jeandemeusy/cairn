@@ -50,6 +50,8 @@ test('the unit counts towards the figure’s length at its own scale', () => {
   assert.equal(unitSuffix('GB'), ' GB');
   assert.equal(figureChars('1,234', ''), 5);
   assert.equal(figureChars('12', 'GB'), 2 + 3 * 0.55);
+  // A long unit has a line of its own and takes nothing from the number.
+  assert.equal(figureChars('7,357', 'wxHOPR per relayed node'), 5);
 });
 
 test('the unit option is trimmed and limited', () => {

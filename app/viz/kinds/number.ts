@@ -98,10 +98,20 @@ export function unitSuffix(unit: string): string {
   return !unit || unit.startsWith('%') ? unit : ` ${unit}`;
 }
 
+/** Beside the figure it would leave a narrow tile no room for the number. */
+export function hasLongUnit(unit: string): boolean {
+  return unit.length > 10;
+}
+
 /**
  * The length a figure is sized by, in characters of the figure's own size: the
- * unit is drawn at half of it, counted a little over for wide capitals.
+ * unit is drawn at half of it, counted a little over for wide capitals. A long
+ * unit has its own line, so it takes nothing from the figure.
  */
 export function figureChars(figure: string, unit: string): number {
-  return Math.max(figure.length + unitSuffix(unit).length * 0.55, 1);
+  return Math.max(
+    figure.length +
+      (hasLongUnit(unit) ? 0 : unitSuffix(unit).length * 0.55),
+    1,
+  );
 }
