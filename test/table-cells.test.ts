@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import {
+  defaultFormat,
   barFraction,
   barScale,
   partColumns,
@@ -89,4 +90,14 @@ it('scales split bars to the largest total of parts over all rows', () => {
 it('keeps the total of very large parts finite', () => {
   const huge = '9'.repeat(400);
   assert.equal(splitScale([[huge, huge]], [0, 1]), Number.MAX_VALUE);
+});
+
+it('a column without a format takes the chart’s, but not the percent of its share', () => {
+  assert.equal(defaultFormat({}), 'number');
+  assert.equal(defaultFormat({ format: 'decimal' }), 'decimal');
+  assert.equal(defaultFormat({ format: 'percent' }), 'percent');
+  assert.equal(
+    defaultFormat({ format: 'percent', formats: { share: 'percent' } }),
+    'number',
+  );
 });

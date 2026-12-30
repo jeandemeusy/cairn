@@ -1,3 +1,4 @@
+import type { Format, Options } from '@/lib/viz/config';
 import { asText } from '@/lib/viz/text';
 
 const NUMERIC_TYPES = ['integer', 'bigint', 'float', 'numeric'];
@@ -83,4 +84,16 @@ export function splitScale(rows: unknown[][], parts: number[]): number {
     (largest, row) => Math.max(largest, splitTotal(row, parts)),
     0,
   );
+}
+
+/**
+ * How a numeric column without a format of its own is shown. A simple table
+ * with a share is saved with percent as the chart's format, which is that
+ * column's and would show a count of 58 as 5,800%.
+ */
+export function defaultFormat(options: Options): Format {
+  const own = Object.values(options.formats ?? {}).includes('percent');
+  return options.format && !(options.format === 'percent' && own)
+    ? options.format
+    : 'number';
 }
