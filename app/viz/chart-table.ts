@@ -113,6 +113,7 @@ const KINDS: Record<string, string> = {
   bar: 'Bar chart',
   pie: 'Pie chart',
   donut: 'Donut chart',
+  sankey: 'Sankey chart',
 };
 
 /** Series named in a description before the rest are counted. */

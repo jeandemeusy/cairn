@@ -188,6 +188,8 @@ export function guessEncoding(
         x: columns[1]?.name,
         value: numbers.at(-1)?.name,
       };
+    case 'sankey':
+      return { x, row: others[1]?.name, value: numbers[0]?.name };
     case 'table':
       return {};
     default:

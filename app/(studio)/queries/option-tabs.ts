@@ -14,7 +14,8 @@ export function tabsOf(type: VisualizationType): Tab[] {
   if (CARTESIAN.includes(type)) return ['data', 'display', 'axes', 'series'];
   if (type === 'share' || type === 'pie') return ['data', 'display', 'series'];
   if (type === 'table') return ['data', 'columns', 'display'];
-  if (type === 'heatmap' || type === 'cohort') return ['data'];
+  if (type === 'heatmap' || type === 'cohort' || type === 'sankey')
+    return ['data'];
   return ['data', 'display'];
 }
 

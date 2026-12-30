@@ -20,6 +20,7 @@ export const VISUALIZATION_TYPES = [
   'pie',
   'heatmap',
   'cohort',
+  'sankey',
   'table',
 ] as const;
 
@@ -50,15 +51,15 @@ export type Format = (typeof FORMATS)[number] | TimeFormat;
 const ALL_FORMATS: readonly string[] = [...FORMATS, ...TIME_FORMATS];
 
 export type Encoding = {
-  /** The category or time axis; the label of a share; a heatmap's columns. */
+  /** The category or time axis; the label of a share; a heatmap's columns; where a Sankey's flows come from. */
   x?: string;
   /** The plotted values; the number tile's figure is the first row of y[0]. */
   y?: string[];
   /** Splits long-form rows into one series per value of this column. */
   series?: string;
-  /** A heatmap's rows; a cohort grid's cohort. */
+  /** A heatmap's rows; a cohort grid's cohort; where a Sankey's flows go. */
   row?: string;
-  /** The cell value of a heatmap or cohort grid. */
+  /** The cell value of a heatmap or cohort grid; how much a Sankey's flow is. */
   value?: string;
   /** Number tile: a second column read from the same row, shown as its note. */
   note?: string;

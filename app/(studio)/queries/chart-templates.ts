@@ -56,6 +56,18 @@ function categoryColumn(
   );
 }
 
+/** The two columns flows most likely go between: named so, else the first two of text. */
+function endColumns(columns: ScopeColumn[]): ScopeColumn[] {
+  const text = columns.filter(
+    (column) => column.type === 'text' && column.name !== 'network',
+  );
+  const from = text.find((column) => /^(from|source|sender|payer)/i.test(column.name));
+  const to = text.find(
+    (column) => /^(to|target|destination|receiver|payee|relay)/i.test(column.name),
+  );
+  return from && to ? [from, to] : text.slice(0, 2);
+}
+
 /** `block`, `deployed_block`, `block_number`: a position on the chain. */
 const BLOCKISH = /(^|_)block(_number)?$/i;
 
@@ -232,6 +244,24 @@ export function templates(columns: ScopeColumn[]): Template[] {
       options: { stacked: true },
     });
   }
+  const [from, to] = endColumns(columns);
+  if (to) {
+    out.push({
+      id: 'flows',
+      title: 'Flows',
+      description: `${amount ? `How much ${amount.name} goes` : 'How many rows go'} from each ${from.name} to each ${to.name}.`,
+      type: 'sankey',
+      builder: {
+        ...(time ? { window: { column: time.name } } : {}),
+        groups: [{ column: from.name }, { column: to.name }],
+        measures: [
+          amount
+            ? { fn: 'sum', columns: [amount.name], as: `total_${amount.name}` }
+            : COUNT,
+        ],
+      },
+    });
+  }
   if (moment) {
     out.push({
       id: 'hours',
@@ -316,6 +346,12 @@ export function adaptBuilder(
         ];
       }
       break;
+    case 'sankey': {
+      if (groups.length >= 2 && !groups.some((group) => group.unit)) break;
+      const [from, to] = endColumns(columns);
+      if (to) next.groups = [{ column: from.name }, { column: to.name }];
+      break;
+    }
     default:
       break;
   }

@@ -113,6 +113,24 @@ export function placeholderData(
     };
   }
 
+  if (type === 'sankey') {
+    const [from, to] = [encoding.x ?? 'from', encoding.row ?? 'to'];
+    const name = (column: string, at: number) =>
+      addressLike(column) ? address(column, at) : `${column} ${at + 1}`;
+    return {
+      columns: [
+        { name: from, type: 'text' },
+        { name: to, type: 'text' },
+        { name: encoding.value ?? yNames[0], type: 'float' },
+      ],
+      rows: Array.from({ length: 12 }, (_, at) => [
+        name(from, at % 4),
+        name(to, at % 3),
+        Math.round(100 * (0.2 + noise(from, at))),
+      ]),
+    };
+  }
+
   if (type === 'share' || type === 'pie') {
     const xName = encoding.x ?? 'name';
     return {

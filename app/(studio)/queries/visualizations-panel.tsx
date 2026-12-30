@@ -8,6 +8,7 @@ import {
   ChartBarDecreasing,
   ChartPie,
   Grid3x3,
+  Waypoints,
   Hash,
   Rows3,
   Save,
@@ -91,6 +92,7 @@ const TYPE_LABELS: Record<VisualizationType, string> = {
   share: 'Share',
   pie: 'Pie',
   heatmap: 'Heatmap',
+  sankey: 'Sankey',
   cohort: 'Cohort grid',
   table: 'Table',
 };
@@ -103,6 +105,7 @@ export const TYPE_ICONS: Record<VisualizationType, LucideIcon> = {
   share: ChartBarDecreasing,
   pie: ChartPie,
   heatmap: Grid3x3,
+  sankey: Waypoints,
   cohort: Rows3,
   table: Table2,
 };
@@ -219,6 +222,31 @@ function EncodingFields({
               onChange={(x) => set({ x })}
             />
           </Field>
+        )}
+        {type === 'sankey' && (
+          <>
+            <Field label="From">
+              <Pick
+                value={encoding.x}
+                columns={columns}
+                onChange={(x) => set({ x })}
+              />
+            </Field>
+            <Field label="To">
+              <Pick
+                value={encoding.row}
+                columns={columns}
+                onChange={(row) => set({ row })}
+              />
+            </Field>
+            <Field label="Value">
+              <Pick
+                value={encoding.value}
+                columns={columns}
+                onChange={(value) => set({ value })}
+              />
+            </Field>
+          </>
         )}
         {(type === 'heatmap' || type === 'cohort') && (
           <>

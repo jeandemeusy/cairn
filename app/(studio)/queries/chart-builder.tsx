@@ -769,6 +769,7 @@ const GROUP_TITLES: Partial<Record<VisualizationType, string[]>> = {
   share: ['Slices'],
   pie: ['Slices'],
   heatmap: ['Columns', 'Rows'],
+  sankey: ['From', 'To'],
 };
 
 export function BuilderForm({
@@ -868,7 +869,13 @@ export function BuilderForm({
       {type !== 'number' && type !== 'table' && type !== 'cohort' && (
         <Section
           half={shape.split}
-          title={type === 'share' || type === 'pie' ? 'Split into' : 'Over'}
+          title={
+            type === 'share' || type === 'pie'
+              ? 'Split into'
+              : type === 'sankey'
+                ? 'Between'
+                : 'Over'
+          }
         >
           {(GROUP_TITLES[type] ?? ['Group']).map((label, at) =>
             shape.groups > 1 ? (
@@ -1045,7 +1052,7 @@ export function BuilderForm({
               days
             </label>
           )}
-          {!raw && groups.length > 0 && type !== 'heatmap' && (
+          {!raw && groups.length > 0 && type !== 'heatmap' && type !== 'sankey' && (
             <label className="studio-check">
               <input
                 type="checkbox"
