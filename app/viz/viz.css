@@ -344,6 +344,11 @@
   padding-left: 60px;
 }
 
+/* Several parts need more length to tell apart. */
+.viz-table td.bar-column:has(.viz-split) {
+  padding-left: 112px;
+}
+
 .viz-cell-bar {
   position: absolute;
   top: 25%;
@@ -364,6 +369,94 @@
 
 [data-style='neubrutal'] .viz-cell-bar.negative {
   background: var(--danger);
+}
+
+/* A split bar takes the plain one's place, as a button that names its parts. */
+.viz-split {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  width: 96px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translateY(-50%);
+  cursor: help;
+}
+
+.viz-split > span {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  display: flex;
+  width: max(2px, calc(96px * var(--bar)));
+}
+
+.viz-split i {
+  flex-basis: 0;
+}
+
+/* Its light series colours do not stand out from the paper by themselves. */
+[data-style='neubrutal'] .viz-split i {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.viz-table-legend {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0 0 5px;
+  list-style: none;
+}
+
+.viz-table-legend li,
+.viz-split-pop > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.viz-table-legend i,
+.viz-split-pop i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+[data-style='neubrutal'] .viz-table-legend i,
+[data-style='neubrutal'] .viz-split-pop i {
+  border: 2px solid var(--ink);
+}
+
+.viz-split-pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 8px 10px;
+  border: var(--tile-border) solid var(--tile-border-color);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.viz-split-pop:popover-open {
+  display: grid;
+  gap: 2px;
+}
+
+.viz-split-pop b {
+  margin-left: auto;
+  padding-left: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Fixed-width columns clip cleanly instead of spilling into the next cell. */

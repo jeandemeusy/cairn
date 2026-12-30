@@ -26,7 +26,14 @@ of settings, in tabs (a chart type shows the ones it has a use for):
   numeric column not shown as text can also be coloured by sign (positive
   green, negative red, zero unchanged) and draw a bar beside each number,
   scaled to the largest absolute value in all loaded rows. In a config these
-  are `signColor` and `bar` under `options.tableColumns`;
+  are `signColor` and `bar` under `options.tableColumns`. A bar can also be
+  split into up to six other numeric columns, hidden ones included: `parts`, a
+  list of column names beside `bar`. It is then drawn as one coloured segment
+  per part, with a legend above the table, and scaled to the largest total of
+  parts in all loaded rows. Negative, empty, infinite and non-numeric values
+  draw nothing, and a part the data no longer has is ignored (with none left,
+  the bar is the plain one). Hover, focus or tap a bar to read each part's
+  value;
 - **Series** — one row per series as drawn: pick its colour (the style's
   swatches or any colour), rename it, draw it as columns, a line or an area
   whatever the chart type (a line over bars), put it on the right axis, dash it

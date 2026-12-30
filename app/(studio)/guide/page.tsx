@@ -391,7 +391,10 @@ export default function GuidePage() {
             </p>
             <p>
               A table chart has a <em>Columns</em> tab instead: one row per column,
-              for its order, header, display, alignment, width and link. Use row
+              for its order, header, display, alignment, width and link. A numeric
+              column can draw a bar beside each number, plain or split into up to
+              six other numeric columns, hidden ones included; hover, focus or tap
+              a split bar to read its parts. Use row
               values in the link, for example{' '}
               <code>{'/dashboards/client?client={{address}}'}</code> or{' '}
               <code>{'https://example.com/accounts/{{address}}'}</code>. Values

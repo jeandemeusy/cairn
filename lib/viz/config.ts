@@ -148,6 +148,9 @@ export type Options = {
   alignZero?: boolean;
 };
 
+/** More segments than this cannot be told apart in a cell's bar. */
+export const MAX_BAR_PARTS = 6;
+
 export type TableColumnOptions = {
   /** A text display keeps identifiers literal rather than applying a number format. */
   text?: boolean;
@@ -160,6 +163,8 @@ export type TableColumnOptions = {
   signColor?: boolean;
   /** Numeric columns: a bar scaled to the column's largest absolute value. */
   bar?: boolean;
+  /** Numeric columns whose values the bar is made of, one segment each. */
+  parts?: string[];
   /** URL template; {{column}} inserts a URL-encoded value from the row. */
   link?: string;
 };
@@ -448,6 +453,16 @@ export function parseConfig(input: unknown): VisualizationConfig {
       if (entry.monospace) display.monospace = true;
       if (entry.signColor) display.signColor = true;
       if (entry.bar) display.bar = true;
+      const parts = [
+        ...new Set(
+          strings(entry.parts, `options.tableColumns.${column}.parts`),
+        ),
+      ].filter(Boolean);
+      if (parts.length > MAX_BAR_PARTS)
+        throw badRequest(
+          `options.tableColumns.${column}.parts must be at most ${MAX_BAR_PARTS} columns`,
+        );
+      if (display.bar && parts.length) display.parts = parts;
       if (typeof entry.condensed === 'boolean')
         display.condensed = entry.condensed;
       if (entry.link !== undefined && entry.link !== null && entry.link !== '') {
