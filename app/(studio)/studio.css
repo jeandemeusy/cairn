@@ -345,16 +345,16 @@
 /* Between two rules that run from edge to edge. */
 .more-appearance {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   margin: 6px -6px;
-  padding: 10px 16px 14px;
+  padding: 8px 10px 8px 16px;
   border-block: 1px solid var(--line-soft);
 }
 
 /* Nothing under it for whoever is not signed in. */
 .more-appearance:last-child {
   margin-bottom: 0;
-  padding-bottom: 10px;
+  padding-bottom: 2px;
   border-bottom: 0;
 }
 
@@ -362,18 +362,26 @@
   border-color: var(--ink);
 }
 
-.more-appearance > span {
+.more-appearance > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   color: var(--muted);
   font-size: 12px;
 }
 
-.more-appearance > fieldset {
-  display: flex;
+/* Only one of the styles has a dark side: without the choice, no label. */
+.more-appearance > div:not(:has(fieldset)) {
+  display: none;
 }
 
-.more-appearance button {
-  flex: 1;
-  min-height: 26px;
+[data-style='editorial'] .more-appearance fieldset {
+  padding: 2px;
+}
+
+.more-appearance .style-switch button {
+  padding: 2px 8px;
+  font-size: 11px;
 }
 
 /* Who is signed in, or the way to sign in, and the menu beside it. */
