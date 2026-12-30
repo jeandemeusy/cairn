@@ -36,6 +36,7 @@ import { useSession } from '../session';
 import { refreshPlan } from './refresh-plan';
 import { RefreshAll } from './refresh-all';
 import { freshnessSummary } from './freshness-summary';
+import { displayOrder, nextFailed } from './failed-tiles';
 import { useGridEdit } from './use-grid-edit';
 import { EditBar } from './edit-bar';
 import { HeadingCell, ImageCell, TextCell } from './dashboard-cells';
@@ -89,6 +90,8 @@ export function DashboardView({
   const [expanded, setExpanded] = useState<string | null>(null);
   // The chart whose embed links are being managed, for an editor.
   const [showingData, setShowingData] = useState(false);
+  // The failed tile last gone to from the summary line.
+  const lastFailed = useRef<string | null>(null);
   const [embedding, setEmbedding] = useState<{
     id: string;
     title: string;
@@ -577,6 +580,31 @@ export function DashboardView({
     widget.kind !== 'visualization' &&
     data?.widgets.find((candidate) => candidate.id === widget.id)?.state ===
       'hidden';
+  // Only charts drawn with their data can be gone to as failed.
+  const summary = freshnessSummary(
+    data,
+    new Set(
+      widgets
+        .filter((widget) => widget.kind === 'visualization' && !waitingOf(widget))
+        .map((widget) => widget.id),
+    ),
+  );
+  const failedTiles = new Set(summary?.failed);
+  const goToNextFailed = () => {
+    const order = displayOrder(
+      [...tileNodes.current].map(([id, node]) => ({
+        id,
+        top: node.offsetTop,
+        left: node.offsetLeft,
+      })),
+    );
+    const id = nextFailed(order, failedTiles, lastFailed.current);
+    const node = id ? tileNodes.current.get(id) : undefined;
+    if (!node) return;
+    lastFailed.current = id;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+  };
   const layoutBoxes = widgets.flatMap((widget) => {
     const layout = widget.options.layout;
     if (!layout || hidden(widget)) return [];
@@ -879,7 +907,8 @@ export function DashboardView({
             />
           ) : undefined
         }
-        freshnessSummary={freshnessSummary(data)}
+        freshnessSummary={summary}
+        onNextFailed={goToNextFailed}
         freshnessAction={
           user && !editing && data
             ? (() => {
@@ -1042,6 +1071,9 @@ export function DashboardView({
               <div
                 key={widget.id}
                 data-widget={widget.id}
+                {...(failedTiles.has(widget.id)
+                  ? { tabIndex: -1, role: 'group', 'aria-label': label }
+                  : {})}
                 className={`dashboard-cell span-${widget.width}${renderedHeight < 180 ? ' is-compact' : ''}${widget.options.layout ? ' has-layout' : ''}${editClasses}`}
                 ref={(node) => {
                   if (node) tileNodes.current.set(widget.id, node);

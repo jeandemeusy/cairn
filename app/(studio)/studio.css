@@ -4269,6 +4269,29 @@ a.settings-card {
   font-size: 12px;
 }
 
+.dashboard-failed {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* A failed tile gone to from the summary. Not `:focus-visible`: the move
+   follows a click too, and the ring is what says where it landed. */
+.dashboard-cell[tabindex] {
+  scroll-margin-top: 72px;
+}
+
+.dashboard-cell[tabindex]:focus {
+  border-radius: var(--tile-radius);
+  outline: 2px solid var(--accent-2);
+  outline-offset: 3px;
+}
+
 .dashboard-vars .network-switch > legend {
   float: left;
   align-self: center;

@@ -184,6 +184,10 @@ source. Grouped calculations, custom SQL and other cases that cannot be
 traced reliably are identified as such; the complete stored query result can
 be opened where permissions allow.
 
+The line beside the variables says how old the oldest result is, and how many
+tiles failed or are stale. **N failed** is a button: it goes to the first failed
+tile in the order the page shows them, then to the next on each press.
+
 Dashboards are private, unlisted or public, like queries. Every chart's title
 (and *Open the query* in its menu) opens the query it is drawn from, on that
 chart's tab — `/queries/<slug>?tab=charts&chart=<id>` — so any figure can be
