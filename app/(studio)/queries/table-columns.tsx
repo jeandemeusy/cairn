@@ -21,10 +21,13 @@ import { FormatOptions, type ScopeColumn } from './columns';
 export function TableColumns({
   options,
   columns,
+  percent,
   onChange,
 }: {
   options: Options;
   columns: ScopeColumn[];
+  /** The column that is always a percentage: a share of a total. */
+  percent?: string;
   onChange: (patch: Partial<Options>) => void;
 }) {
   const [dragging, setDragging] = useState<string | null>(null);
@@ -113,7 +116,9 @@ export function TableColumns({
               const display = options.tableColumns?.[column.name];
               const displayType = display?.text
                 ? `text${display.monospace ? '-mono' : ''}${display.condensed ? '-short' : ''}`
-                : (options.formats?.[column.name] ?? '');
+                : column.name === percent
+                  ? ''
+                  : (options.formats?.[column.name] ?? '');
               const visible = shown.includes(column.name);
               const others = columns.filter(
                 (entry) =>
@@ -241,17 +246,21 @@ export function TableColumns({
                         });
                       }}
                     >
-                      <option value="">default</option>
+                      <option value="">
+                        {column.name === percent ? 'percentage' : 'default'}
+                      </option>
                       <option value="text">text</option>
                       <option value="text-mono">text · monospace</option>
                       <option value="text-short">text · condensed</option>
                       <option value="text-mono-short">
                         text · monospace, condensed
                       </option>
-                      <FormatOptions
-                        type={column.type}
-                        value={options.formats?.[column.name]}
-                      />
+                      {column.name !== percent && (
+                        <FormatOptions
+                          type={column.type}
+                          value={options.formats?.[column.name]}
+                        />
+                      )}
                     </select>
                   </td>
                   <td className="opt-align">
