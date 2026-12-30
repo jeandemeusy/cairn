@@ -16,7 +16,7 @@ secret is shown once. Send it on every request:
 curl -H "Authorization: Bearer cairn_t_…" https://cairn.example.org/api/v1/dashboards
 ```
 
-The studio writes such commands for you: **Settings → Connect**, and **Use in
+The studio writes such commands for you: **Settings → MCP and API**, and **Use in
 code** under a query's stored result or in a dashboard tile's menu. They hold
 a placeholder where the token goes, never a token.
 

@@ -21,7 +21,7 @@ the client's settings add a server with:
 - Header: `Authorization: Bearer cairn_t_...` (a read-only
   [API token](./api.md#api-tokens); create one under Settings, API tokens)
 
-**Settings → Connect** has these with your own address, ready to copy.
+**Settings → MCP and API** has these with your own address, ready to copy.
 
 Leave the header out to read as an anonymous visitor: `public` and `unlisted`
 items only. With a token the endpoint reads what the token's account reads.

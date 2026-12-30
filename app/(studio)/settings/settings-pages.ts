@@ -66,7 +66,7 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     href: '/settings/connect',
     group: 'Connect',
     icon: Plug,
-    title: 'Connect',
+    title: 'MCP and API',
     text: 'Read this Cairn from an assistant over MCP or from a script, with commands to copy.',
     editorOnly: false,
   },

@@ -25,7 +25,7 @@ export function Connect({ mcp }: { mcp: boolean }) {
     <main className="studio-page">
       <header className="page-head">
         <div>
-          <h1>Connect</h1>
+          <h1>MCP and API</h1>
           <p className="studio-muted">
             Read this Cairn from an assistant or a script. Nothing here can
             change anything.

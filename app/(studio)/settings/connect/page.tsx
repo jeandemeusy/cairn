@@ -6,7 +6,7 @@ import { enabled } from '@/lib/mcp/enabled';
 import { Connect } from './connect';
 
 export const metadata: Metadata = {
-  title: 'Connect',
+  title: 'MCP and API',
   robots: { index: false, follow: false },
 };
 
