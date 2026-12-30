@@ -67,9 +67,10 @@ export async function runTimes(window: Window): Promise<RunTime[]> {
             coalesce(sum(spent.ms), 0)::float8 AS total,
             coalesce(sum(spent.ms) FILTER (WHERE h.trigger = 'schedule'), 0)::float8 AS scheduled
      FROM query_run_history h
-     -- Only a run that succeeded has a duration of its own.
-     CROSS JOIN LATERAL (SELECT coalesce(
-       h.duration_ms, extract(epoch FROM h.finished_at - h.started_at) * 1000) AS ms) AS spent
+     -- Only a run that succeeded has a duration of its own. Never less than
+     -- nothing, should a server's clock have been put back meanwhile.
+     CROSS JOIN LATERAL (SELECT greatest(0, coalesce(
+       h.duration_ms, extract(epoch FROM h.finished_at - h.started_at) * 1000)) AS ms) AS spent
      JOIN query_versions v ON v.id = h.query_version_id
      JOIN queries q ON q.id = v.query_id
      WHERE h.status <> 'running'
