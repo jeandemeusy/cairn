@@ -9578,9 +9578,8 @@ button.review-row:hover {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 20px;
-  align-items: baseline;
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .profile-role::first-letter {
@@ -9588,9 +9587,7 @@ button.review-row:hover {
 }
 
 .profile-facts dt {
-  color: var(--muted-2);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--muted);
 }
 
 .profile-facts dd {
@@ -9615,6 +9612,11 @@ button.review-row:hover {
 
 .profile-section p {
   margin: 0;
+}
+
+.profile-section a {
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 .profile-form {
