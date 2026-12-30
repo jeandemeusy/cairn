@@ -19,7 +19,7 @@ import type {
   ResultPage,
   Visibility,
 } from '../api';
-import { ago, took } from '../time';
+import { ago, took, tookInAll } from '../time';
 import { when, type Draft } from './workbench-draft';
 
 const REFRESH_OPTIONS: Array<{ label: string; value: number | null }> = [
@@ -50,6 +50,7 @@ export function MetaChips({
   runFailed,
   runStale,
   onShowStored,
+  scheduleCost,
 }: {
   creating: boolean;
   draft: Draft;
@@ -63,6 +64,8 @@ export function MetaChips({
   runFailed: boolean | undefined;
   runStale: boolean | undefined;
   onShowStored: () => void;
+  /** What the chosen schedule comes to in a day, once runs tell. */
+  scheduleCost: { runs: number; ms: number } | null;
 }) {
   return (
     <div className="meta-chips">
@@ -154,6 +157,14 @@ export function MetaChips({
           ))}
         </select>
       </label>
+      {scheduleCost && (
+        <span
+          className="chip quiet"
+          title={`On this schedule: ${scheduleCost.runs.toLocaleString()} runs a day over all its data sources, at its usual run time.`}
+        >
+          ~{tookInAll(scheduleCost.ms)} of database time a day
+        </span>
+      )}
       {draft.kind === 'query' && (
         <>
           <label

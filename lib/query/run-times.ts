@@ -35,6 +35,10 @@ export type RunTime = {
   lastMs: number | null;
   /** Where a stored run of it is stopped. */
   limitMs: number;
+  /** Database time its runs took together, those that failed included. */
+  totalMs: number;
+  /** The part of it that was for the schedule rather than asked for. */
+  scheduledMs: number;
 };
 
 export async function runTimes(window: Window): Promise<RunTime[]> {
@@ -49,6 +53,8 @@ export async function runTimes(window: Window): Promise<RunTime[]> {
     p95: number | null;
     max: number | null;
     last: number | null;
+    total: number;
+    scheduled: number;
   }>(
     `SELECT q.slug, q.title, q.timeout_seconds,
             count(*)::int AS runs,
@@ -57,8 +63,13 @@ export async function runTimes(window: Window): Promise<RunTime[]> {
             percentile_cont(0.95) WITHIN GROUP (ORDER BY h.duration_ms) AS p95,
             max(h.duration_ms) AS max,
             (array_agg(h.duration_ms ORDER BY h.started_at DESC)
-               FILTER (WHERE h.duration_ms IS NOT NULL))[1] AS last
+               FILTER (WHERE h.duration_ms IS NOT NULL))[1] AS last,
+            coalesce(sum(spent.ms), 0)::float8 AS total,
+            coalesce(sum(spent.ms) FILTER (WHERE h.trigger = 'schedule'), 0)::float8 AS scheduled
      FROM query_run_history h
+     -- Only a run that succeeded has a duration of its own.
+     CROSS JOIN LATERAL (SELECT coalesce(
+       h.duration_ms, extract(epoch FROM h.finished_at - h.started_at) * 1000) AS ms) AS spent
      JOIN query_versions v ON v.id = h.query_version_id
      JOIN queries q ON q.id = v.query_id
      WHERE h.status <> 'running'
@@ -77,6 +88,8 @@ export async function runTimes(window: Window): Promise<RunTime[]> {
     p95Ms: row.p95 === null ? null : Math.round(row.p95),
     maxMs: row.max,
     lastMs: row.last,
+    totalMs: Math.round(row.total),
+    scheduledMs: Math.round(row.scheduled),
     limitMs: timeoutFor('store', row.timeout_seconds),
   }));
 }

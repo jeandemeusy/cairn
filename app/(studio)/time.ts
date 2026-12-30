@@ -14,6 +14,20 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
   return `${Math.round(months / 12)}y ago`;
 }
 
+/** Run time added up: `48 s`, `27 min`, `3 h 12 min`, `2 d 4 h`. */
+export function tookInAll(ms: number): string {
+  if (ms < 1000) return ms > 0 ? 'under 1 s' : '0 s';
+  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${minutes} min`;
+  const two = (big: number, bigUnit: string, small: number, unit: string) =>
+    small ? `${big} ${bigUnit} ${small} ${unit}` : `${big} ${bigUnit}`;
+  if (minutes < 1440)
+    return two(Math.floor(minutes / 60), 'h', minutes % 60, 'min');
+  const hours = Math.round(minutes / 60);
+  return two(Math.floor(hours / 24), 'd', hours % 24, 'h');
+}
+
 /** A run's duration, briefly: `340 ms`, `2.4 s`, `1m 05s`. */
 export function took(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return '';

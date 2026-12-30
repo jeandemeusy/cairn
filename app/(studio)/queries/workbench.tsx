@@ -58,7 +58,12 @@ import { PreviewResult } from './preview-result';
 import { ResultTabs, type Tab } from './results-tabs';
 import { RunButton } from './run-button';
 import { StoredResult } from './stored-result';
-import { runCost, compactCount, type RunCost } from '@/lib/query/run-cost';
+import {
+  runCost,
+  compactCount,
+  dayCost,
+  type RunCost,
+} from '@/lib/query/run-cost';
 import type { Suggestion } from '@/lib/viz/suggest';
 
 /**
@@ -169,6 +174,8 @@ export function Workbench({
   const [storedRevision, setStoredRevision] = useState(0);
   // What recent stored runs say it costs: shown next to Run, once there is history.
   const [cost, setCost] = useState<RunCost | null>(null);
+  // How many data sources its recent stored runs were on.
+  const [costSources, setCostSources] = useState(1);
   // A chart suggested from a result, for the New chart tab to open with.
   const [suggested, setSuggested] = useState<Suggestion | null>(null);
   const [versionsRevision, setVersionsRevision] = useState(0);
@@ -365,10 +372,14 @@ export function Workbench({
   useEffect(() => {
     if (!slug || !showsStored || !editor) return;
     let live = true;
-    api<{ runs: Parameters<typeof runCost>[0] }>(
+    api<{ runs: Array<Parameters<typeof runCost>[0][number] & { network: string }> }>(
       `/api/v1/runs/history?${new URLSearchParams({ query: slug, window: '30d', limit: '30' })}`,
     )
-      .then((page) => live && setCost(runCost(page.runs)))
+      .then((page) => {
+        if (!live) return;
+        setCost(runCost(page.runs));
+        setCostSources(new Set(page.runs.map((run) => run.network)).size);
+      })
       .catch(() => live && setCost(null));
     return () => {
       live = false;
@@ -827,6 +838,11 @@ export function Workbench({
               />
             )}
             <MetaChips
+              scheduleCost={
+                editor && cost && draft.refreshSeconds
+                  ? dayCost(cost.medianMs, draft.refreshSeconds, costSources)
+                  : null
+              }
               creating={creating}
               draft={draft}
               update={update}

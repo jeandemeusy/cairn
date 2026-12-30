@@ -63,6 +63,19 @@ export function runCost(runs: RecentRun[]): RunCost | null {
   };
 }
 
+/**
+ * What a schedule comes to in a day: a run every interval on each data source,
+ * each taking the usual time.
+ */
+export function dayCost(
+  medianMs: number,
+  refreshSeconds: number,
+  sources: number,
+): { runs: number; ms: number } {
+  const runs = Math.round((86_400 / refreshSeconds) * Math.max(1, sources));
+  return { runs, ms: runs * medianMs };
+}
+
 /** `54k`, `1.2M`, `830`: a row count in a few characters. */
 export function compactCount(count: number): string {
   if (count < 1000) return String(count);

@@ -261,6 +261,8 @@ describe(
           medianMs: number | null;
           p95Ms: number | null;
           limitMs: number;
+          totalMs: number;
+          scheduledMs: number;
         }>;
       };
       assert.equal(times.window, '24h');
@@ -272,6 +274,9 @@ describe(
       assert.ok((mine.p95Ms ?? 0) >= (mine.medianMs ?? 0));
       // Without a limit of its own, a stored run stops at the server's.
       assert.equal(mine.limitMs, 120_000);
+      // Both were asked for, none was on a schedule.
+      assert.equal(mine.totalMs, 2 * (mine.medianMs ?? 0));
+      assert.equal(mine.scheduledMs, 0);
 
       // The runs themselves, a page at a time.
       type Page = {
