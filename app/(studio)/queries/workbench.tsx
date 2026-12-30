@@ -52,6 +52,8 @@ import { FragmentImpact } from './fragment-impact';
 import { buildCompletions } from './completions';
 import { MetaChips } from './meta-chips';
 import { MoreMenu } from './more-menu';
+import { resultAddress } from '@/lib/commands';
+import { useOrigin } from '../copy-field';
 import { PreviewResult } from './preview-result';
 import { ResultTabs, type Tab } from './results-tabs';
 import { RunButton } from './run-button';
@@ -335,6 +337,8 @@ export function Workbench({
     }
     return search.toString();
   }, [network, values]);
+
+  const origin = useOrigin();
 
   // Read whatever the tab: the header says when it last ran.
   const showsStored = query?.kind === 'query';
@@ -740,7 +744,7 @@ export function Workbench({
   const missing = undeclared(draft.sql, draft.parameters);
   const selected =
     versions.find((version) => version.version === selectedVersion) ?? null;
-  const publicUrl = slug ? `/api/v1/queries/${slug}/results` : null;
+  const address = slug ? resultAddress(origin, slug, network, values) : null;
 
   const hasStored = !creating && draft.kind === 'query';
   // A run of this query in progress elsewhere — the scheduler's, say.
@@ -1133,9 +1137,10 @@ export function Workbench({
                     sqlDirty={sqlDirty}
                     slug={draft.slug}
                     refreshSeconds={draft.refreshSeconds}
-                    visibility={draft.visibility}
-                    network={network}
-                    publicUrl={publicUrl}
+                    // As saved: that is what a script meets.
+                    visibility={query?.visibility ?? draft.visibility}
+                    title={query?.title ?? draft.title}
+                    address={address}
                     onChart={chartThis}
                   />
                 ) : (

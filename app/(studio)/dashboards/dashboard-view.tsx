@@ -45,12 +45,19 @@ import { useDashboardData } from './use-dashboard-data';
 import { ResizeHandles } from './resize-handles';
 import { LOADING, payloads, readsOf, type DraftWidget } from './widget-data';
 import { VariableBar } from './variable-bar';
-import { type TileLink, VisualizationWidget } from './visualization-widget';
+import {
+  type CodedChart,
+  type TileLink,
+  VisualizationWidget,
+} from './visualization-widget';
 import { TileToolbar } from './tile-toolbar';
 import { LockedButton } from '../locked-link';
 import { ShareButton } from '../share';
 import { SavedViews } from './saved-views';
 import { DataDialog } from './data-dialog';
+import { chartAddress } from '@/lib/commands';
+import { CodeDialog } from '../code-dialog';
+import { useOrigin } from '../copy-field';
 import { EmbedDialog, type EmbedFilter } from './embed-dialog';
 import { uploadImage } from './image-tile';
 import { editHistory, type EditSettings } from './edit-history';
@@ -96,6 +103,9 @@ export function DashboardView({
     id: string;
     title: string;
   } | null>(null);
+  // The chart whose address for scripts is shown.
+  const [coding, setCoding] = useState<CodedChart | null>(null);
+  const origin = useOrigin();
   const [editing, setEditing] = useState(initialEditing);
   const [history, dispatchEdit] = useReducer(editHistory, {
     present: { draft: null, settings: null },
@@ -1120,6 +1130,7 @@ export function DashboardView({
                   onExpand={setExpanded}
                   onLink={link && !editing ? followLink : undefined}
                   onEmbed={user && !editing ? setEmbedding : undefined}
+                  onCode={editing ? undefined : setCoding}
                   busy={busyOf(widget)}
                 />
               </div>
@@ -1180,6 +1191,20 @@ export function DashboardView({
       )}
       {showingData && (
         <DataDialog slug={slug} onClose={() => setShowingData(false)} />
+      )}
+      {coding && (
+        <CodeDialog
+          title={coding.title}
+          address={chartAddress(
+            origin,
+            coding.id,
+            network,
+            Object.fromEntries(coding.reads.map((name) => [name, vars[name]])),
+            networkVar?.networks,
+          )}
+          isPrivate={coding.isPrivate}
+          onClose={() => setCoding(null)}
+        />
       )}
       {embedding && (
         <EmbedDialog

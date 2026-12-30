@@ -189,7 +189,7 @@ export function AccountSettings() {
             <h2>API tokens</h2>
             <p className="studio-muted">
               Read-only access for scripts and other tools.{' '}
-              <Link href="/settings/tokens">Manage API tokens</Link>
+              <Link href="/connect/tokens">Manage API tokens</Link>
             </p>
           </section>
         </>

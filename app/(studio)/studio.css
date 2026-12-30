@@ -318,20 +318,51 @@
   border-top: 1px solid var(--line-soft);
 }
 
-.sidebar-foot .appearance {
+.more-pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 6px;
+  border: var(--tile-border) solid var(--tile-border-color);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+
+.more-pop:popover-open {
+  display: grid;
+  gap: 2px;
+}
+
+.more-appearance {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  justify-self: start;
-  margin: 0 8px 8px;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 8px 10px;
+  border-block: 1px solid var(--line-soft);
+}
+
+/* Who is signed in, or the way to sign in, and the menu beside it. */
+.sidebar-account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sidebar-account > :first-child {
+  flex: 1;
+}
+
+.sidebar.folded .sidebar-account {
+  flex-direction: column;
 }
 
 /* Folded: icons only, with their names as tooltips. */
 .sidebar.folded .sidebar-brand span,
-.sidebar.folded .nav-link span,
+.sidebar.folded .nav-link > span:not(.more-pop span),
 .sidebar.folded .nav-children,
-.sidebar.folded .appearance,
 .sidebar.folded .sidebar-who-text,
 .sidebar.folded .sidebar-version {
   display: none;
@@ -365,7 +396,6 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  margin-bottom: 4px;
   padding: 6px 8px;
   border-radius: var(--radius-control);
   color: var(--ink);
@@ -424,7 +454,7 @@
   margin-left: -6px;
 }
 
-.sidebar.folded .nav-link {
+.sidebar.folded .nav-link:not(.more-pop .nav-link) {
   justify-content: center;
   padding-right: 0;
   padding-left: 0;
@@ -526,10 +556,6 @@
   .sidebar.folded .nav-children,
   .sidebar.folded .sidebar-version {
     display: block;
-  }
-
-  .sidebar.folded .style-switch {
-    display: flex;
   }
 
   .sidebar.folded .nav-link {
@@ -3711,6 +3737,22 @@ a.landing-stat:hover > svg {
   }
 }
 
+/* Commands to copy, a card for each way in. */
+.connect-card {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.connect-card + .connect-card {
+  margin-top: var(--grid-gap);
+}
+
+.connect-card h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
 /* Settings cards are item cards; the whole card is the link. */
 .settings-cards {
   display: grid;
@@ -3760,11 +3802,6 @@ a.settings-card {
 .settings-card:hover .item-card-head .settings-card-arrow {
   color: var(--ink);
   transform: translate(1px, -1px);
-}
-
-.settings-card.locked-control {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 /* Recently viewed: one ruled list, not a stack of cards. */
@@ -9253,17 +9290,17 @@ button.review-row:hover {
   gap: 14px;
 }
 
-.token-dialog .studio-input {
+.copy-field .studio-input {
   width: 100%;
   font-size: 12px;
 }
 
-.token-dialog textarea {
-  resize: none;
+.copy-field pre {
+  height: auto;
+  margin: 0;
   white-space: pre-wrap;
   word-break: break-all;
   line-height: 1.5;
-  field-sizing: content;
 }
 
 .token-hint {

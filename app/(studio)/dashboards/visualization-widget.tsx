@@ -6,6 +6,14 @@ import { type DashboardWidget } from '../api';
 import { useSession } from '../session';
 import { readsOf, type DraftWidget, useWidgetData } from './widget-data';
 
+/** A chart to read from a script, and the filters its rows depend on. */
+export type CodedChart = {
+  id: string;
+  title: string;
+  isPrivate: boolean;
+  reads: string[];
+};
+
 export type TileLink = NonNullable<DashboardWidget['options']['link']>;
 
 type VisualizationWidgetProps = {
@@ -19,6 +27,8 @@ type VisualizationWidgetProps = {
   onLink?: (link: TileLink, row: Record<string, unknown>) => void;
   /** Opens the dialog that makes embed links for this chart; editors only. */
   onEmbed?: (chart: { id: string; title: string }) => void;
+  /** Opens the dialog that says how a script reads this chart's rows. */
+  onCode?: (chart: CodedChart) => void;
   /** Its query is being run, or its chart recomputed for new variables. */
   busy?: 'running' | 'updating';
   sources?: string;
@@ -42,6 +52,7 @@ export const VisualizationWidget = memo(
     before.waiting === after.waiting &&
     Boolean(before.onLink) === Boolean(after.onLink) &&
     before.onEmbed === after.onEmbed &&
+    before.onCode === after.onCode &&
     (before.expanded === before.widget.id) ===
       (after.expanded === after.widget.id) &&
     // Only a tile fetching its own data (while editing) reads the variables.
@@ -62,6 +73,7 @@ function VisualizationWidgetTile({
   onExpand,
   onLink,
   onEmbed,
+  onCode,
   busy,
   sources,
   waiting,
@@ -124,6 +136,18 @@ function VisualizationWidgetTile({
       onEmbed={
         onEmbed
           ? () => onEmbed({ id: visualization.id, title: widget.options.title ?? visualization.title })
+          : undefined
+      }
+      // No script can read a chart whose query is archived, but an editor's.
+      onCode={
+        onCode && !visualization.queryArchived
+          ? () =>
+              onCode({
+                id: visualization.id,
+                title: widget.options.title ?? visualization.title,
+                isPrivate: visualization.queryVisibility === 'private',
+                reads: [...readsOf(visualization)],
+              })
           : undefined
       }
       // Every figure leads to the query it is computed from — unless that

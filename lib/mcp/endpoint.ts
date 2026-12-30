@@ -9,6 +9,7 @@ import { bearerToken } from '../auth/api-tokens';
 import { currentPrincipal } from '../auth/session';
 import { HttpError } from '../api/errors';
 import { inProcessClient, readHeaders } from './client';
+import { enabled } from './enabled';
 
 /**
  * The MCP server over HTTP (Streamable HTTP, stateless): `POST /mcp` takes one
@@ -28,11 +29,6 @@ import { inProcessClient, readHeaders } from './client';
 const MAX_BODY_BYTES = 64 * 1024;
 
 const SERVER = { name: 'cairn', version: '0.1.0' };
-
-/** `CAIRN_MCP=off` (or false, 0, no) takes the endpoint down. Read on every request. */
-export function enabled(): boolean {
-  return !['off', 'false', '0', 'no'].includes(process.env.CAIRN_MCP?.trim().toLowerCase() ?? '');
-}
 
 const HEADERS = {
   'cache-control': 'no-store',

@@ -10,7 +10,7 @@ describes the format.
 
 - **Export:** an editor downloads one from a dashboard's **Share** menu
   (`GET /api/v1/dashboards/:slug/bundle`).
-- **Import:** **Settings → Bundles**, from a file or an https URL. The server
+- **Import:** **Manage → Bundles**, from a file or an https URL. The server
   downloads URLs itself (the page's CSP keeps the browser to its own origin), so
   it only fetches https, from public addresses, at most 5 MB in 10 seconds,
   and checks every redirect again.
@@ -26,11 +26,11 @@ describes the format.
   and fragment; it only tells URL sources apart, since every file sent as is
   counts as `inline`. Lists are created empty. What an
   earlier file created and the newer one no longer has is archived.
-- **Updates:** **Settings → Bundles** says when the file at the URL a bundle was
+- **Updates:** **Manage → Bundles** says when the file at the URL a bundle was
   imported from has changed since, and **Review update** shows what importing it
   would do. Nothing is imported on its own. The files are looked at when the page
   opens, and at most every half hour for the tag on **Bundles** in the sidebar and
-  under Settings. An edit made here is not an update: an item the bundle has not
+  under Manage. An edit made here is not an update: an item the bundle has not
   changed since is listed as edited only here, and stays unless you say otherwise. A bundle imported from a file has no URL to look at: import it from one
   once, such as
   `https://raw.githubusercontent.com/<owner>/<repo>/main/<path>.json`.

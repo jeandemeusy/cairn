@@ -9,12 +9,16 @@ session.
 ## API tokens
 
 A script or tool that is not a browser can read as a signed-in account with a
-read-only token. Any account makes its own under **Settings → API tokens**; the
+read-only token. Any account makes its own under **MCP and API → API tokens**; the
 secret is shown once. Send it on every request:
 
 ```
 curl -H "Authorization: Bearer cairn_t_…" https://cairn.example.org/api/v1/dashboards
 ```
+
+The studio writes such commands for you: **MCP and API**, and **Use in
+code** under a query's stored result or in a dashboard tile's menu. They hold
+a placeholder where the token goes, never a token.
 
 A token reads what its account reads, private items included, and only that:
 

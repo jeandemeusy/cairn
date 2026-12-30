@@ -14,6 +14,7 @@ import {
 } from 'react';
 import Link from 'next/link';
 import {
+  Braces,
   AlertTriangle,
   CheckCircle2,
   Clock,
@@ -376,6 +377,8 @@ export type TileProps = {
   menu?: boolean;
   /** Adds "Embed…" to the menu: makes links that show this tile on another site. */
   onEmbed?: () => void;
+  /** Adds "Use in code…" to the menu: how a script reads these rows. */
+  onCode?: () => void;
   expanded: string | null;
   onExpand: (id: string | null) => void;
 };
@@ -494,6 +497,7 @@ export function Tile({
   freshness,
   menu = false,
   onEmbed,
+  onCode,
   expanded,
   onExpand,
 }: TileProps) {
@@ -608,7 +612,11 @@ export function Tile({
   );
   // The query, download and embed actions, shared by the menu and the enlarged
   // modal; `enlarge` sits before the embed action when given.
-  const sharedActions = (embed: (() => void) | undefined, enlarge?: ReactNode) => (
+  const sharedActions = (
+    embed: (() => void) | undefined,
+    code: (() => void) | undefined,
+    enlarge?: ReactNode,
+  ) => (
     <>
       {source && (
         <Link href={source.href} title={source.label}>
@@ -627,6 +635,11 @@ export function Tile({
           <Link2 size={14} aria-hidden="true" /> Embed…
         </button>
       )}
+      {code && (
+        <button type="button" onClick={code}>
+          <Braces size={14} aria-hidden="true" /> Use in code…
+        </button>
+      )}
     </>
   );
   const enlarge = (
@@ -639,7 +652,7 @@ export function Tile({
       {details && <button type="button" onClick={() => detailsDialog.current?.showModal()}>
         <Search size={14} aria-hidden="true" /> Why this value?
       </button>}
-      {sharedActions(onEmbed, enlarge)}
+      {sharedActions(onEmbed, onCode, enlarge)}
     </TileMenu>
   );
   const statusStrip =
@@ -797,6 +810,11 @@ export function Tile({
                   // One dialog at a time: the embed dialog opens over the page.
                   onExpand(null);
                   onEmbed();
+                }),
+              onCode &&
+                (() => {
+                  onExpand(null);
+                  onCode();
                 }),
             )}
           </div>

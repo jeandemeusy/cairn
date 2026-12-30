@@ -1,6 +1,5 @@
 import {
   Activity,
-  KeyRound,
   ListChecks,
   Users,
   PackageOpen,
@@ -8,38 +7,32 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-/** One inventory for the Settings landing page and its sidebar sub-navigation. */
+/** One inventory for the Manage landing page and its sidebar sub-navigation. */
 export type SettingsPage = {
   href: string;
   icon: LucideIcon;
   title: string;
   text: string;
   editorOnly: boolean;
-  /** Only administrators; everyone else sees it locked. */
+  /** Only administrators. */
   adminOnly?: boolean;
-  /** Any signed-in account, viewers included; the public sees it locked. */
-  memberOnly?: boolean;
 };
 
-/**
- * In the order people reach for them: what is readable by everyone first, then
- * monitoring, then the content that is configured, then administration, and
- * last what is about the signed-in account itself.
- */
+/** In the order people reach for them. */
 export const SETTINGS_PAGES: SettingsPage[] = [
-  {
-    href: '/settings/lineage',
-    icon: Workflow,
-    title: 'Lineage',
-    text: 'What every chart is made from, and what would change with it: tables, fragments, queries, charts and dashboards, and how they read each other.',
-    editorOnly: false,
-  },
   {
     href: '/settings/runs',
     icon: Activity,
     title: 'Query health',
     text: 'What is running now, how long each query takes to run, stale results and the dashboards they affect.',
     editorOnly: true,
+  },
+  {
+    href: '/settings/lineage',
+    icon: Workflow,
+    title: 'Lineage',
+    text: 'What every chart is made from, and what would change with it: tables, fragments, queries, charts and dashboards, and how they read each other.',
+    editorOnly: false,
   },
   {
     href: '/settings/lists',
@@ -63,12 +56,14 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     editorOnly: true,
     adminOnly: true,
   },
-  {
-    href: '/settings/tokens',
-    icon: KeyRound,
-    title: 'API tokens',
-    text: 'Read-only tokens for scripts and other tools. A token reads what your account reads, and can change nothing.',
-    editorOnly: false,
-    memberOnly: true,
-  },
 ];
+
+/** The pages someone may open: another role's are left out, not shown locked. */
+export const settingsPagesFor = (
+  role: 'viewer' | 'editor' | 'admin' | undefined,
+): SettingsPage[] =>
+  SETTINGS_PAGES.filter((page) =>
+    page.adminOnly
+      ? role === 'admin'
+      : !page.editorOnly || role === 'editor' || role === 'admin',
+  );

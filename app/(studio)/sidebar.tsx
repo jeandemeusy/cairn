@@ -4,23 +4,22 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
-  BookOpen,
   Database,
   Folder,
   House,
+  KeyRound,
   LayoutDashboard,
   LogIn,
-  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Settings,
+  Plug,
+  SlidersHorizontal,
   X,
   type LucideIcon,
 } from 'lucide-react';
 
 import { Logo } from '../logo';
-import { StyleSwitch, ThemeSwitch } from '../style';
 import { api } from './api';
 import { updatesText, useBundleUpdateCount } from './bundle-updates';
 import { useFailingBadge } from './failing';
@@ -28,15 +27,15 @@ import { SearchButton } from './search';
 import { setFolded, useFolded, useNav } from './nav';
 import { initialsOf } from './initials';
 import { useSession } from './session';
-import { LockedLink } from './locked-link';
-import { SETTINGS_PAGES } from './settings/settings-pages';
+import { settingsPagesFor } from './settings/settings-pages';
+import { MoreMenu } from './more-menu';
 import { VersionLine } from './version-line';
 import type { AppVersion } from '@/lib/version';
 
 /**
  * The studio's navigation: home, every dashboard (with the sections of the
- * one on screen), queries and settings, plus the style switch and the
- * editing lock. Folds to icons on wide screens; a drawer on narrow ones.
+ * one on screen), queries, the ways in for other tools and what is managed; at
+ * the foot, who is signed in and a menu for the rest. Folds to icons on wide screens; a drawer on narrow ones.
  */
 
 type DashboardLink = {
@@ -53,7 +52,6 @@ function NavLink({
   active,
   className,
   onNavigate,
-  locked = false,
   failing,
   updates = 0,
 }: {
@@ -63,7 +61,6 @@ function NavLink({
   active: boolean;
   className?: string;
   onNavigate: () => void;
-  locked?: boolean;
   /** What keeps failing, shown as a count on the link. */
   failing?: { count: number; text: string };
   /** How many bundles have a newer file, shown as a tag on the link. */
@@ -71,7 +68,7 @@ function NavLink({
 }) {
   const problem = failing && failing.count > 0 ? failing : null;
   return (
-    <LockedLink
+    <Link
       href={href}
       className={`nav-link ${className ?? ''}`}
       title={
@@ -80,8 +77,7 @@ function NavLink({
           .join('. ')
       }
       onClick={onNavigate}
-      locked={locked}
-      active={active}
+      aria-current={active ? 'page' : undefined}
     >
       {Icon && <Icon size={16} aria-hidden="true" />}
       <span>{label}</span>
@@ -98,7 +94,7 @@ function NavLink({
           {updates === 1 ? 'Update' : `${updates} updates`}
         </b>
       )}
-    </LockedLink>
+    </Link>
   );
 }
 
@@ -360,16 +356,38 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
             </li>
             <li className="nav-group">
               <NavLink
+                href="/connect"
+                icon={Plug}
+                label="MCP and API"
+                active={pathname === '/connect'}
+                onNavigate={close}
+              />
+              {within('/connect') && member && (
+                <ul className="nav-children">
+                  <li>
+                    <NavLink
+                      href="/connect/tokens"
+                      icon={KeyRound}
+                      label="API tokens"
+                      active={within('/connect/tokens')}
+                      onNavigate={close}
+                    />
+                  </li>
+                </ul>
+              )}
+            </li>
+            <li className="nav-group">
+              <NavLink
                 href="/settings"
-                icon={Settings}
-                label="Settings"
+                icon={SlidersHorizontal}
+                label="Manage"
                 active={pathname === '/settings'}
                 onNavigate={close}
                 failing={within('/settings') && !folded ? undefined : failing}
               />
               {within('/settings') && (
                 <ul className="nav-children">
-                  {SETTINGS_PAGES.map((page) => (
+                  {settingsPagesFor(member?.role).map((page) => (
                     <li key={page.href}>
                       <NavLink
                         href={page.href}
@@ -379,73 +397,54 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
                         onNavigate={close}
                         failing={page.href === '/settings/runs' ? failing : undefined}
                         updates={page.href === '/settings/bundles' ? updates : 0}
-                        locked={
-                          page.adminOnly
-                            ? member?.role !== 'admin'
-                            : page.memberOnly
-                              ? !member
-                              : page.editorOnly && user === null
-                        }
                       />
                     </li>
                   ))}
                 </ul>
               )}
             </li>
-            <li>
-              <NavLink
-                href="/guide"
-                icon={BookOpen}
-                label="Guide"
-                active={within('/guide')}
-                onNavigate={close}
-              />
-            </li>
           </ul>
         </nav>
 
         <div className="sidebar-foot">
-          <div className="appearance">
-            <StyleSwitch />
-            <ThemeSwitch />
-          </div>
-          {member === undefined ? null : member ? (
-            <>
-              <Link
-                className="sidebar-who"
-                href="/account"
-                title={`Account: signed in as ${member.email ?? member.username} (${member.role})`}
-                aria-current={pathname === '/account' ? 'page' : undefined}
-                onClick={close}
-              >
-                <span className="sidebar-who-avatar" aria-hidden="true">
-                  {initialsOf(member.email ?? member.username)}
-                </span>
-                <span className="sidebar-who-text">
-                  <strong>{member.email ?? 'Super admin'}</strong>
-                  <small>{member.role}</small>
-                </span>
-              </Link>
-              <button
-                type="button"
-                className="nav-link"
-                title="Sign out"
-                onClick={() => void signOut().then(() => router.refresh())}
-              >
-                <LogOut size={16} aria-hidden="true" />
-                <span>Sign out</span>
-              </button>
-            </>
-          ) : (
-            <Link
-              className="nav-link"
-              title="Sign in"
-              href={`/login?next=${encodeURIComponent(pathname)}`}
-              onClick={close}
-            >
-              <LogIn size={16} aria-hidden="true" />
-              <span>Sign in</span>
-            </Link>
+          {member !== undefined && (
+            <div className="sidebar-account">
+              {member ? (
+                <Link
+                  className="sidebar-who"
+                  href="/account"
+                  title={`Account: signed in as ${member.email ?? member.username} (${member.role})`}
+                  aria-current={pathname === '/account' ? 'page' : undefined}
+                  onClick={close}
+                >
+                  <span className="sidebar-who-avatar" aria-hidden="true">
+                    {initialsOf(member.email ?? member.username)}
+                  </span>
+                  <span className="sidebar-who-text">
+                    <strong>{member.email ?? 'Super admin'}</strong>
+                    <small>{member.role}</small>
+                  </span>
+                </Link>
+              ) : (
+                <Link
+                  className="nav-link"
+                  title="Sign in"
+                  href={`/login?next=${encodeURIComponent(pathname)}`}
+                  onClick={close}
+                >
+                  <LogIn size={16} aria-hidden="true" />
+                  <span>Sign in</span>
+                </Link>
+              )}
+              <MoreMenu
+                onNavigate={close}
+                onSignOut={
+                  member
+                    ? () => void signOut().then(() => router.refresh())
+                    : undefined
+                }
+              />
+            </div>
           )}
           <button
             type="button"

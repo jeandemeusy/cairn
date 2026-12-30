@@ -21,7 +21,7 @@ which the public does not see. An **editor** edits.
 An **admin** is an editor who also manages accounts. The account the
 environment variable manages is an admin.
 
-Admins manage accounts in Settings, Users: they list email addresses with a
+Admins manage accounts in Manage, Users: they list email addresses with a
 role, and each address gets an account with no password and a link. The link
 (`/accept?token=…`) lets its owner choose a password (12 characters or more),
 works once and expires after 48 hours; whoever issued it hands it over. A new
@@ -31,7 +31,7 @@ of a link's token is stored. Roles change at any time and apply to the next
 request; disabling an account ends its sessions. The last administrator cannot
 be demoted or disabled, and the environment-managed account is changed only
 through the environment. Each of these changes is written to an audit log,
-which Settings, Users shows, in the transaction that makes the change.
+which Manage, Users shows, in the transaction that makes the change.
 
 Anyone signed in with an email can change their own password on their account
 page, behind their name in the sidebar, under the same length rules. It takes a session, never an API token,
@@ -50,7 +50,7 @@ People sign in with their email and password. Leaving the email empty signs in
 as the environment-managed account, the **super admin**, with the shared
 password, which stays as the way in when no one else can be. The super admin is
 an `admin` like any other, with one difference: it can be changed only through
-the environment, never demoted or disabled from Settings. It is a name for that
+the environment, never demoted or disabled from Manage. It is a name for that
 account, not a role above `admin`.
 
 Sessions are `HttpOnly`, `SameSite=Strict` cookies (`__Host-` and `Secure` in
