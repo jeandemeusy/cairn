@@ -443,6 +443,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+  min-height: 44px;
   padding: 6px 8px 6px 4px;
 }
 
@@ -552,6 +553,12 @@
   padding-left: 0;
 }
 
+@media (width > 900px) {
+  [data-style='neubrutal'] .sidebar.folded {
+    width: 54px;
+  }
+}
+
 [data-style='neubrutal'] .sidebar {
   border-right: 2px solid var(--ink);
   background: var(--surface);
@@ -569,6 +576,8 @@
 
 /* The current page is the main blue, outlined and casting its shadow. */
 [data-style='neubrutal'] .nav-link[aria-current='page'] {
+  /* Its outline takes from the padding: the icon stays where the others are. */
+  padding: 4px 8px;
   border: 2px solid var(--ink);
   background: var(--primary);
   color: var(--on-primary);
@@ -6172,7 +6181,7 @@ a.settings-card {
   align-items: center;
   gap: 8px;
   width: calc(100% - 16px);
-  min-height: 34px;
+  height: 36px;
   margin: 0 8px 6px;
   padding: 6px 8px 6px 10px;
   border: var(--control-border) solid var(--input-border);
@@ -6213,7 +6222,7 @@ a.settings-card {
   line-height: 1.4;
 }
 
-.sidebar.folded .sidebar-search {
+[data-style] .sidebar.folded .sidebar-search {
   justify-content: center;
   width: 34px;
   margin-right: auto;
@@ -6227,6 +6236,7 @@ a.settings-card {
 }
 
 [data-style='neubrutal'] .sidebar-search {
+  padding-left: 9px;
   border-color: var(--ink);
   color: var(--ink);
 }
