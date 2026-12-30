@@ -92,7 +92,6 @@ function pages(editor: boolean): Item[] {
     page('/guide', 'Guide', 'How Cairn works, and questions'),
     page('/connect', 'MCP and API', 'Commands for an assistant or a script'),
     page('/connect/tokens', 'API tokens'),
-    page('/settings', 'Manage'),
     ...(editor
       ? [
           page('/settings/lists', 'Lists', 'Values queries read'),
