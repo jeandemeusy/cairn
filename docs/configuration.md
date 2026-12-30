@@ -81,6 +81,13 @@ cancelled run answers `409` with `details.cancelled`. The workbench's *Run*
 button turns into *Cancel* while a preview runs, and *Run and store* into
 *Cancel run*. Rows left behind by a crashed process are pruned after two hours.
 
+## Version
+
+The sidebar shows signed-in accounts what is running, and offers a reload to a
+tab loaded from an older version. `CAIRN_COMMIT` is the full 40-character hash
+of the commit that runs; without it, or with anything else, the sidebar says
+`dev`. The container image sets it, so a deployment has nothing to add.
+
 ## Behind a proxy
 
 Cairn takes a caller's address from the proxy in front of it, for the login

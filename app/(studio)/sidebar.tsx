@@ -30,6 +30,8 @@ import { initialsOf } from './initials';
 import { useSession } from './session';
 import { LockedLink } from './locked-link';
 import { SETTINGS_PAGES } from './settings/settings-pages';
+import { VersionLine } from './version-line';
+import type { AppVersion } from '@/lib/version';
 
 /**
  * The studio's navigation: home, every dashboard (with the sections of the
@@ -131,7 +133,7 @@ function useActiveSection(ids: string[]): string | null {
   return active;
 }
 
-export function Sidebar() {
+export function Sidebar({ version }: { version: AppVersion | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, member, signOut } = useSession();
@@ -456,6 +458,7 @@ export function Sidebar() {
             )}
             <span>{folded ? 'Expand' : 'Fold'}</span>
           </button>
+          <VersionLine initial={version} signedIn={Boolean(member)} />
         </div>
       </aside>
       {open && (

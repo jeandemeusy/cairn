@@ -38,6 +38,7 @@ describe(
       queries: typeof import('../app/api/v1/queries/route');
       query: typeof import('../app/api/v1/queries/[slug]/route');
       adhoc: typeof import('../app/api/v1/run/route');
+      version: typeof import('../app/api/v1/version/route');
     };
     const cookies: Record<string, string> = {};
 
@@ -74,6 +75,7 @@ describe(
         queries: await import('../app/api/v1/queries/route'),
         query: await import('../app/api/v1/queries/[slug]/route'),
         adhoc: await import('../app/api/v1/run/route'),
+        version: await import('../app/api/v1/version/route'),
       };
 
       const db = await lib.app.appDb();
@@ -121,6 +123,25 @@ describe(
         };
         assert.equal(user?.role, role, who);
       }
+    });
+
+    it('tells the running version to anyone signed in, never cached', async () => {
+      const ask = (cookie?: string) =>
+        routes.version.GET(
+          request('GET', '/api/v1/version', { cookie }),
+          undefined,
+        );
+      const signedOut = await ask();
+      assert.equal(signedOut.status, 401);
+      assert.ok(!('version' in ((await signedOut.json()) as Json)));
+
+      const viewer = await ask(cookies.viewer);
+      assert.equal(viewer.status, 200);
+      assert.equal(viewer.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(Object.keys((await viewer.json()) as Json), [
+        'version',
+        'commit',
+      ]);
     });
 
     it('lets editors and admins change stored state', async () => {
