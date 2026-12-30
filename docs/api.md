@@ -29,7 +29,7 @@ A token reads what its account reads, private items included, and only that:
 - A token that is unknown, revoked, expired or whose account is disabled answers
   `401`, the same for every reason. Revoking, disabling or demoting applies on
   the next request.
-- Disabling an account, setting a new password through a reset link, and
+- Disabling an account, changing its password or setting one through a link, and
   changing the super admin's password in the environment all revoke every token
   the account held, so enabling it again does not bring them back.
 - A request whose `Authorization: Bearer` value starts with `cairn_t_` is read as
@@ -48,6 +48,7 @@ A token reads what its account reads, private items included, and only that:
 | Route | |
 |---|---|
 | `POST /api/v1/auth/login` `{username?, password}` · `POST /api/v1/auth/logout` · `GET /api/v1/auth/session` | Sign in and out. `username` is an email; leave it out to sign in as the super admin with the environment's password. Signing in ends the session the browser held. |
+| `GET·POST /api/v1/auth/password` `{currentPassword, newPassword}` | The signed-in account's own password, by session only. `GET` says whether it can be changed here (`{managedByEnv, variable}`). `POST` ends the other sessions, revokes the API tokens and sends a new session cookie. `403` for a wrong current password, which counts as a failed login (`429` past that limit, or past 10 requests a minute with the right current password), `409` for the super admin or an account changed meanwhile. |
 | `GET·POST /api/v1/auth/tokens` `{label?, expiresInDays?}` · `DELETE /api/v1/auth/tokens/:id` | The signed-in account's own API tokens: list, make (the secret is in the answer once), revoke. By session only. |
 | `POST /mcp` | The [MCP server](./mcp.md#remote-over-http) over HTTP: one JSON-RPC message per request, read-only, by API token (or anonymous). Not under `/api/v1`; `GET` answers `405`, a request with an `Origin` header `403`. |
 | `GET /api/v1/networks` | Data source ids and labels. |

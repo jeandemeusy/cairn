@@ -473,6 +473,17 @@
   min-width: 0;
   min-height: 44px;
   padding: 6px 8px 6px 4px;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.sidebar-who:hover {
+  background: var(--hover);
+}
+
+.sidebar-who[aria-current='page'] {
+  background: var(--pressed);
 }
 
 .sidebar-who-avatar {
@@ -9711,4 +9722,64 @@ button.review-row:hover {
 /* The page's skip-link target takes focus without drawing a ring round the page. */
 .studio-content:focus {
   outline: none;
+}
+
+/* The page about the signed-in account. */
+.profile-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 20px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.profile-role::first-letter {
+  text-transform: uppercase;
+}
+
+.profile-facts dt {
+  color: var(--muted);
+}
+
+.profile-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-section {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.profile-section + .profile-section {
+  margin-top: var(--grid-gap);
+}
+
+.profile-section h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.profile-section p {
+  margin: 0;
+}
+
+.profile-section a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.profile-form {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+}
+
+.profile-form > .studio-button {
+  justify-self: start;
+}
+
+.profile-form > output:empty {
+  display: none;
 }

@@ -74,6 +74,7 @@ const ACTION_TEXT: Record<string, string> = {
   'account.reset_link': 'issued a reset link for',
   'account.accept': 'accepted the invitation of',
   'account.password_reset': 'reset the password of',
+  'account.password_change': 'changed the password of',
   'account.role': 'changed the role of',
   'account.disable': 'disabled',
   'account.enable': 'enabled',

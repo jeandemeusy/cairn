@@ -21,9 +21,10 @@ export const GET = route(async (request: Request) => {
 export const POST = route(async (request: Request) => {
   const owner = await requireSession(request);
   const body = await readBody(request);
-  const { token, apiToken } = await createApiToken(owner, {
-    label: body.label,
-    expiresInDays: body.expiresInDays,
-  });
+  const { token, apiToken } = await createApiToken(
+    owner,
+    { label: body.label, expiresInDays: body.expiresInDays },
+    request,
+  );
   return noStore(request, { token: apiToken, secret: token }, 201);
 });
