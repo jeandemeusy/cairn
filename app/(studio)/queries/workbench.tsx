@@ -751,6 +751,13 @@ export function Workbench({
   const storedRunning = Boolean(
     stored?.networks.some((entry) => entry.lastAttempt?.status === 'running'),
   );
+  const [refreshedBy] = dashboards
+    .filter(
+      (host) =>
+        host.refreshSeconds !== null &&
+        host.refreshSeconds < (draft.refreshSeconds ?? Infinity),
+    )
+    .sort((a, b) => a.refreshSeconds! - b.refreshSeconds!);
   const lastRun = stored?.networks
     .filter((entry) => entry.finishedAt)
     .sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? ''))[0];
@@ -837,6 +844,7 @@ export function Workbench({
               lastRun={lastRun}
               runFailed={runFailed}
               runStale={runStale}
+              refreshedBy={refreshedBy}
               onShowStored={() => {
                 setTab('results');
                 setResultMode('stored');
@@ -1136,7 +1144,9 @@ export function Workbench({
                     onReload={() => setStoredRevision((value) => value + 1)}
                     sqlDirty={sqlDirty}
                     slug={draft.slug}
-                    refreshSeconds={draft.refreshSeconds}
+                    refreshSeconds={
+                      refreshedBy?.refreshSeconds ?? draft.refreshSeconds
+                    }
                     // As saved: that is what a script meets.
                     visibility={query?.visibility ?? draft.visibility}
                     title={query?.title ?? draft.title}

@@ -22,3 +22,15 @@ export function took(ms: number | null | undefined): string {
   const seconds = Math.round(ms / 1000);
   return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 }
+
+/** `3600` → "every hour", for a query's refresh schedule. */
+export function every(seconds: number | null | undefined): string {
+  if (!seconds) return 'not scheduled';
+  if (seconds % 86_400 === 0)
+    return seconds === 86_400 ? 'every day' : `every ${seconds / 86_400} days`;
+  if (seconds % 3_600 === 0)
+    return seconds === 3_600 ? 'every hour' : `every ${seconds / 3_600} hours`;
+  if (seconds % 60 === 0)
+    return seconds === 60 ? 'every minute' : `every ${seconds / 60} minutes`;
+  return `every ${seconds} s`;
+}

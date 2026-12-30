@@ -8,6 +8,7 @@ import type { Network } from '../api';
 import type { EditSettings } from './edit-history';
 import type { EditPanel } from './edit-bar';
 import { HelpTip } from '../help-tip';
+import { refreshOptions } from '../refresh-options';
 import { TileSettings } from './tile-settings';
 import { VariablesEditor } from './variables-editor';
 import type { DraftWidget } from './widget-data';
@@ -142,6 +143,31 @@ export function EditDrawer({
               </label>
             ))}
           </fieldset>
+          <section className="drawer-schedule">
+            <h3>Refresh everything</h3>
+            <select
+              className="studio-input"
+              aria-label="Refresh everything"
+              value={settings.refreshSeconds ?? ''}
+              onChange={(event) =>
+                onSettings({
+                  ...settings,
+                  refreshSeconds: Number(event.target.value) || null,
+                })
+              }
+            >
+              {refreshOptions(settings.refreshSeconds).map((option) => (
+                <option key={option.label} value={option.value ?? ''}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <p className="studio-muted">
+              {settings.refreshSeconds
+                ? 'Every query shown here, and the stored fragments they read, is refreshed at least this often. A query with a shorter schedule keeps it.'
+                : 'Each query follows its own schedule.'}
+            </p>
+          </section>
           <section className="danger-zone">
             <h3>Archive</h3>
             <p className="studio-muted">

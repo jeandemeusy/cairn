@@ -90,7 +90,7 @@ export function Home() {
           meta={
             dashboard && 'charts' in record
               ? `${record.charts} chart${record.charts === 1 ? '' : 's'}`
-              : !dashboard && 'refreshSeconds' in record
+              : !dashboard && 'version' in record
               ? `${
                   record.refreshSeconds
                     ? `Refreshes every ${record.refreshSeconds >= 60 ? `${Math.round(record.refreshSeconds / 60)} min` : `${record.refreshSeconds} sec`}`

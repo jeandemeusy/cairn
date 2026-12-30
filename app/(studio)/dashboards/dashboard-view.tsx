@@ -452,6 +452,7 @@ export function DashboardView({
       visibility: dashboard.visibility,
       variables: dashboard.variables,
       firstTab: dashboard.firstTab,
+      refreshSeconds: dashboard.refreshSeconds,
     });
     setEditing(true);
   };
@@ -752,6 +753,7 @@ export function DashboardView({
       settings.description !== dashboard.description ||
       settings.visibility !== dashboard.visibility ||
       settings.firstTab !== dashboard.firstTab ||
+      settings.refreshSeconds !== dashboard.refreshSeconds ||
       JSON.stringify(settings.variables) !==
         JSON.stringify(dashboard.variables));
 

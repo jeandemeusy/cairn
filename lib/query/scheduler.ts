@@ -17,8 +17,13 @@ import { fragmentResolver, listQueries, type QueryRecord } from './store';
 import { planFor } from './stored';
 import { listResolver } from './lists';
 import { sourcesOffered } from '../viz/dashboard-data';
-import { fragmentSources } from './fragment-readers';
-import { storedOn } from './fragment-sources';
+import {
+  dashboardIntervals,
+  onScheduledDashboards,
+} from './dashboard-schedule';
+import { fragmentReaders } from './fragment-readers';
+import { sourcesByFragment, storedOn } from './fragment-sources';
+import { shorter } from './interval';
 import { dashboardsShowing } from '../viz/store';
 
 /**
@@ -29,7 +34,8 @@ import { dashboardsShowing } from '../viz/store';
  * on every tick and take over within one tick if the leader goes away.
  *
  * A result is due when it has never been attempted, when its refresh interval
- * has passed since the last attempt, or when what shaped it changed — a new
+ * (its own, or that of a dashboard showing it when shorter) has passed since
+ * the last attempt, or when what shaped it changed — a new
  * query version, a new fragment version, a different exit set. The last case
  * is how "change the exits, the dashboard follows" works without any
  * notification between replicas: the fingerprint no longer matches, so the next
@@ -95,9 +101,13 @@ const ATTEMPTS = `SELECT network, attempt_status, attempt_started_at, attempt_in
    FROM query_results WHERE query_version_id = $1 AND parameters_hash = $2`;
 
 async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
+  const shown = await onScheduledDashboards();
   const queries = (
     await listQueries({ audience: 'editor', kind: 'query' })
-  ).filter((query) => query.refreshSeconds !== null && query.current);
+  ).filter(
+    (query) =>
+      (query.refreshSeconds !== null || shown.has(query.slug)) && query.current,
+  );
   if (!queries.length) return [];
   const db = await appDb();
   const jobs = await collectDue(
@@ -105,8 +115,7 @@ async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
     (query) => query.slug,
     async (query): Promise<FragmentJob[]> => {
       const version = query.current;
-      if (!version || query.refreshSeconds === null) return [];
-      const refreshMs = query.refreshSeconds * 1000;
+      if (!version) return [];
       let compiled;
       let key;
       try {
@@ -131,15 +140,23 @@ async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
         key.hash,
       ]);
       const byNetwork = new Map(rows.map((row) => [row.network, row]));
-      const offered = sourcesOffered(
-        await dashboardsShowing(query.slug, 'editor'),
-        networks.map((network) => network.id),
+      const dashboards = await dashboardsShowing(query.slug, 'editor');
+      const configured = networks.map((network) => network.id);
+      const offered = sourcesOffered(dashboards, configured, query.networks);
+      const intervals = dashboardIntervals(
+        dashboards,
+        configured,
         query.networks,
       );
       return collectDue(
         networks.filter((entry) => offered.includes(entry.id)),
         (network) => `${query.slug} on ${network.id}`,
         async (network) => {
+          const refreshSeconds = shorter(
+            query.refreshSeconds,
+            intervals.get(network.id) ?? null,
+          );
+          if (refreshSeconds === null) return [];
           const row = byNetwork.get(network.id);
           const started = row?.attempt_started_at?.getTime() ?? 0;
           if (
@@ -148,7 +165,7 @@ async function dueJobs(networks: NetworkConfig[]): Promise<Job[]> {
           ) {
             return [];
           }
-          const overdue = Date.now() - (started + refreshMs);
+          const overdue = Date.now() - (started + refreshSeconds * 1000);
           // Over the stored fragments a query reads on this data source, so a
           // refreshed fragment makes it due.
           const changed =
@@ -180,14 +197,18 @@ async function dueFragments(networks: NetworkConfig[]): Promise<FragmentJob[]> {
   ).filter((query) => query.refreshSeconds !== null && query.current);
   if (!fragments.length) return [];
   const db = await appDb();
-  const readOn = await fragmentSources();
+  const readers = await fragmentReaders();
+  const readOn = sourcesByFragment(readers);
   const jobs = await collectDue(
     fragments,
     (query) => query.slug,
     async (query): Promise<FragmentJob[]> => {
       const version = query.current;
       if (!version || query.refreshSeconds === null) return [];
-      const refreshMs = query.refreshSeconds * 1000;
+      const own = query.refreshSeconds;
+      const readBy = readers.filter((reader) =>
+        reader.fragments.includes(query.slug),
+      );
       let compiled;
       let key;
       try {
@@ -214,6 +235,13 @@ async function dueFragments(networks: NetworkConfig[]): Promise<FragmentJob[]> {
         networks.filter((network) => storedOn(readOn, query.slug, network.id)),
         (network) => `${query.slug} on ${network.id}`,
         async (network) => {
+          // As often as the dashboards over it want, or they would redraw the
+          // same rows.
+          const refreshSeconds = readBy.reduce(
+            (least, reader) =>
+              Math.min(least, reader.intervals.get(network.id) ?? least),
+            own,
+          );
           const row = byNetwork.get(network.id);
           const started = row?.attempt_started_at?.getTime() ?? 0;
           if (
@@ -222,7 +250,7 @@ async function dueFragments(networks: NetworkConfig[]): Promise<FragmentJob[]> {
           ) {
             return [];
           }
-          const overdue = Date.now() - (started + refreshMs);
+          const overdue = Date.now() - (started + refreshSeconds * 1000);
           const changed =
             row?.attempt_inputs_hash !==
             (await inputsFingerprint(compiled, network));

@@ -7,6 +7,7 @@ import { seesEverything, seesPrivate, type Audience } from "../auth/audience";
 import type { Principal } from "../auth/session";
 import { actorFor, recordAudit } from "../auth/audit";
 import { appDb, transaction } from "../db/app";
+import { refreshInterval } from "../query/interval";
 import type {
   Dashboard,
   Variable,
@@ -31,6 +32,7 @@ type DashboardRow = {
   visibility: Dashboard["visibility"];
   variables: Variable[];
   first_tab: string | null;
+  refresh_seconds: number | null;
   created_by: string | null;
   updated_at: Date;
   archived_at: Date | null;
@@ -38,7 +40,7 @@ type DashboardRow = {
 
 const SELECT_DASHBOARD = `
   SELECT d.id, d.slug, d.title, d.description, d.visibility, d.variables,
-         d.first_tab, u.username AS created_by, d.updated_at, d.archived_at
+         d.first_tab, d.refresh_seconds, u.username AS created_by, d.updated_at, d.archived_at
   FROM dashboards d LEFT JOIN users u ON u.id = d.created_by
 `;
 
@@ -97,6 +99,7 @@ export async function getDashboard(slug: string): Promise<Dashboard | null> {
     visibility: row.visibility,
     variables: row.variables,
     firstTab: row.first_tab,
+    refreshSeconds: row.refresh_seconds,
     createdBy: row.created_by,
     updatedAt: row.updated_at.toISOString(),
     archivedAt: row.archived_at?.toISOString() ?? null,
@@ -179,7 +182,7 @@ export async function listDashboards(
     DashboardRow & { charts: number; folder_id: string | null }
   >(
     `SELECT d.id, d.slug, d.title, d.description, d.visibility, d.variables,
-            d.first_tab, u.username AS created_by, d.updated_at, d.archived_at, d.folder_id,
+            d.first_tab, d.refresh_seconds, u.username AS created_by, d.updated_at, d.archived_at, d.folder_id,
             (SELECT count(*)::int FROM dashboard_widgets w
              WHERE w.dashboard_id = d.id AND w.kind = 'visualization') AS charts
      FROM dashboards d LEFT JOIN users u ON u.id = d.created_by
@@ -197,6 +200,7 @@ export async function listDashboards(
     visibility: row.visibility,
     variables: row.variables,
     firstTab: row.first_tab,
+    refreshSeconds: row.refresh_seconds,
     createdBy: row.created_by,
     updatedAt: row.updated_at.toISOString(),
     archivedAt: null,
@@ -217,6 +221,7 @@ export async function dashboardsShowing(
     title: string;
     charts: number;
     variables: Variable[];
+    refreshSeconds: number | null;
     chartIds: string[];
   }>
 > {
@@ -226,9 +231,10 @@ export async function dashboardsShowing(
     title: string;
     charts: number;
     variables: Variable[];
+    refresh_seconds: number | null;
     chart_ids: string[];
   }>(
-    `SELECT d.slug, d.title, d.variables,
+    `SELECT d.slug, d.title, d.variables, d.refresh_seconds,
             count(DISTINCT w.visualization_id)::int AS charts,
             array_agg(DISTINCT w.visualization_id::text) AS chart_ids
      FROM dashboards d
@@ -237,7 +243,7 @@ export async function dashboardsShowing(
      JOIN queries q ON q.id = v.query_id
      WHERE q.slug = $1 AND d.archived_at IS NULL AND v.archived_at IS NULL
      ${seesPrivate(audience) ? "" : `AND d.visibility = 'public'`}
-     GROUP BY d.slug, d.title, d.variables
+     GROUP BY d.slug, d.title, d.variables, d.refresh_seconds
      ORDER BY d.title`,
     [query],
   );
@@ -246,6 +252,7 @@ export async function dashboardsShowing(
     title: row.title,
     charts: row.charts,
     variables: row.variables,
+    refreshSeconds: row.refresh_seconds,
     chartIds: row.chart_ids,
   }));
 }
@@ -276,8 +283,8 @@ export async function createDashboard(
   const db = await appDb();
   try {
     await db.query(
-      `INSERT INTO dashboards (slug, title, description, visibility, variables, created_by, first_tab)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      `INSERT INTO dashboards (slug, title, description, visibility, variables, created_by, first_tab, refresh_seconds)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [
         slug,
         title(input.title, true),
@@ -303,6 +310,7 @@ export async function createDashboard(
         ),
         principal.userId,
         firstTab(input.firstTab) ?? null,
+        refreshInterval(input) ?? null,
       ],
     );
   } catch (error) {
@@ -341,6 +349,8 @@ export async function updateDashboard(
   }
   const newFirstTab = firstTab(input.firstTab);
   if (newFirstTab !== undefined) set("first_tab", newFirstTab);
+  const refreshSeconds = refreshInterval(input);
+  if (refreshSeconds !== undefined) set("refresh_seconds", refreshSeconds);
   if (!sets.length) throw badRequest("Nothing to update");
   await transaction(async (client) => {
     // Who can read a dashboard is worth a trace: the entry is written with

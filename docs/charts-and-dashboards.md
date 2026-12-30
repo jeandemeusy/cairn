@@ -193,6 +193,13 @@ page, so a tile is moved to another tab by dragging it under its heading. A
 heading cannot be used inside a tab: use a text tile there. In the API and in
 bundles this is `firstTab`, the first tab's name; `null` or absent means one page.
 
+A dashboard can have a **schedule** of its own (**Edit → Settings → Refresh everything**,
+`refreshSeconds` on the dashboard). Every query it shows is then rerun at least
+that often on the sources it offers, along with the stored fragments those read,
+whether or not the query has a schedule. A query keeps its own schedule, and the
+shorter interval wins. Refreshing a stored fragment makes every query over it due,
+also those of other dashboards.
+
 A **dashboard** is a grid of charts and headings, in order, each 1 to 12 columns
 wide. **Edit** turns the page into its own editor:
 

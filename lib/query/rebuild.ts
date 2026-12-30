@@ -8,6 +8,10 @@ import {
 } from './networks';
 import { sourcesOffered } from '../viz/dashboard-data';
 import { dashboardsShowing } from '../viz/store';
+import {
+  ON_A_DASHBOARD_SCHEDULE,
+  onScheduledDashboards,
+} from './dashboard-schedule';
 import { fragmentSources } from './fragment-readers';
 import { storedOn } from './fragment-sources';
 import { refreshFragment } from './fragments';
@@ -116,7 +120,8 @@ export async function listStored(): Promise<StoredEntry[]> {
             r.attempt_status, r.attempt_error
      FROM query_results r
      JOIN queries q ON q.current_version_id = r.query_version_id
-     WHERE q.refresh_seconds IS NOT NULL AND q.archived_at IS NULL
+     WHERE (q.refresh_seconds IS NOT NULL OR ${ON_A_DASHBOARD_SCHEDULE})
+       AND q.archived_at IS NULL
      ORDER BY q.kind DESC, q.slug, r.network`,
   );
   return (await offeredHere(rows)).map((row) => ({
@@ -168,7 +173,10 @@ export async function rebuildStored(
   if (!query || query.archivedAt || !query.current || !row.current) {
     throw badRequest('Only the current version of a query can be rebuilt');
   }
-  if (query.refreshSeconds === null) {
+  if (
+    query.refreshSeconds === null &&
+    !(await onScheduledDashboards()).has(row.slug)
+  ) {
     throw badRequest('Only a scheduled query or fragment is stored');
   }
   const network = networkById(row.network);

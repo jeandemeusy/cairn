@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { appDb } from '../db/app';
+import { ON_A_DASHBOARD_SCHEDULE } from './dashboard-schedule';
 import { offeredHere } from './rebuild';
 
 /** A scheduled query or stored fragment that keeps failing on a data source. */
@@ -38,7 +39,8 @@ export async function listFailing(): Promise<Failing[]> {
          LIMIT 2
        ) AS run
      ) AS last
-     WHERE q.refresh_seconds IS NOT NULL AND q.archived_at IS NULL
+     WHERE (q.refresh_seconds IS NOT NULL OR ${ON_A_DASHBOARD_SCHEDULE})
+       AND q.archived_at IS NULL
        AND last.failures = 2 AND last.scheduled
      ORDER BY q.slug, r.network`,
   );

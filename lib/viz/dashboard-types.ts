@@ -87,6 +87,8 @@ export type Dashboard = {
    * `null` for one page.
    */
   firstTab: string | null;
+  /** How often all it shows is refreshed; `null` leaves that to each query. */
+  refreshSeconds: number | null;
   createdBy: string | null;
   updatedAt: string;
   archivedAt: string | null;
