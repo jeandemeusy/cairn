@@ -82,6 +82,11 @@ export type Dashboard = {
   description: string;
   visibility: 'private' | 'unlisted' | 'public';
   variables: Variable[];
+  /**
+   * Read in tabs, one per heading: the name of the tab above the first one.
+   * `null` for one page.
+   */
+  firstTab: string | null;
   createdBy: string | null;
   updatedAt: string;
   archivedAt: string | null;

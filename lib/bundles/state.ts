@@ -117,6 +117,8 @@ export function dashboardState(bundle: Bundle, dashboard: BundleDashboard): Stat
     title: dashboard.title.trim(),
     description: dashboard.description,
     variables: parseVariables(dashboard.variables),
+    // Only when set, so what was installed before tabs existed still matches.
+    ...(dashboard.firstTab ? { firstTab: dashboard.firstTab } : {}),
     widgets: dashboard.widgets.map((widget, at) => {
       const where = `widgets[${at}]`;
       const placed = {
@@ -167,6 +169,7 @@ export async function storedDashboardState(slug: string): Promise<State | null> 
     title: dashboard.title,
     description: dashboard.description,
     variables: dashboard.variables,
+    ...(dashboard.firstTab ? { firstTab: dashboard.firstTab } : {}),
     widgets: rows.map((row) => {
       const placed = {
         kind: row.kind,

@@ -472,13 +472,18 @@ describe(
       const exported = await body<{
         queries: Array<{ slug: string; kind: string; sql: string }>;
         charts: unknown[];
-        dashboards: Array<{ slug: string; widgets: Array<{ kind: string; text?: string; width: number; options: { textStyle?: string } }> }>;
+        dashboards: Array<{ slug: string; firstTab?: string; widgets: Array<{ kind: string; text?: string; width: number; options: { textStyle?: string } }> }>;
       }>(response);
       assert.deepEqual(
         exported.dashboards.map((dashboard) => dashboard.slug),
         ['shop', 'shop-customer', 'shop-stock'],
       );
       assert.equal(exported.charts.length, (example.charts as unknown[]).length);
+      // Only the dashboard read in tabs says so.
+      assert.deepEqual(
+        exported.dashboards.map((dashboard) => dashboard.firstTab),
+        ['Overview', undefined, undefined],
+      );
       // Headings and notes survive the export, dashboard by dashboard.
       const textWidgets = (dashboards: Array<{ widgets: Array<{ kind: string }> }>) =>
         dashboards.map(
@@ -1399,6 +1404,32 @@ describe(
           shown.items.filter((item) => item.localEdit).map((item) => item.kind),
           ['chart', 'dashboard'],
         );
+      });
+
+      it('counts tabs chosen here as an edit of the dashboard', async () => {
+        const { PATCH } = await import('../app/api/v1/dashboards/[slug]/route');
+        const save = async (firstTab: unknown) => {
+          const response = await PATCH(
+            request('PATCH', '/api/v1/dashboards/demo', {
+              cookie,
+              body: { firstTab },
+            }),
+            context({ slug: 'demo' }),
+          );
+          return {
+            status: response.status,
+            ...(await body<{ dashboard?: { firstTab: string | null } }>(response)),
+          };
+        };
+        assert.equal((await save('  Start ')).dashboard?.firstTab, 'Start');
+        for (const wrong of ['', ' ', 7, 'x'.repeat(81)])
+          assert.equal((await save(wrong)).status, 400);
+        const item = (await plan(demo('SELECT 1 AS one'))).items.find(
+          (entry) => entry.kind === 'dashboard',
+        );
+        assert.equal(item?.action, 'update');
+        assert.equal(item?.localEdit, true);
+        assert.equal((await save(null)).dashboard?.firstTab, null);
       });
 
       it('does not change anything when previewing', async () => {

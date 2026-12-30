@@ -139,6 +139,7 @@ export function VariableBar({
   onNextFailed,
   freshnessAction,
   actions,
+  tabs,
   onChange,
 }: {
   slug?: string;
@@ -151,6 +152,8 @@ export function VariableBar({
   /** Sits after the freshness text: a way to refresh what it describes. */
   freshnessAction?: ReactNode;
   actions?: ReactNode;
+  /** The dashboard's tabs, on a line of their own under the filters. */
+  tabs?: ReactNode;
   onChange: (name: string, value: string | undefined) => void;
 }) {
   const sourceNetwork =
@@ -303,6 +306,7 @@ export function VariableBar({
         </span>
       )}
       {freshnessSummary && freshnessAction}
+      {tabs}
     </div>
   );
 }

@@ -30,6 +30,7 @@ type DashboardRow = {
   description: string;
   visibility: Dashboard["visibility"];
   variables: Variable[];
+  first_tab: string | null;
   created_by: string | null;
   updated_at: Date;
   archived_at: Date | null;
@@ -37,7 +38,7 @@ type DashboardRow = {
 
 const SELECT_DASHBOARD = `
   SELECT d.id, d.slug, d.title, d.description, d.visibility, d.variables,
-         u.username AS created_by, d.updated_at, d.archived_at
+         d.first_tab, u.username AS created_by, d.updated_at, d.archived_at
   FROM dashboards d LEFT JOIN users u ON u.id = d.created_by
 `;
 
@@ -95,6 +96,7 @@ export async function getDashboard(slug: string): Promise<Dashboard | null> {
     description: row.description,
     visibility: row.visibility,
     variables: row.variables,
+    firstTab: row.first_tab,
     createdBy: row.created_by,
     updatedAt: row.updated_at.toISOString(),
     archivedAt: row.archived_at?.toISOString() ?? null,
@@ -177,7 +179,7 @@ export async function listDashboards(
     DashboardRow & { charts: number; folder_id: string | null }
   >(
     `SELECT d.id, d.slug, d.title, d.description, d.visibility, d.variables,
-            u.username AS created_by, d.updated_at, d.archived_at, d.folder_id,
+            d.first_tab, u.username AS created_by, d.updated_at, d.archived_at, d.folder_id,
             (SELECT count(*)::int FROM dashboard_widgets w
              WHERE w.dashboard_id = d.id AND w.kind = 'visualization') AS charts
      FROM dashboards d LEFT JOIN users u ON u.id = d.created_by
@@ -194,6 +196,7 @@ export async function listDashboards(
     description: row.description,
     visibility: row.visibility,
     variables: row.variables,
+    firstTab: row.first_tab,
     createdBy: row.created_by,
     updatedAt: row.updated_at.toISOString(),
     archivedAt: null,
@@ -255,6 +258,14 @@ function visibility(input: unknown): Dashboard["visibility"] | undefined {
   return input as Dashboard["visibility"];
 }
 
+/** The name of the first tab; `null` for a dashboard read as one page. */
+function firstTab(input: unknown): string | null | undefined {
+  if (input === undefined || input === null) return input;
+  if (typeof input !== "string" || !input.trim() || input.trim().length > 80)
+    throw badRequest("firstTab must be a name of 1 to 80 characters, or null");
+  return input.trim();
+}
+
 export async function createDashboard(
   input: Record<string, unknown>,
   principal: Principal,
@@ -265,8 +276,8 @@ export async function createDashboard(
   const db = await appDb();
   try {
     await db.query(
-      `INSERT INTO dashboards (slug, title, description, visibility, variables, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+      `INSERT INTO dashboards (slug, title, description, visibility, variables, created_by, first_tab)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         slug,
         title(input.title, true),
@@ -291,6 +302,7 @@ export async function createDashboard(
             : parseVariables(input.variables),
         ),
         principal.userId,
+        firstTab(input.firstTab) ?? null,
       ],
     );
   } catch (error) {
@@ -327,6 +339,8 @@ export async function updateDashboard(
   if (input.variables !== undefined) {
     set("variables", JSON.stringify(parseVariables(input.variables)));
   }
+  const newFirstTab = firstTab(input.firstTab);
+  if (newFirstTab !== undefined) set("first_tab", newFirstTab);
   if (!sets.length) throw badRequest("Nothing to update");
   await transaction(async (client) => {
     // Who can read a dashboard is worth a trace: the entry is written with

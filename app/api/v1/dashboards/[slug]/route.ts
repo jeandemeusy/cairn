@@ -27,7 +27,7 @@ export const GET = route(async (request: Request, context: Context) => {
   });
 });
 
-/** Title, description, visibility and variables. Widgets go through /widgets. */
+/** Title, description, visibility, variables and tabs. Widgets go through /widgets. */
 export const PATCH = route(async (request: Request, context: Context) => {
   const principal = await requireEditor(request);
   const { slug } = await context.params;

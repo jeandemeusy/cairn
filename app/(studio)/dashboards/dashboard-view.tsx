@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { Database, LayoutGrid, Pencil } from 'lucide-react';
 import { isAcceptedRangeValue } from '@/lib/viz/range';
+import { dashboardTabs, FIRST_TAB } from '@/lib/viz/dashboard-tabs';
 import { asText } from '@/lib/viz/text';
 import { normalizeVariableValue } from '@/lib/viz/variable-value';
 import {
@@ -31,12 +32,23 @@ import {
   type Network,
   type SavedVisualization,
 } from '../api';
-import { sectionIds, useDashboardSections, useNav } from '../nav';
+import {
+  replaceHash,
+  sectionIds,
+  useDashboardSections,
+  useHash,
+  useNav,
+} from '../nav';
 import { useSession } from '../session';
 import { refreshPlan } from './refresh-plan';
 import { RefreshAll } from './refresh-all';
 import { freshnessSummary } from './freshness-summary';
 import { displayOrder, nextFailed } from './failed-tiles';
+import {
+  DashboardTabList,
+  TAB_PANEL,
+  tabId,
+} from './dashboard-tab-list';
 import { useGridEdit } from './use-grid-edit';
 import { EditBar } from './edit-bar';
 import { HeadingCell, ImageCell, TextCell } from './dashboard-cells';
@@ -99,6 +111,10 @@ export function DashboardView({
   const [showingData, setShowingData] = useState(false);
   // The failed tile last gone to from the summary line.
   const lastFailed = useRef<string | null>(null);
+  // The failed tile to go to once the tab that holds it is drawn.
+  const awaitedTile = useRef<string | null>(null);
+  const shownTab = useRef<string | undefined>(undefined);
+  const hash = useHash();
   const [embedding, setEmbedding] = useState<{
     id: string;
     title: string;
@@ -182,6 +198,7 @@ export function DashboardView({
     cancelKeyboardEdit,
     endKeyboardEdit,
     resizeSpatial,
+    settledDraft,
   } = useGridEdit({ draft, setDraft, tileNodes, gridSize, updateWidget });
 
   useEffect(() => {
@@ -190,6 +207,25 @@ export function DashboardView({
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, []);
+
+  // The dashboard's sections: one per heading, plus, when they are tabs, the
+  // tiles above the first one. Anchors here, links in the sidebar.
+  const tabbed = Boolean(dashboard?.firstTab);
+  const sections = useMemo(() => {
+    const all = dashboardTabs(
+      dashboard?.widgets ?? [],
+      dashboard?.firstTab ?? '',
+      gridSize.step,
+    ).filter((section) => tabbed || section.heading);
+    const ids = sectionIds(all.map((section) => section.title));
+    return all.map((section, at) => ({ ...section, id: ids[at] }));
+  }, [dashboard, tabbed, gridSize.step]);
+  // One tab alone is a page. The editor always shows the whole of it.
+  const openTab =
+    tabbed && !editing && sections.length > 1
+      ? (sections.find((section) => section.id === hash) ?? sections[0])
+      : undefined;
+  const openTabId = openTab?.id;
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -245,7 +281,37 @@ export function DashboardView({
     for (const node of tileNodes.current.values()) observer.observe(node);
     measure();
     return () => observer.disconnect();
-  }, [dashboard, draft, editing, gridSize.step, gridSize.gap, gridViewport]);
+  }, [
+    dashboard,
+    draft,
+    editing,
+    openTabId,
+    gridSize.step,
+    gridSize.gap,
+    gridViewport,
+  ]);
+
+  // Another tab opens at its top, not as far down as the last one was read:
+  // or at the failed tile it was opened for.
+  useEffect(() => {
+    const before = shownTab.current;
+    shownTab.current = openTabId;
+    const tile = awaitedTile.current;
+    awaitedTile.current = null;
+    if (!openTabId || !before || before === openTabId) return;
+    const node = tile ? tileNodes.current.get(tile) : undefined;
+    if (node) {
+      node.focus({ preventScroll: true });
+      node.scrollIntoView({ behavior: 'instant', block: 'start' });
+      return;
+    }
+    const panel = document.getElementById(TAB_PANEL);
+    const bar = document.querySelector('.dashboard-vars');
+    if (!panel || !bar) return;
+    const under =
+      panel.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+    if (under < 0) window.scrollBy({ top: under - 14, behavior: 'instant' });
+  }, [openTabId]);
 
   useEffect(() => {
     let live = true;
@@ -363,7 +429,7 @@ export function DashboardView({
       window.history.replaceState(
         window.history.state,
         '',
-        `/dashboards/${slug}${params.size ? `?${params}` : ''}`,
+        `/dashboards/${slug}${params.size ? `?${params}` : ''}${window.location.hash}`,
       );
     },
     [router, slug, dashboard, requestedRef, setRequestedNow],
@@ -385,6 +451,7 @@ export function DashboardView({
       description: dashboard.description,
       visibility: dashboard.visibility,
       variables: dashboard.variables,
+      firstTab: dashboard.firstTab,
     });
     setEditing(true);
   };
@@ -397,17 +464,26 @@ export function DashboardView({
 
   const save = async () => {
     if (!draft || !settings) return;
+    // Which tab holds a tile depends on where it is, so every tile needs a place.
+    const widgetsToSave =
+      (settings.firstTab === null ? draft : settledDraft()) ?? draft;
     setSaving(true);
     setSaveError(null);
     try {
       await api(`/api/v1/dashboards/${slug}`, {
         method: 'PATCH',
-        body: settings,
+        body: {
+          ...settings,
+          firstTab:
+            settings.firstTab === null
+              ? null
+              : settings.firstTab.trim() || FIRST_TAB,
+        },
       });
       await api(`/api/v1/dashboards/${slug}/widgets`, {
         method: 'PUT',
         body: {
-          widgets: draft.map((widget) => ({
+          widgets: widgetsToSave.map((widget) => ({
             kind: widget.kind,
             visualization: widget.visualization?.id,
             text: widget.text,
@@ -442,18 +518,13 @@ export function DashboardView({
     }
   };
 
-  // The headings are the dashboard's sections: anchors here, links in the
-  // sidebar.
-  const headings = (dashboard?.widgets ?? []).filter(
-    (widget) => widget.kind === 'text' && !widget.options.textStyle,
-  );
-  const headingIds = sectionIds(headings.map((widget) => widget.text));
   const anchorOf = new Map(
-    headings.map((widget, at) => [widget.id, headingIds[at]]),
+    sections.map((section) => [section.heading?.id ?? '', section.id]),
   );
   useDashboardSections(
     slug,
-    headings.map((widget, at) => ({ id: headingIds[at], title: widget.text })),
+    sections.map(({ id, title }) => ({ id, title })),
+    openTabId,
   );
 
   // A tile just added is scrolled to and flashed, so it is found at once.
@@ -601,6 +672,21 @@ export function DashboardView({
   );
   const failedTiles = new Set(summary?.failed);
   const goToNextFailed = () => {
+    if (openTab) {
+      const order = sections.flatMap((section) =>
+        section.widgets.map((widget) => widget.id),
+      );
+      const id = nextFailed(order, failedTiles, lastFailed.current);
+      const holder = sections.find((section) =>
+        section.widgets.some((widget) => widget.id === id),
+      );
+      if (id && holder && holder.id !== openTab.id) {
+        lastFailed.current = id;
+        awaitedTile.current = id;
+        replaceHash(holder.id);
+        return;
+      }
+    }
     const order = displayOrder(
       [...tileNodes.current].map(([id, node]) => ({
         id,
@@ -615,7 +701,18 @@ export function DashboardView({
     node.focus({ preventScroll: true });
     node.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   };
-  const layoutBoxes = widgets.flatMap((widget) => {
+  // What is drawn: the open tab, or everything. The tab bears its heading's
+  // name, so the heading itself is only drawn for its note.
+  const drawn = openTab
+    ? [
+        ...(openTab.heading?.options.note ? [openTab.heading] : []),
+        ...openTab.widgets,
+      ]
+    : widgets;
+  const tabsInDraft = editing && settings !== null && settings.firstTab !== null;
+  const firstTiles =
+    tabsInDraft && dashboardTabs(widgets, '', gridSize.step)[0].heading === null;
+  const layoutBoxes = drawn.flatMap((widget) => {
     const layout = widget.options.layout;
     if (!layout || hidden(widget)) return [];
     const width = responsiveSpan(
@@ -654,6 +751,7 @@ export function DashboardView({
       settings.title !== dashboard.title ||
       settings.description !== dashboard.description ||
       settings.visibility !== dashboard.visibility ||
+      settings.firstTab !== dashboard.firstTab ||
       JSON.stringify(settings.variables) !==
         JSON.stringify(dashboard.variables));
 
@@ -665,7 +763,9 @@ export function DashboardView({
     setSelected(null);
     setPicking(false);
     setConfirmLeave(false);
-    router.replace(`/dashboards/${slug}`, { scroll: false });
+    router.replace(`/dashboards/${slug}${window.location.hash}`, {
+      scroll: false,
+    });
   };
 
   const removeWidget = (id: string) => {
@@ -724,7 +824,7 @@ export function DashboardView({
       local: true,
       kind: 'text',
       visualization: null,
-      text: 'New section',
+      text: settings?.firstTab == null ? 'New section' : 'New tab',
       width: 12,
       height: 80,
       options: {},
@@ -781,6 +881,7 @@ export function DashboardView({
           catalog={catalog}
           onChart={addChart}
           onHeading={addHeading}
+          tabbed={settings.firstTab !== null}
           onText={addText}
           onImage={addImage}
           imageError={imageError}
@@ -850,7 +951,11 @@ export function DashboardView({
               what="dashboard"
               visibility={dashboard.visibility}
               plainPath={`/dashboards/${slug}`}
-              path={() => window.location.pathname + window.location.search}
+              path={() =>
+                window.location.pathname +
+                window.location.search +
+                (openTabId ? `#${openTabId}` : '')
+              }
               viewLabel="the filters as they are now"
               canEdit={Boolean(user)}
               bundleHref={
@@ -911,7 +1016,7 @@ export function DashboardView({
                 window.history.replaceState(
                   window.history.state,
                   '',
-                  `/dashboards/${slug}${params.size ? `?${params}` : ''}`,
+                  `/dashboards/${slug}${params.size ? `?${params}` : ''}${window.location.hash}`,
                 );
               }}
             />
@@ -933,12 +1038,42 @@ export function DashboardView({
               })()
             : undefined
         }
+        tabs={
+          openTab && (
+            <DashboardTabList
+              tabs={sections.map((section) => ({
+                id: section.id,
+                title: section.title,
+                failed: section.widgets.filter((widget) =>
+                  failedTiles.has(widget.id),
+                ).length,
+              }))}
+              active={openTab.id}
+              onSelect={replaceHash}
+            />
+          )
+        }
         onChange={(name, value) => setVar(name, value)}
       />
 
       <output className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </output>
+      {firstTiles && settings && (
+        <label className="first-tab" id={anchorOf.get('')}>
+          <span className="tab-mark">Tab</span>
+          <input
+            className="heading-edit"
+            aria-label="Name of the first tab"
+            value={settings.firstTab ?? ''}
+            maxLength={80}
+            placeholder={FIRST_TAB}
+            onChange={(event) =>
+              setSettings({ ...settings, firstTab: event.target.value })
+            }
+          />
+        </label>
+      )}
       <div
         className={`grid-frame${dragging ? ' dragging' : ''}`}
         style={{ '--grid-step': `${gridSize.step}px` } as React.CSSProperties}
@@ -950,8 +1085,17 @@ export function DashboardView({
             ))}
           </div>
         )}
-        <div className="tile-grid dashboard-grid">
-          {widgets.map((widget, index) => {
+        <div
+          className="tile-grid dashboard-grid"
+          {...(openTab
+            ? {
+                id: TAB_PANEL,
+                role: 'tabpanel',
+                'aria-labelledby': tabId(openTab.id),
+              }
+            : {})}
+        >
+          {drawn.map((widget, index) => {
             if (hidden(widget)) return null;
             const label =
               widget.kind === 'image'
@@ -1055,7 +1199,7 @@ export function DashboardView({
               return (
                 <HeadingCell
                   key={widget.id}
-                  anchor={anchorOf.get(widget.id)}
+                  anchor={openTab ? undefined : anchorOf.get(widget.id)}
                   widget={widget}
                   classes={editClasses}
                   toolbar={toolbar}
@@ -1064,6 +1208,7 @@ export function DashboardView({
                   box={resolvedLayout.get(widget.id)}
                   onWidget={updateWidget}
                   editable={editing && Boolean(draft)}
+                  tab={Boolean(openTab) || tabsInDraft}
                 />
               );
             }

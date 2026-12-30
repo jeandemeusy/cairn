@@ -127,8 +127,14 @@ export function useGridEdit({
     resize?: { id: string; width: number; height: number },
   ) => {
     const compacted = compactGridBoxes(boxes);
-    setDraft(
-      (current) =>
+    setDraft((current) => placedDraft(current, compacted, resize));
+    return compacted;
+  };
+  const placedDraft = (
+    current: DraftWidget[] | null,
+    compacted: GridBox[],
+    resize?: { id: string; width: number; height: number },
+  ): DraftWidget[] | null =>
         current?.map((widget) => {
           const box = compacted.find((entry) => entry.id === widget.id);
           const size =
@@ -158,9 +164,15 @@ export function useGridEdit({
                 },
               }
             : widget;
-        }) ?? current,
-    );
-    return compacted;
+        }) ?? current;
+  // The draft with every widget placed where it is drawn: a tile just added
+  // has no position until something moves, and may fill a hole anywhere.
+  const settledDraft = () => {
+    if (!draft || draft.every((widget) => widget.options.layout)) return draft;
+    const snapshot = snapshotGrid(draft[0].id);
+    return snapshot
+      ? placedDraft(draft, compactGridBoxes(snapshot.boxes))
+      : draft;
   };
   const beginSpatialDrag = (
     id: string,
@@ -397,5 +409,6 @@ export function useGridEdit({
     cancelKeyboardEdit,
     endKeyboardEdit,
     resizeSpatial,
+    settledDraft,
   };
 }

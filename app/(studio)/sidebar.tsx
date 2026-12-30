@@ -292,7 +292,9 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
                   href={`#${section.id}`}
                   className="nav-section"
                   aria-current={
-                    activeSection === section.id ? 'location' : undefined
+                    (dashboard?.openTab ?? activeSection) === section.id
+                      ? 'location'
+                      : undefined
                   }
                   onClick={close}
                 >

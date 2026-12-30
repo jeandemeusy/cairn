@@ -312,6 +312,8 @@ export type DashboardRecord = {
   description: string;
   visibility: Visibility;
   variables: DashboardVariable[];
+  /** Names the tab above the first heading; `null` when read as one page. */
+  firstTab: string | null;
   createdBy: string | null;
   updatedAt: string;
   archivedAt: string | null;
