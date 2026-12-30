@@ -156,8 +156,10 @@ export function shapeOf(type: VisualizationType): {
     case 'table':
       return { groups: 4, split: false, measures: 'many' };
     case 'cohort':
-    case 'sankey':
       return { groups: 2, split: false, measures: 'one' };
+    case 'sankey':
+      // From, to, and what each of them is.
+      return { groups: 4, split: false, measures: 'one' };
   }
 }
 
@@ -347,8 +349,15 @@ export function compileBuilder(
       break;
     case 'heatmap':
     case 'cohort':
-    case 'sankey':
       encoding = { x: names[0], row: names[1], value: plotted };
+      break;
+    case 'sankey':
+      encoding = {
+        x: names[0],
+        row: names[1],
+        ...(names[3] ? { fromGroup: names[2], toGroup: names[3] } : {}),
+        value: plotted,
+      };
       break;
     case 'table':
       encoding = {};

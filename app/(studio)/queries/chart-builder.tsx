@@ -769,7 +769,7 @@ const GROUP_TITLES: Partial<Record<VisualizationType, string[]>> = {
   share: ['Slices'],
   pie: ['Slices'],
   heatmap: ['Columns', 'Rows'],
-  sankey: ['From', 'To'],
+  sankey: ['From', 'To', 'From group (optional)', 'To group (optional)'],
 };
 
 export function BuilderForm({
@@ -885,6 +885,7 @@ export function BuilderForm({
                   dimension={groups[at]}
                   columns={columns}
                   label={label}
+                  allowNone={type === 'sankey' && at > 1}
                   onChange={(dimension) => setGroup(at, dimension)}
                 />
               </div>

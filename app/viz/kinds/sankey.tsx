@@ -7,14 +7,14 @@ import { asText } from '@/lib/viz/text';
 import { usePalette } from '../../style';
 import { cappedNote, chartLabel, TABLE_ROWS } from '../chart-table';
 import { formatValue, toNumber } from '../format';
+import { layoutSides, MOST_SIDES, groupsOf, type SideNode } from '../sankey-sides';
 import {
+  groupColumns,
   layoutSankey,
   mergeFlows,
   NODE_WIDTH,
   shortName,
   type Flow,
-  type SankeyLink,
-  type SankeyNode,
 } from '../sankey';
 import { ChartFrame } from './chart-frame';
 import { Missing, index, type VisualizationProps } from './shared';
@@ -26,9 +26,32 @@ const FONT = 12;
 /** About how wide a character of the labels is, on the wide side. */
 const CHARACTER = 7.4;
 
+/** A name as it is drawn: in a column, or on a side when it has a `turn`. */
+type Node = {
+  id: string;
+  label: string;
+  group: string | undefined;
+  folded: number;
+  value: number;
+  x: number;
+  y: number;
+  length: number;
+  turn?: number;
+  place: 'first' | 'between' | 'last';
+};
+
+type Link = {
+  source: Node;
+  target: Node;
+  value: number;
+  row: unknown[] | null;
+  path: string;
+  thickness: number;
+};
+
 type Hovered = { x: number; y: number } & (
-  | { node: SankeyNode; link?: undefined }
-  | { link: SankeyLink; node?: undefined }
+  | { node: Node; link?: undefined }
+  | { link: Link; node?: undefined }
 );
 
 /** How much goes from each name to each other name, as bands between blocks. */
@@ -48,6 +71,9 @@ export function Sankey({
   const fromAt = index(columns, encoding.x);
   const toAt = index(columns, encoding.row);
   const valueAt = index(columns, encoding.value);
+  const fromGroupAt = index(columns, encoding.fromGroup);
+  const toGroupAt = index(columns, encoding.toGroup);
+  const grouped = fromGroupAt >= 0 && toGroupAt >= 0;
   const chosen = fromAt >= 0 && toAt >= 0 && valueAt >= 0;
 
   const flows = useMemo<Flow[]>(
@@ -58,11 +84,17 @@ export function Sankey({
               from: asText(row[fromAt] ?? 'none'),
               to: asText(row[toAt] ?? 'none'),
               value: toNumber(row[valueAt]) ?? 0,
+              ...(grouped
+                ? {
+                    fromGroup: asText(row[fromGroupAt] ?? 'none'),
+                    toGroup: asText(row[toGroupAt] ?? 'none'),
+                  }
+                : {}),
               row,
             })),
           )
         : [],
-    [chosen, rows, fromAt, toAt, valueAt],
+    [chosen, grouped, rows, fromAt, toAt, valueAt, fromGroupAt, toGroupAt],
   );
 
   // The drawing is as wide as its tile: text keeps its size, nothing scrolls.
@@ -77,43 +109,107 @@ export function Sankey({
     return () => observer.disconnect();
   }, [drawn]);
 
+  const groups = useMemo(
+    () => (grouped ? groupsOf(flows) : []),
+    [grouped, flows],
+  );
+  const sided = groups.length > 1 && !groupColumns(flows);
+
   // Names stand outside the outer columns, with their amount when it fits.
-  const { layout, side, letters, roomy } = useMemo(() => {
+  const { nodes, links, letters, roomy } = useMemo(() => {
     const room = height - TOP - BOTTOM;
-    // Which names are drawn does not depend on the width, only where they are.
-    const { nodes } = layoutSankey(flows, { width: 100, height: room });
     const most = (texts: string[]) =>
       Math.max(0, ...texts.map((text) => text.length));
-    const name = most(nodes.map((node) => shortName(node.label, 32)));
+    if (sided) {
+      const name = Math.min(
+        most(flows.flatMap((flow) => [flow.from, flow.to].map((text) => shortName(text, 16)))),
+        16,
+      );
+      const layout = layoutSides(flows, {
+        width,
+        height: room,
+        label: name * CHARACTER + NODE_WIDTH + 8,
+      });
+      const drawnAs = new Map<SideNode, Node>(
+        layout.nodes.map((node) => [node, { ...node, place: 'last' }]),
+      );
+      return {
+        nodes: [...drawnAs.values()],
+        links: layout.links.map((link): Link => ({
+          ...link,
+          source: drawnAs.get(link.source)!,
+          target: drawnAs.get(link.target)!,
+        })),
+        letters: name,
+        roomy: false,
+      };
+    }
+    // Which names are drawn does not depend on the width, only where they are.
+    const { nodes: named } = layoutSankey(flows, { width: 100, height: room });
+    const name = most(named.map((node) => shortName(node.label, 32)));
     const figure =
-      1 + most(nodes.map((node) => formatValue(node.value, options.format)));
+      1 + most(named.map((node) => formatValue(node.value, options.format)));
     const fits = (name + figure) * CHARACTER + 8 <= width * 0.25;
     const beside = Math.min(
       width * 0.28,
       (name + (fits ? figure : 0)) * CHARACTER + 8,
     );
+    const layout = layoutSankey(flows, {
+      width: width - beside * 2,
+      height: room,
+    });
+    const drawnAs = new Map(
+      layout.nodes.map((node): [typeof node, Node] => [
+        node,
+        {
+          ...node,
+          x: node.x + beside,
+          length: node.height,
+          place:
+            node.column === 0
+              ? 'first'
+              : node.column === layout.columns - 1
+                ? 'last'
+                : 'between',
+        },
+      ]),
+    );
     return {
-      layout: layoutSankey(flows, { width: width - beside * 2, height: room }),
-      side: beside,
+      nodes: [...drawnAs.values()],
+      links: layout.links.map((link): Link => {
+        const x0 = beside + link.source.x + NODE_WIDTH;
+        const x1 = beside + link.target.x;
+        const mid = (x0 + x1) / 2;
+        return {
+          source: drawnAs.get(link.source)!,
+          target: drawnAs.get(link.target)!,
+          value: link.value,
+          row: link.row,
+          thickness: link.thickness,
+          path: `M${x0},${link.y0}C${mid},${link.y0} ${mid},${link.y1} ${x1},${link.y1}`,
+        };
+      }),
       letters: Math.floor((beside - 8) / CHARACTER) - (fits ? figure : 0),
       roomy: fits,
     };
-  }, [flows, width, height, options.format]);
+  }, [flows, sided, width, height, options.format]);
 
   // A name has one colour wherever it stands. Past the distinct ones, and for
-  // names that only receive, blocks are neutral.
+  // names that only receive, blocks are neutral. With groups, the group has it.
   const colors = useMemo(() => {
     const sent = new Map<string, number>();
-    for (const { source, value } of layout.links)
+    for (const { source, value } of links)
       if (!source.folded)
         sent.set(source.label, (sent.get(source.label) ?? 0) + value);
+    const names = groups.length
+      ? groups
+      : [...sent.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
     return new Map(
-      [...sent.entries()]
-        .sort((a, b) => b[1] - a[1])
+      names
         .slice(0, palette.categorical.length)
-        .map(([name], at) => [name, palette.categorical[at]]),
+        .map((name, at) => [name, palette.categorical[at]]),
     );
-  }, [layout, palette]);
+  }, [links, groups, palette]);
 
   if (!chosen)
     return (
@@ -124,11 +220,24 @@ export function Sankey({
     );
   if (!drawn)
     return <Missing message="Nothing goes anywhere here." height={height} />;
+  if (sided && groups.length > MOST_SIDES)
+    return (
+      <Missing
+        message={`These are ${groups.length} groups; at most ${MOST_SIDES} can be drawn.`}
+        height={height}
+      />
+    );
 
-  const colorOf = (node: SankeyNode) =>
-    (node.folded ? undefined : colors.get(node.label)) ?? palette.seriesNeutral;
+  const colorOf = (node: Node) =>
+    (groups.length
+      ? colors.get(node.group ?? '')
+      : node.folded
+        ? undefined
+        : colors.get(node.label)) ?? palette.seriesNeutral;
+  const named = (node: Node) =>
+    groups.length ? `${node.group} ${node.label}` : node.label;
   const amount = (value: number) => formatValue(value, options.format);
-  const lit = (link: SankeyLink) =>
+  const lit = (link: Link) =>
     !hovered ||
     (hovered.link
       ? hovered.link === link
@@ -137,18 +246,12 @@ export function Sankey({
     const frame = box.current!.getBoundingClientRect();
     return { x: event.clientX - frame.left, y: event.clientY - frame.top };
   };
-  const select = (link: SankeyLink) => {
+  const select = (link: Link) => {
     if (!onSelect || !link.row) return;
     const row = link.row;
     onSelect(
       Object.fromEntries(columns.map((column, i) => [column.name, row[i]])),
     );
-  };
-  const band = (link: SankeyLink) => {
-    const x0 = link.source.x + NODE_WIDTH;
-    const x1 = link.target.x;
-    const mid = (x0 + x1) / 2;
-    return `M${x0},${link.y0}C${mid},${link.y0} ${mid},${link.y1} ${x1},${link.y1}`;
   };
   const tip = hovered && (
     <div
@@ -166,7 +269,7 @@ export function Sankey({
       {hovered.link ? (
         <>
           <p className="viz-tip-label">
-            {hovered.link.source.label} → {hovered.link.target.label}
+            {named(hovered.link.source)} → {named(hovered.link.target)}
           </p>
           <ul>
             <li>
@@ -180,10 +283,10 @@ export function Sankey({
         </>
       ) : (
         <>
-          <p className="viz-tip-label">{hovered.node.label}</p>
+          <p className="viz-tip-label">{named(hovered.node)}</p>
           <ul>
             {(['target', 'source'] as const).map((end) => {
-              const own = layout.links.filter(
+              const own = links.filter(
                 (link) => link[end] === hovered.node,
               );
               return own.length ? (
@@ -212,8 +315,11 @@ export function Sankey({
         corner: encoding.x ?? 'From',
         columns: [encoding.row ?? 'To', encoding.value ?? 'Value'],
         rows: flows.slice(0, TABLE_ROWS).map((flow) => ({
-          head: flow.from,
-          cells: [flow.to, amount(flow.value)],
+          head: grouped ? `${flow.fromGroup} ${flow.from}` : flow.from,
+          cells: [
+            grouped ? `${flow.toGroup} ${flow.to}` : flow.to,
+            amount(flow.value),
+          ],
         })),
         note: cappedNote(flows.length, Math.min(flows.length, TABLE_ROWS)),
       })}
@@ -232,13 +338,23 @@ export function Sankey({
         )}
         onPointerLeave={() => setHovered(null)}
       >
+        {groups.length > 0 && (
+          <ul className="viz-sankey-groups" aria-label="Groups">
+            {groups.map((group) => (
+              <li key={group}>
+                <i style={{ background: colors.get(group) }} />
+                {group}
+              </li>
+            ))}
+          </ul>
+        )}
         {width > 0 && (
           <svg width={width} height={height}>
-            <g transform={`translate(${side},${TOP})`}>
-              {layout.links.map((link) => (
+            <g transform={`translate(0,${TOP})`}>
+              {links.map((link) => (
                 <path
                   key={`${link.source.id}\u0001${link.target.id}`}
-                  d={band(link)}
+                  d={link.path}
                   fill="none"
                   stroke={colorOf(link.source)}
                   strokeWidth={Math.max(1, link.thickness)}
@@ -250,33 +366,46 @@ export function Sankey({
                   onClick={() => select(link)}
                 />
               ))}
-              {layout.nodes.map((node) => {
-                const last = node.column === layout.columns - 1;
-                const outside = node.column === 0 || last;
+              {nodes.map((node) => {
+                const outside = node.place !== 'between';
+                const first = node.place === 'first';
+                // On a side a name points outwards, and is never upside down.
+                const flipped = node.turn !== undefined && Math.abs(node.turn) > 90.5;
+                const middle = node.turn === undefined ? node.y + node.length / 2 : 0;
+                const before = first || flipped;
+                const beside = node.turn === undefined ? node.x : 0;
                 const name = shortName(node.label, outside ? letters : 16);
                 return (
                   <g
                     key={node.id}
+                    transform={
+                      node.turn === undefined
+                        ? undefined
+                        : `translate(${node.x},${node.y}) rotate(${node.turn})`
+                    }
                     onPointerMove={(event) =>
                       setHovered({ node, ...at(event) })
                     }
                   >
                     <rect
-                      x={node.x}
-                      y={node.y}
+                      x={beside}
+                      y={middle - node.length / 2}
                       width={NODE_WIDTH}
-                      height={node.height}
-                      rx={Math.min(2, node.height / 2)}
+                      height={node.length}
+                      rx={Math.min(2, node.length / 2)}
                       fill={colorOf(node)}
                       stroke={palette.barStroke}
                       strokeWidth={palette.barStroke ? 1 : undefined}
                     />
                     <text
                       x={
-                        node.column === 0 ? node.x - 7 : node.x + NODE_WIDTH + 7
+                        first
+                          ? beside - 7
+                          : (beside + NODE_WIDTH + 7) * (flipped ? -1 : 1)
                       }
-                      y={node.y + node.height / 2}
-                      textAnchor={node.column === 0 ? 'end' : 'start'}
+                      y={middle}
+                      transform={flipped ? 'rotate(180)' : undefined}
+                      textAnchor={before ? 'end' : 'start'}
                       dominantBaseline="central"
                       fontSize={FONT}
                       fontWeight={palette.axis.fontWeight}
