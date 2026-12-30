@@ -28,8 +28,9 @@ export function Pager({
       <button
         type="button"
         aria-label="Previous page"
-        disabled={page === 0}
-        onClick={() => onPage(page - 1)}
+        // Not `disabled`, which would drop the keyboard's focus at each end.
+        aria-disabled={page === 0}
+        onClick={() => page > 0 && onPage(page - 1)}
       >
         <ChevronLeft size={14} aria-hidden="true" />
       </button>
@@ -39,8 +40,8 @@ export function Pager({
       <button
         type="button"
         aria-label="Next page"
-        disabled={page >= pages - 1}
-        onClick={() => onPage(page + 1)}
+        aria-disabled={page >= pages - 1}
+        onClick={() => page < pages - 1 && onPage(page + 1)}
       >
         <ChevronRight size={14} aria-hidden="true" />
       </button>

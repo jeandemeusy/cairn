@@ -8,6 +8,24 @@ const LEAVE_MS = 140;
 /** The pointer crossing a title on its way elsewhere opens nothing. */
 const ENTER_MS = 180;
 const WIDTH = 320;
+/** Between the title and the note, and from the note to the window's edge. */
+const GAP = 6;
+const EDGE = 8;
+
+/** Under the title, or above it where there is more room; never past the window. */
+function place(title: HTMLElement | null, box: HTMLElement) {
+  if (!title) return;
+  const rect = title.getBoundingClientRect();
+  const width = Math.min(WIDTH, window.innerWidth - 2 * EDGE);
+  box.style.width = `${width}px`;
+  box.style.maxHeight = '';
+  const below = window.innerHeight - rect.bottom - GAP - EDGE;
+  const above = rect.top - GAP - EDGE;
+  const up = box.offsetHeight > below && above > below;
+  box.style.maxHeight = `${Math.max(80, up ? above : below)}px`;
+  box.style.left = `${Math.max(EDGE, Math.min(rect.left, window.innerWidth - width - EDGE))}px`;
+  box.style.top = `${up ? rect.top - GAP - box.offsetHeight : rect.bottom + GAP}px`;
+}
 
 /**
  * A tile's title with its note behind it: shown while the pointer is on either,
@@ -29,25 +47,19 @@ export function TitleNote({
   const pop = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const isOpen = () => pop.current?.matches(':popover-open') ?? false;
+  /** The press that takes the button's focus landed in the note itself. */
+  const pressed = useRef(false);
+
   const show = () => {
     clearTimeout(timer.current);
     const box = pop.current;
-    const rect = root.current?.getBoundingClientRect();
-    if (!box || !rect || isOpen()) return;
-    const width = Math.min(WIDTH, window.innerWidth - 16);
-    box.style.width = `${width}px`;
-    box.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
-    box.style.top = `${rect.bottom + 6}px`;
+    if (!box || box.matches(':popover-open')) return;
     box.showPopover();
-    // Above the title when there is no room for it below.
-    const height = box.offsetHeight;
-    if (rect.bottom + 6 + height > window.innerHeight - 8 && rect.top > height)
-      box.style.top = `${rect.top - 6 - height}px`;
+    place(root.current, box);
   };
   const hide = () => {
     clearTimeout(timer.current);
-    if (isOpen()) pop.current?.hidePopover();
+    if (pop.current?.matches(':popover-open')) pop.current.hidePopover();
   };
   const later = (action: () => void, wait: number) => {
     clearTimeout(timer.current);
@@ -55,11 +67,14 @@ export function TitleNote({
   };
 
   useEffect(() => {
-    // It is placed once, so it goes when what it is beside moves.
     const onScroll = (event: Event) => {
       const box = pop.current;
-      if (box !== event.target && box?.matches(':popover-open'))
-        box.hidePopover();
+      if (!box?.matches(':popover-open') || box === event.target) return;
+      // Focus from the keyboard scrolls its button into view: the note goes
+      // along. Otherwise it closes, as the title moves from under the pointer.
+      if (root.current?.querySelector('button:focus-visible'))
+        place(root.current, box);
+      else box.hidePopover();
     };
     window.addEventListener('scroll', onScroll, true);
     return () => {
@@ -89,10 +104,17 @@ export function TitleNote({
         onFocus={(event) =>
           event.currentTarget.matches(':focus-visible') && show()
         }
-        onBlur={hide}
+        onBlur={() => {
+          if (!pressed.current) hide();
+          pressed.current = false;
+        }}
         onClick={show}
         onKeyDown={(event) => {
-          if (event.key !== 'Escape' || !isOpen()) return;
+          if (
+            event.key !== 'Escape' ||
+            !pop.current?.matches(':popover-open')
+          )
+            return;
           event.stopPropagation();
           hide();
         }}
@@ -100,7 +122,16 @@ export function TitleNote({
         <Info size={13} aria-hidden="true" />
       </button>
       {/* `auto` also closes it on Escape and on a press elsewhere. */}
-      <span ref={pop} id={id} popover="auto" className="title-note-pop">
+      <span
+        ref={pop}
+        id={id}
+        popover="auto"
+        className="title-note-pop"
+        // Selecting its text or dragging its scrollbar keeps it open.
+        onPointerDown={() => {
+          pressed.current = document.activeElement?.closest('.title-note') === root.current;
+        }}
+      >
         {note}
       </span>
     </span>

@@ -92,7 +92,8 @@
 
 @media (pointer: coarse) {
   .title-note-button::after {
-    inset: -10px;
+    /* Not over the end of the title, which is a link. */
+    inset: -10px -10px -10px -2px;
   }
 }
 
@@ -109,7 +110,6 @@
 .title-note-pop {
   position: fixed;
   inset: auto;
-  max-height: 60vh;
   margin: 0;
   padding: 12px 14px;
   overflow-y: auto;
@@ -417,7 +417,7 @@
   cursor: pointer;
 }
 
-.viz-table-pager button:not(:disabled):hover {
+.viz-table-pager button:not([aria-disabled='true']):hover {
   background: var(--hover);
 }
 
@@ -433,15 +433,9 @@
   }
 }
 
-.viz-table-pager button:disabled {
+.viz-table-pager button[aria-disabled='true'] {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-/* Too small for the hatching a disabled button has here. */
-[data-style='neubrutal'] .viz-table-pager button:disabled {
-  border: 0;
-  background: none;
 }
 
 .table-card .viz-table {
