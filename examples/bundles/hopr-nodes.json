@@ -1,9 +1,9 @@
 {
   "format": "cairn-bundle",
   "version": 1,
-  "name": "hopr-network",
-  "title": "HOPR network",
-  "description": "All HOPR payment channels on chain: how many are open, what they hold, who runs them, and how they are closed.",
+  "name": "hopr-nodes",
+  "title": "HOPR nodes and channels",
+  "description": "The HOPR network, one node or one payment channel on chain: openings, funding, redemptions, closings, churn and lifespans, read from the Channels contract’s events.",
   "exportedAt": "2026-12-30T09:24:11.871Z",
   "lists": [],
   "queries": [
