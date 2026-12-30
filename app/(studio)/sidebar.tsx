@@ -29,7 +29,7 @@ import { setFolded, useFolded, useNav } from './nav';
 import { initialsOf } from './initials';
 import { useSession } from './session';
 import { LockedLink } from './locked-link';
-import { SETTINGS_PAGES } from './settings/settings-pages';
+import { SETTINGS_GROUPS } from './settings/settings-pages';
 import { VersionLine } from './version-line';
 import type { AppVersion } from '@/lib/version';
 
@@ -369,8 +369,13 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
               />
               {within('/settings') && (
                 <ul className="nav-children">
-                  {SETTINGS_PAGES.map((page) => (
+                  {SETTINGS_GROUPS.flatMap((group) => group.pages.map((page, at) => (
                     <li key={page.href}>
+                      {at === 0 && (
+                        <span className="nav-group-name">
+                          {group.name}
+                        </span>
+                      )}
                       <NavLink
                         href={page.href}
                         icon={page.icon}
@@ -388,7 +393,7 @@ export function Sidebar({ version }: { version: AppVersion | null }) {
                         }
                       />
                     </li>
-                  ))}
+                  )))}
                 </ul>
               )}
             </li>

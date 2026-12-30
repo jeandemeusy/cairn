@@ -1,10 +1,13 @@
 'use client';
 
-import { Check, Copy, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { curlCommand } from '@/lib/commands';
+
 import { api, ApiError } from '../../api';
+import { CopyField, useOrigin } from '../../copy-field';
 import { useSession } from '../../session';
 
 type Token = {
@@ -43,46 +46,11 @@ function NewToken({
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [copied, setCopied] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const origin = useOrigin();
 
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-
-  const origin = typeof window === 'undefined' ? '' : window.location.origin;
-  const example = `curl -H "Authorization: Bearer ${secret}" \\\n  ${origin}/api/v1/dashboards`;
-
-  const copy = async (what: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setFailed(false);
-      setCopied(what);
-      setTimeout(() => setCopied((current) => (current === what ? null : current)), 1500);
-    } catch {
-      setFailed(true);
-    }
-  };
-
-  const field = (what: string, name: string, text: string, rows: number) => (
-    <div className="token-field">
-      <div className="token-fieldhead">
-        <span>{name}</span>
-        <button type="button" className="studio-button" onClick={() => void copy(what, text)}>
-          {copied === what ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-          {copied === what ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-      <textarea
-        className="studio-input mono"
-        readOnly
-        rows={rows}
-        value={text}
-        aria-label={name}
-        onFocus={(event) => event.currentTarget.select()}
-      />
-    </div>
-  );
 
   return (
     <dialog
@@ -104,13 +72,12 @@ function NewToken({
         <p className="token-hint">
           It is not kept and cannot be shown again. Treat it like a password.
         </p>
-        {field('token', 'Token', secret, 2)}
-        {field('example', 'Try it', example, 3)}
-        {failed && (
-          <p className="studio-error" role="alert">
-            Copying is not allowed here. Select the text and copy it.
-          </p>
-        )}
+        <CopyField label="Token" text={secret} rows={2} />
+        <CopyField
+          label="Try it"
+          text={curlCommand(`${origin}/api/v1/dashboards`, secret)}
+          rows={3}
+        />
       </div>
     </dialog>
   );

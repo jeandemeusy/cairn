@@ -16,6 +16,10 @@ secret is shown once. Send it on every request:
 curl -H "Authorization: Bearer cairn_t_…" https://cairn.example.org/api/v1/dashboards
 ```
 
+The studio writes such commands for you: **Settings → Connect**, and **Use in
+code** under a query's stored result or in a dashboard tile's menu. They hold
+a placeholder where the token goes, never a token.
+
 A token reads what its account reads, private items included, and only that:
 
 - Any method but `GET` and `HEAD` answers `403`, so nothing changes and no SQL

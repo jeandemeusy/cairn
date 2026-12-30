@@ -1,8 +1,10 @@
 'use client';
 
-import { Copy, Play, RefreshCw, Square } from 'lucide-react';
+import { Code2, Play, RefreshCw, Square } from 'lucide-react';
+import { useState } from 'react';
 
 import type { ApiError, ResultPage } from '../api';
+import { CodeDialog } from '../code-dialog';
 import { ResultsTable } from '../results-table';
 import { ChartSuggestion } from './chart-suggestion';
 import { ErrorBox } from './error-box';
@@ -29,8 +31,8 @@ export function StoredResult({
   slug,
   refreshSeconds,
   visibility,
-  network,
-  publicUrl,
+  title,
+  address,
   onChart,
 }: {
   stored: ResultPage | null;
@@ -49,10 +51,12 @@ export function StoredResult({
   slug: string;
   refreshSeconds: number | null;
   visibility: string;
-  network: string;
-  publicUrl: string | null;
+  title: string;
+  /** Where a script reads this result; none for a query not saved yet. */
+  address: string | null;
   onChart: (suggestion: Suggestion) => void;
 }) {
+  const [coding, setCoding] = useState(false);
   return (
     <>
       <div className="stored-head">
@@ -148,25 +152,25 @@ export function StoredResult({
               : ''}
         </p>
       )}
-      {publicUrl && visibility !== 'private' && (
-        <p className="studio-muted api-hint">
-          JSON:{' '}
-          <code>
-            {publicUrl}?network={network}
-          </code>
+      {address && stored && (
+        <p className="api-hint">
           <button
             type="button"
-            className="studio-icon-button"
-            aria-label="Copy the API address"
-            onClick={() =>
-              void navigator.clipboard?.writeText(
-                `${window.location.origin}${publicUrl}?network=${network}`,
-              )
-            }
+            className="studio-button"
+            aria-haspopup="dialog"
+            onClick={() => setCoding(true)}
           >
-            <Copy size={12} aria-hidden="true" />
+            <Code2 size={13} aria-hidden="true" /> Use in code
           </button>
         </p>
+      )}
+      {coding && address && (
+        <CodeDialog
+          title={title}
+          address={address}
+          isPrivate={visibility === 'private'}
+          onClose={() => setCoding(false)}
+        />
       )}
     </>
   );
